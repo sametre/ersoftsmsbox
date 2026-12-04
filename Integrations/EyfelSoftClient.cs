@@ -110,7 +110,7 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
     private static UriBuilder Endpoint(EyfelSoftSettings settings)
     {
         settings.Validate();
-        UriBuilder builder = new(settings.ApiUrl);
+        UriBuilder builder = new(settings.EffectiveApiUrl);
         if (settings.IsAsmx && builder.Path.EndsWith(".asmx", StringComparison.OrdinalIgnoreCase))
             builder.Path += "/send_sms";
         return builder;

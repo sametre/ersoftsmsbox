@@ -46,6 +46,11 @@ public partial class Form1
             trayIcon.Visible = true;
         }
         _ = CheckUpdateSilentlyAsync();
+        _ = RefreshSmsProviderStatusAsync();
+        if (ConnectDatabaseOnStartup)
+        {
+            StartupDatabaseCompletion = ConnectSavedDatabaseAsync();
+        }
     }
 
     protected override void OnResize(EventArgs e)

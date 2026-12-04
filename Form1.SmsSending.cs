@@ -1,0 +1,217 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using DevExpress.XtraEditors;
+using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
+
+namespace ERSoftSMSBox;
+
+public partial class Form1
+{
+    private readonly SmsLogStore smsLogStore;
+    private readonly SmsSendService smsSendService;
+    private CancellationTokenSource? smsSendOperation;
+    private EyfelSoftSettings? smsProviderSettings;
+    private bool smsProviderLoadFailed;
+    private bool smsSending;
+
+    /// <summary>
+    /// Completes when the latest SMS batch finishes; used by UI tests.
+    /// </summary>
+    internal Task SmsSendCompletion { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Replaces the send confirmation dialog in tests. Returning false cancels the send.
+    /// </summary>
+    internal Func<string, bool>? ConfirmSmsOverride { get; set; }
+
+    private bool ConfirmSms(string text, string caption)
+        => ConfirmSmsOverride?.Invoke(text) ?? XtraMessageBox.Show(this, text, caption, MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+    /// <summary>
+    /// Confirms, sends and logs one batch. Every outcome is written to the SMS log that feeds the delivery report.
+    /// </summary>
+    private async Task<SmsSendSummary?> RunSmsSendAsync(IReadOnlyList<SmsOutgoing> outgoing, IReadOnlyList<SmsLogEntry> excluded,
+        string caption, Action<string> report)
+    {
+        if (smsSending || IsDisposed)
+        {
+            report(GetText("SmsSendBusy"));
+            return null;
+        }
+        TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Progress callbacks are posted to the UI thread and may run after the batch ends; ignore those late ones.
+        bool finished = false;
+        SmsSendCompletion = completion.Task;
+        using CancellationTokenSource cancellation = new();
+        smsSendOperation = cancellation;
+        smsSending = true;
+        UpdateSmsSendControls();
+        try
+        {
+            EyfelSoftSettings settings = await apiSettingsProvider.LoadSettingsAsync(cancellation.Token);
+            smsProviderSettings = settings;
+            UpdateSmsProviderStatus();
+            if (!settings.IsActive)
+            {
+                report(GetText("SmsProviderInactive"));
+                return null;
+            }
+            settings.Validate();
+            SmsSendPlan plan = await smsSendService.PlanAsync(outgoing, cancellation.Token);
+            if (plan.ToSend.Count == 0)
+            {
+                report(plan.Duplicates.Count > 0
+                    ? IntegrationText.Format("SmsAllDuplicates", plan.Duplicates.Count) : GetText("SmsSendNothing"));
+                return null;
+            }
+            if (!ConfirmSms(BuildSendConfirmation(plan, excluded.Count, settings), caption))
+            {
+                report(GetText("SmsSendDeclined"));
+                return null;
+            }
+            List<SmsLogEntry> notSent = [.. excluded,
+                .. plan.Duplicates.Select(duplicate => smsSendService.NotSent(duplicate, GetText("SmsDuplicateSkipped")))];
+            report(IntegrationText.Format("SmsSendProgress", 0, plan.ToSend.Count, 0, 0, 0));
+            Progress<SmsSendProgress> progress = new(step =>
+            {
+                if (!finished && !IsDisposed)
+                    report(IntegrationText.Format("SmsSendProgress", step.Done, step.Total, step.Sent, step.Failed, step.Unknown));
+            });
+            SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, progress, cancellation.Token);
+            finished = true;
+            deliveryLoaded = false;
+            if (!IsDisposed)
+            {
+                string done = IntegrationText.Format("SmsSendDone", summary.Sent, summary.Failed, summary.Unknown, summary.NotSent);
+                if (summary.LogFailed) done += Environment.NewLine + GetText("SmsLogWriteFailed");
+                report(done);
+                statusText.Caption = done;
+            }
+            return summary;
+        }
+        catch (OperationCanceledException) { report(GetText("IntegrationCancelled")); }
+        catch (CryptographicException) { report(GetText("IntegrationDecryptError")); }
+        catch (UnauthorizedAccessException) { report(GetText("IntegrationStorageError")); }
+        catch (IOException) { report(GetText("IntegrationStorageError")); }
+        catch (JsonException) { report(GetText("IntegrationStorageInvalid")); }
+        catch (ArgumentException exception) { report(exception.Message); }
+        catch (InvalidOperationException exception) { report(exception.Message); }
+        finally
+        {
+            if (smsSendOperation == cancellation) smsSendOperation = null;
+            finished = true;
+            smsSending = false;
+            if (!IsDisposed) UpdateSmsSendControls();
+            completion.TrySetResult();
+        }
+
+        return null;
+    }
+
+    private string BuildSendConfirmation(SmsSendPlan plan, int excluded, EyfelSoftSettings settings)
+    {
+        int parts = plan.ToSend.Sum(message => message.Text.Length <= 160 ? 1 : (message.Text.Length + 152) / 153);
+        StringBuilder text = new();
+        text.AppendLine(IntegrationText.Format("SmsConfirmCount", plan.ToSend.Count, parts,
+            apiSettingsProvider.Name, settings.EndpointHost));
+        if (excluded > 0) text.AppendLine(IntegrationText.Format("SmsConfirmExcluded", excluded));
+        if (plan.Duplicates.Count > 0) text.AppendLine(IntegrationText.Format("SmsConfirmDuplicates", plan.Duplicates.Count));
+        SmsOutgoing first = plan.ToSend[0];
+        string preview = first.Text.Length > 200 ? first.Text[..200] + "…" : first.Text;
+        text.AppendLine();
+        text.AppendLine(IntegrationText.Format("SmsConfirmFirst", DeliveryReportRow.FormatPhone(first.Phone), preview));
+        text.AppendLine();
+        text.Append(GetText("SmsConfirmQuestion"));
+
+        return text.ToString();
+    }
+
+    private SmsLogEntry SkippedEntry(SmsSkippedRecipient skipped, string template)
+        => smsSendService.NotSent(new SmsOutgoing(skipped.Recipient.CustomerCode, skipped.Recipient.FullName,
+                skipped.Recipient.OfficeCode, skipped.Recipient.OfficeDescription, skipped.Phone, template),
+            GetText(skipped.Reason == SmsSkipReason.InvalidPhone ? "SmsSkippedInvalidPhone" : "SmsSkippedSharedPhone"));
+
+    private static SmsOutgoing ToOutgoing(SmsDraft draft)
+        => new(draft.CustomerCode, draft.Recipient?.FullName ?? "", draft.Recipient?.OfficeCode ?? "",
+            draft.Recipient?.OfficeDescription ?? "", draft.Phone, draft.Text);
+
+    private async Task SendComposerAsync(SmsComposer composer)
+    {
+        if (smsSending || IsDisposed) return;
+        SmsDraftBatch batch;
+        try
+        {
+            batch = SmsDraftService.Prepare(GetComposerRecipients(composer), composer.Message.Text);
+        }
+        catch (ArgumentException exception)
+        {
+            tabStatus[composer.Key].Text = exception.Message;
+            return;
+        }
+        ShowComposerPreview(composer, batch);
+        if (batch.Messages.Count == 0)
+        {
+            tabStatus[composer.Key].Text = GetText("SmsSendNothing");
+            return;
+        }
+        List<SmsLogEntry> excluded = batch.Skipped.Select(skipped => SkippedEntry(skipped, composer.Message.Text)).ToList();
+        SmsSendSummary? summary = await RunSmsSendAsync(batch.Messages.Select(ToOutgoing).ToList(), excluded,
+            GetText(composer.Key), text => tabStatus[composer.Key].Text = text);
+        if (summary is not null && !IsDisposed)
+        {
+            composer.Preview.Text = string.Join(Environment.NewLine, summary.Entries.Select(entry =>
+                $"{entry.StatusText} · {DeliveryReportRow.FormatPhone(entry.Phone)} · {entry.FullName} · {entry.Detail}"));
+            tabStatus[composer.Key].Text += Environment.NewLine + GetText("SmsSeeDeliveryReport");
+        }
+    }
+
+    private void UpdateSmsSendControls()
+    {
+        foreach (SmsComposer composer in new[] { singleSms, bulkSms })
+        {
+            UpdateComposerControls(composer);
+        }
+        deliveryList.Enabled = !deliveryBusy;
+        deliveryExport.Enabled = !deliveryBusy && deliveryRows.Count > 0;
+        deliveryRetry.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.CanRetry);
+        deliveryStop.Enabled = smsSending;
+        apiTestSend.Enabled = !apiSettingsBusy && !smsSending;
+    }
+
+    /// <summary>
+    /// Loads the saved SMS provider state for the status line shown in the SMS screens.
+    /// </summary>
+    private async Task RefreshSmsProviderStatusAsync()
+    {
+        try
+        {
+            smsProviderSettings = await apiSettingsProvider.LoadSettingsAsync();
+            smsProviderLoadFailed = false;
+        }
+        catch (CryptographicException) { smsProviderSettings = null; smsProviderLoadFailed = true; }
+        catch (IOException) { smsProviderSettings = null; smsProviderLoadFailed = true; }
+        catch (UnauthorizedAccessException) { smsProviderSettings = null; smsProviderLoadFailed = true; }
+        catch (JsonException) { smsProviderSettings = null; smsProviderLoadFailed = true; }
+        if (!IsDisposed) UpdateSmsProviderStatus();
+    }
+
+    private void UpdateSmsProviderStatus()
+    {
+        string provider = smsProviderSettings is null ? GetText(smsProviderLoadFailed ? "SmsServiceUnreadable" : "SmsServiceLoading")
+            : smsProviderSettings.IsActive
+                ? IntegrationText.Format("SmsServiceActive", apiSettingsProvider.Name, smsProviderSettings.EndpointHost,
+                    GetText(smsProviderSettings.UsesBuiltInEndpoint ? "SmsServiceBuiltIn" : "SmsServiceCustom"))
+                : IntegrationText.Format("SmsServiceInactive", apiSettingsProvider.Name);
+        string data = connectedDatabase is null ? GetText("SmsDataDisconnected")
+            : IntegrationText.Format("SmsDataConnected", connectedDatabase.Server, connectedDatabase.Database,
+                officeSummaries.Count.ToString("n0", CultureInfo.CurrentCulture));
+        foreach (SmsComposer composer in new[] { singleSms, bulkSms })
+        {
+            composer.ServiceStatus.Text = provider + Environment.NewLine + data;
+        }
+    }
+}

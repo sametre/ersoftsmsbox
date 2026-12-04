@@ -5,6 +5,7 @@ using DevExpress.XtraBars;
 using DevExpress.XtraBars.Ribbon;
 using DevExpress.XtraEditors;
 using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
 
 namespace ERSoftSMSBox;
 
@@ -26,12 +27,14 @@ public partial class Form1 : RibbonForm
     {
     }
 
-    internal Form1(EyfelSoftProvider apiSettingsProvider, HttpClient apiSettingsHttpClient)
+    internal Form1(EyfelSoftProvider apiSettingsProvider, HttpClient apiSettingsHttpClient, SmsLogStore? smsLog = null)
     {
         ArgumentNullException.ThrowIfNull(apiSettingsProvider);
         ArgumentNullException.ThrowIfNull(apiSettingsHttpClient);
         this.apiSettingsProvider = apiSettingsProvider;
         this.apiSettingsHttpClient = apiSettingsHttpClient;
+        smsLogStore = smsLog ?? new SmsLogStore();
+        smsSendService = new SmsSendService(apiSettingsProvider, apiSettingsHttpClient, smsLogStore);
         InitializeComponent();
         menuImages = CreateMenuImages(components ??= new Container());
         InitializeShell();
@@ -184,6 +187,7 @@ public partial class Form1 : RibbonForm
         contentHost.Controls.Add(CreateApiSettingsPanel());
         contentHost.Controls.Add(CreateOfficesPanel());
         contentHost.Controls.Add(CreateUpdatePanel());
+        contentHost.Controls.Add(CreateDeliveryReportsPanel());
         contentHost.Controls.Add(CreateDashboardPanel());
         layout.Controls.Add(contentHost, 0, 3);
         workspace.Controls.Add(layout);
@@ -356,6 +360,9 @@ public partial class Form1 : RibbonForm
                     dialog.ShowDialog(this);
                 }
                 return;
+            case "DeliveryReports":
+                ShowDeliveryReports();
+                return;
             case "AppUpdate":
                 ShowUpdate();
                 return;
@@ -389,6 +396,7 @@ public partial class Form1 : RibbonForm
         if (page != apiSettingsPanel) HideApiSettings();
         if (page != officesPanel) HideOffices();
         if (page != updatePanel) HideUpdate();
+        if (page != deliveryPanel) HideDeliveryReports();
         if (page != dashboardPanel) HideDashboard();
         quickActions.Visible = false;
         if (page is not null)

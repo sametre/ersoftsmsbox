@@ -1,0 +1,9 @@
+ERSoft SMS Box 1.0.9
+
+- Eyfelsoft SMS servisi artık yerleşik ve varsayılan olarak aktif. API adresi boş bırakılabilir, "API URL boş olamaz" uyarısı kaldırıldı. Ayarlar > SMS API Ayarları'ndan istenirse değiştirilebilir.
+- Yeni SMS ve Toplu SMS ekranlarından gerçek SMS gönderimi: onay penceresi, 24 saat içinde aynı numaraya aynı metnin tekrar gitmesini önleme, Durdur düğmesi.
+- Yeni SMS ekranında müşteri seçmeden telefon numarası yazarak gönderim.
+- SMS API Ayarları'na "Test SMS gönder" eklendi.
+- Teslimat Raporları yenilendi: giden ve gitmeyen mesajlar, nedenleri, durum kutucukları, tarih/durum/arama filtresi, başarısızları yeniden gönderme ve CSV dışa aktarma.
+- Gönderim kayıtları bu bilgisayarda şifreli olarak saklanır.
+- Program açılışta kayıtlı Nebim/BBSoft veritabanına otomatik bağlanır; ayar yoksa kurulu BBSoft ayar dosyasını bulup kullanır.

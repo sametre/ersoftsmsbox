@@ -439,6 +439,10 @@ public partial class Form1
         {
             officesPanel.ResumeLayout(true);
         }
+        if (pageKey is "NewSms" or "BulkSms")
+        {
+            _ = RefreshSmsProviderStatusAsync();
+        }
     }
 
     private void HideOffices()
@@ -525,6 +529,7 @@ public partial class Form1
         tabLoaded["Offices"] = connectedDatabase is not null;
         ClearComposerCustomers(singleSms);
         ClearComposerCustomers(bulkSms);
+        UpdateSmsProviderStatus();
         customerGrid.DataSource = null;
         phoneGrid.DataSource = null;
         sentSummaryGrid.DataSource = null;

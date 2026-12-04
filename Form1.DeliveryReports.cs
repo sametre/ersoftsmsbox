@@ -1,0 +1,399 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using DevExpress.Data;
+using DevExpress.Utils;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Base;
+using DevExpress.XtraGrid.Views.Grid;
+using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
+
+namespace ERSoftSMSBox;
+
+/// <summary>
+/// Grid row of the delivery report: one send attempt and, if it was retried, the latest retry's outcome.
+/// </summary>
+internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
+{
+    public SmsLogEntry Entry { get; } = entry;
+    public SmsLogEntry? Retry { get; } = retry;
+    public DateTime Time => Entry.Time;
+    public SmsLogStatus Status => Entry.Status;
+    public string StatusText => Entry.StatusText;
+    public string FullName => Entry.FullName;
+    public string CustomerCode => Entry.CustomerCode;
+    public string Phone => FormatPhone(Entry.Phone);
+    public string OfficeDescription => Entry.OfficeDescription;
+    public string Message => Entry.Message;
+    public int Parts => Entry.Message.Length == 0 ? 0 : Entry.Message.Length <= 160 ? 1 : (Entry.Message.Length + 152) / 153;
+    public string Detail => Entry.Detail;
+    public string Provider => Entry.Provider;
+    public int Attempt => Entry.Attempt;
+    public string RetryText => Retry is null ? "" : $"{Retry.StatusText} ({Retry.Time:dd.MM.yyyy HH:mm})";
+
+    /// <summary>
+    /// A row can be resent when it failed or was stopped before sending, and it has not been retried yet.
+    /// </summary>
+    public bool CanRetry => Entry.Retryable && Retry is null && Entry.Phone.Length > 0;
+
+    internal static string FormatPhone(string phone)
+        => phone.Length == 12 && phone.StartsWith("90", StringComparison.Ordinal)
+            ? $"0{phone[2..5]} {phone[5..8]} {phone[8..10]} {phone[10..]}" : phone;
+}
+
+/// <summary>
+/// A status choice of the delivery report filter.
+/// </summary>
+internal sealed record DeliveryStatusFilter(string Text, SmsLogStatus[] Statuses)
+{
+    public override string ToString() => Text;
+}
+
+public partial class Form1
+{
+    private readonly PanelControl deliveryPanel = new();
+    private readonly DateEdit deliveryFrom = new();
+    private readonly DateEdit deliveryTo = new();
+    private readonly ComboBoxEdit deliveryStatus = new();
+    private readonly TextEdit deliverySearch = new();
+    private readonly SimpleButton deliveryList = new();
+    private readonly SimpleButton deliveryRetry = new();
+    private readonly SimpleButton deliveryStop = new();
+    private readonly SimpleButton deliveryExport = new();
+    private readonly GridControl deliveryGrid = new();
+    private readonly GridView deliveryView = new();
+    private readonly LabelControl deliveryResult = new();
+    private readonly LabelControl deliveryTotalTile = new();
+    private readonly LabelControl deliverySentTile = new();
+    private readonly LabelControl deliveryFailedTile = new();
+    private readonly LabelControl deliveryUnknownTile = new();
+    private readonly LabelControl deliveryNotSentTile = new();
+    private List<DeliveryReportRow> deliveryRows = [];
+    private CancellationTokenSource? deliveryOperation;
+    private bool deliveryLoaded;
+    private bool deliveryBusy;
+
+    internal Task DeliveryReportCompletion { get; private set; } = Task.CompletedTask;
+
+    private static readonly Color SentBack = Color.FromArgb(226, 245, 228);
+    private static readonly Color SentFore = Color.FromArgb(27, 94, 32);
+    private static readonly Color FailedBack = Color.FromArgb(253, 228, 226);
+    private static readonly Color FailedFore = Color.FromArgb(183, 28, 28);
+    private static readonly Color UnknownBack = Color.FromArgb(255, 243, 205);
+    private static readonly Color UnknownFore = Color.FromArgb(133, 77, 14);
+    private static readonly Color NotSentBack = Color.FromArgb(236, 238, 241);
+    private static readonly Color NotSentFore = Color.FromArgb(66, 72, 82);
+
+    private PanelControl CreateDeliveryReportsPanel()
+    {
+        deliveryPanel.Name = "deliveryReportsPanel";
+        deliveryPanel.Dock = DockStyle.Fill;
+        deliveryPanel.BorderStyle = BorderStyles.NoBorder;
+        deliveryPanel.Visible = false;
+        deliveryPanel.AccessibleName = GetText("DeliveryReports");
+        deliveryPanel.AccessibleDescription = GetText("DeliveryReportsDescription");
+        Disposed += (_, _) => deliveryOperation?.Cancel();
+
+        deliveryFrom.Properties.AllowNullInput = deliveryTo.Properties.AllowNullInput = DefaultBoolean.True;
+        deliveryFrom.EditValue = DateTime.Today.AddDays(-30);
+        deliveryTo.EditValue = DateTime.Today;
+        deliveryStatus.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+        deliveryStatus.Properties.Items.AddRange(new object[]
+        {
+            new DeliveryStatusFilter(GetText("DeliveryFilterAll"),
+                [SmsLogStatus.Sent, SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent]),
+            new DeliveryStatusFilter(GetText("DeliveryFilterSent"), [SmsLogStatus.Sent]),
+            new DeliveryStatusFilter(GetText("DeliveryFilterNotDelivered"),
+                [SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent]),
+            new DeliveryStatusFilter(GetText("DeliveryFilterFailed"), [SmsLogStatus.Failed]),
+            new DeliveryStatusFilter(GetText("DeliveryFilterUnknown"), [SmsLogStatus.Unknown]),
+            new DeliveryStatusFilter(GetText("DeliveryFilterNotSent"), [SmsLogStatus.NotSent])
+        });
+        deliveryStatus.SelectedIndex = 0;
+        deliverySearch.Properties.MaxLength = 100;
+        deliverySearch.Properties.NullValuePrompt = GetText("DeliverySearchPrompt");
+        ConfigureToolbarButton(deliveryList, "deliveryList", "DatabaseRead", "DeliveryReports");
+        ConfigureToolbarButton(deliveryRetry, "deliveryRetry", "DeliveryRetry", "NewSms");
+        ConfigureToolbarButton(deliveryStop, "deliveryStop", "SmsStop", "Exit");
+        ConfigureToolbarButton(deliveryExport, "deliveryExport", "DeliveryExport", "ImportContacts");
+        deliveryList.Click += (_, _) => DeliveryReportCompletion = LoadDeliveryReportAsync();
+        deliveryRetry.Click += (_, _) => DeliveryReportCompletion = RetryDeliveryAsync();
+        deliveryStop.Click += (_, _) => smsSendOperation?.Cancel();
+        deliveryExport.Click += ExportDeliveryReport;
+        // Status and text filters apply to the loaded rows immediately; dates require reading the log again.
+        deliveryStatus.SelectedIndexChanged += (_, _) => BindDeliveryRows();
+        deliverySearch.EditValueChanged += (_, _) => BindDeliveryRows();
+        deliveryFrom.EditValueChanged += (_, _) => deliveryLoaded = false;
+        deliveryTo.EditValueChanged += (_, _) => deliveryLoaded = false;
+
+        FlowLayoutPanel filters = CreateToolbar(Labeled("SentFrom", deliveryFrom, 120), Labeled("SentTo", deliveryTo, 120),
+            Labeled("DeliveryStatus", deliveryStatus, 210), Labeled("DatabaseSearch", deliverySearch, 200),
+            deliveryList, deliveryRetry, deliveryStop, deliveryExport);
+        deliveryFrom.Name = "deliveryFrom";
+        deliveryTo.Name = "deliveryTo";
+        deliveryStatus.Name = "deliveryStatus";
+        deliverySearch.Name = "deliverySearch";
+
+        FlowLayoutPanel tiles = new()
+        {
+            Name = "deliveryTiles", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right, WrapContents = true, Margin = new Padding(0, 6, 0, 6)
+        };
+        ConfigureDeliveryTile(deliveryTotalTile, "deliveryTotalTile", Color.FromArgb(227, 235, 250), Color.FromArgb(21, 67, 150), 0);
+        ConfigureDeliveryTile(deliverySentTile, "deliverySentTile", SentBack, SentFore, 1);
+        ConfigureDeliveryTile(deliveryFailedTile, "deliveryFailedTile", FailedBack, FailedFore, 3);
+        ConfigureDeliveryTile(deliveryUnknownTile, "deliveryUnknownTile", UnknownBack, UnknownFore, 4);
+        ConfigureDeliveryTile(deliveryNotSentTile, "deliveryNotSentTile", NotSentBack, NotSentFore, 5);
+        tiles.Controls.AddRange([deliveryTotalTile, deliverySentTile, deliveryFailedTile, deliveryUnknownTile, deliveryNotSentTile]);
+
+        ConfigureGrid(deliveryGrid, deliveryView, "deliveryGrid", checkBoxSelect: true);
+        deliveryGrid.AccessibleName = GetText("DeliveryReports");
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Time), "DeliveryTime", "dd.MM.yyyy HH:mm:ss").Width = 140;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.StatusText), "DeliveryStatus", summary: SummaryItemType.Count).Width = 130;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.FullName), "DatabaseFullName").Width = 180;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Phone), "DatabasePhone").Width = 120;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.CustomerCode), "DatabaseCustomerCode");
+        AddColumn(deliveryView, nameof(DeliveryReportRow.OfficeDescription), "DatabaseOffice").Width = 150;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Message), "DeliveryMessage").Width = 320;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Parts), "DeliveryParts", "n0", SummaryItemType.Sum).Width = 70;
+        deliveryView.Columns[nameof(DeliveryReportRow.Parts)].Summary[0].DisplayFormat = "{0:n0}";
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Detail), "DeliveryDetail").Width = 280;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.RetryText), "DeliveryRetryStatus").Width = 170;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Attempt), "DeliveryAttempt", "n0").Width = 70;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Provider), "DeliveryProvider").Width = 100;
+        deliveryView.RowCellStyle += DeliveryRowCellStyle;
+        deliveryView.SelectionChanged += (_, _) => UpdateSmsSendControls();
+
+        deliveryResult.Name = "deliveryResult";
+        deliveryResult.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        deliveryResult.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        deliveryResult.Margin = new Padding(3, 6, 3, 3);
+        deliveryResult.Text = GetText("DeliveryIdle");
+
+        TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(8) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        LabelControl note = new()
+        {
+            Text = GetText("DeliveryNote"), AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 0, 3, 6)
+        };
+        Control[] rows = [note, filters, tiles, deliveryGrid, deliveryResult];
+        for (int index = 0; index < rows.Length; index++)
+        {
+            bool fill = rows[index] == deliveryGrid;
+            layout.RowStyles.Add(new RowStyle(fill ? SizeType.Percent : SizeType.AutoSize, fill ? 100 : 0));
+            layout.Controls.Add(rows[index], 0, index);
+        }
+        deliveryPanel.Controls.Add(layout);
+        UpdateDeliveryTiles([]);
+        UpdateSmsSendControls();
+
+        return deliveryPanel;
+    }
+
+    private void ConfigureDeliveryTile(LabelControl tile, string name, Color back, Color fore, int filterIndex)
+    {
+        tile.Name = name;
+        tile.AutoSizeMode = LabelAutoSizeMode.None;
+        tile.Size = new Size(176, 58);
+        tile.Margin = new Padding(3, 3, 9, 3);
+        tile.Padding = new Padding(10, 4, 10, 4);
+        tile.Appearance.BackColor = back;
+        tile.Appearance.ForeColor = fore;
+        tile.Appearance.FontSizeDelta = 1;
+        tile.Appearance.Options.UseBackColor = tile.Appearance.Options.UseForeColor = true;
+        tile.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        tile.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+        tile.Cursor = Cursors.Hand;
+        tile.Click += (_, _) => deliveryStatus.SelectedIndex = filterIndex;
+    }
+
+    private void ShowDeliveryReports()
+    {
+        SelectRibbonPage("ReportsPage");
+        ActivateWorkspace(deliveryPanel);
+        sectionTitle.Text = GetText("DeliveryReports");
+        sectionDescription.Text = GetText("DeliveryReportsDescription");
+        statusText.Caption = GetText("DeliveryReports");
+        quickActions.Visible = false;
+        if (!deliveryLoaded && !deliveryBusy)
+            DeliveryReportCompletion = LoadDeliveryReportAsync();
+    }
+
+    private void HideDeliveryReports()
+    {
+        deliveryOperation?.Cancel();
+        deliveryPanel.Visible = false;
+    }
+
+    private async Task LoadDeliveryReportAsync()
+    {
+        if (deliveryBusy || IsDisposed) return;
+        DateTime? from = deliveryFrom.EditValue as DateTime?;
+        DateTime? to = deliveryTo.EditValue as DateTime?;
+        if (from > to)
+        {
+            deliveryResult.Text = GetText("DatabaseFilterInvalid");
+            return;
+        }
+        using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(60));
+        deliveryOperation = cancellation;
+        deliveryBusy = true;
+        UpdateSmsSendControls();
+        deliveryResult.Text = GetText("IntegrationBusy");
+        try
+        {
+            // Read a wider window so retries made after the selected range still show on their original rows.
+            SmsLogReadResult result = await smsLogStore.ReadAsync(from, null, cancellation.Token);
+            if (IsDisposed || cancellation.IsCancellationRequested) return;
+            Dictionary<Guid, SmsLogEntry> latestRetry = [];
+            foreach (SmsLogEntry entry in result.Entries.Where(entry => entry.RetryOf is not null).OrderBy(entry => entry.Time))
+            {
+                latestRetry[entry.RetryOf!.Value] = entry;
+            }
+            DateTime? end = to?.Date.AddDays(1);
+            deliveryRows = result.Entries.Where(entry => end is null || entry.Time < end)
+                .Select(entry => new DeliveryReportRow(entry, latestRetry.GetValueOrDefault(entry.Id))).ToList();
+            deliveryLoaded = true;
+            BindDeliveryRows();
+            if (result.UnreadableCount > 0)
+                deliveryResult.Text += Environment.NewLine + IntegrationText.Format("DeliveryUnreadable", result.UnreadableCount);
+        }
+        catch (OperationCanceledException) { SetDeliveryMessage(GetText("DatabaseCancelled")); }
+        catch (IOException) { SetDeliveryMessage(GetText("IntegrationStorageError")); }
+        catch (UnauthorizedAccessException) { SetDeliveryMessage(GetText("IntegrationStorageError")); }
+        catch (CryptographicException) { SetDeliveryMessage(GetText("IntegrationDecryptError")); }
+        finally
+        {
+            if (deliveryOperation == cancellation) deliveryOperation = null;
+            deliveryBusy = false;
+            if (!IsDisposed) UpdateSmsSendControls();
+        }
+    }
+
+    private void SetDeliveryMessage(string text)
+    {
+        if (!IsDisposed) deliveryResult.Text = text;
+    }
+
+    private void BindDeliveryRows()
+    {
+        SmsLogStatus[] statuses = (deliveryStatus.SelectedItem as DeliveryStatusFilter)?.Statuses
+            ?? [SmsLogStatus.Sent, SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent];
+        string search = deliverySearch.Text.Trim();
+        string digits = new(search.Where(char.IsAsciiDigit).ToArray());
+        List<DeliveryReportRow> visible = deliveryRows.Where(row => statuses.Contains(row.Status)
+            && (search.Length == 0
+                || row.FullName.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || row.CustomerCode.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || row.Message.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || row.OfficeDescription.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || digits.Length >= 3 && (row.Entry.Phone.Contains(digits, StringComparison.Ordinal)
+                    || row.Entry.Phone.Contains(digits.TrimStart('0'), StringComparison.Ordinal)))).ToList();
+        deliveryGrid.DataSource = visible;
+        deliveryView.ClearSelection();
+        UpdateDeliveryTiles(deliveryRows);
+        deliveryResult.Text = deliveryRows.Count == 0 ? GetText("DeliveryEmpty")
+            : IntegrationText.Format("DeliveryShown", visible.Count, deliveryRows.Count,
+                deliveryRows.Count(row => row.CanRetry));
+        UpdateSmsSendControls();
+    }
+
+    private void UpdateDeliveryTiles(IReadOnlyCollection<DeliveryReportRow> rows)
+    {
+        static string Tile(string caption, int count) => caption + Environment.NewLine + count.ToString("n0", CultureInfo.CurrentCulture);
+        deliveryTotalTile.Text = Tile(GetText("DeliveryTileTotal"), rows.Count);
+        deliverySentTile.Text = Tile(GetText("SmsStatusSent"), rows.Count(row => row.Status == SmsLogStatus.Sent));
+        deliveryFailedTile.Text = Tile(GetText("SmsStatusFailed"), rows.Count(row => row.Status == SmsLogStatus.Failed));
+        deliveryUnknownTile.Text = Tile(GetText("SmsStatusUnknown"), rows.Count(row => row.Status == SmsLogStatus.Unknown));
+        deliveryNotSentTile.Text = Tile(GetText("SmsStatusNotSent"), rows.Count(row => row.Status == SmsLogStatus.NotSent));
+    }
+
+    private void DeliveryRowCellStyle(object sender, RowCellStyleEventArgs e)
+    {
+        if (e.Column.FieldName != nameof(DeliveryReportRow.StatusText) || deliveryView.GetRow(e.RowHandle) is not DeliveryReportRow row)
+            return;
+        (Color back, Color fore) = row.Status switch
+        {
+            SmsLogStatus.Sent => (SentBack, SentFore),
+            SmsLogStatus.Failed => (FailedBack, FailedFore),
+            SmsLogStatus.Unknown => (UnknownBack, UnknownFore),
+            _ => (NotSentBack, NotSentFore)
+        };
+        e.Appearance.BackColor = back;
+        e.Appearance.ForeColor = fore;
+        e.Appearance.FontStyleDelta = FontStyle.Bold;
+    }
+
+    private List<DeliveryReportRow> VisibleDeliveryRows()
+        => Enumerable.Range(0, deliveryView.RowCount).Select(handle => deliveryView.GetRow(handle))
+            .OfType<DeliveryReportRow>().ToList();
+
+    private async Task RetryDeliveryAsync()
+    {
+        if (smsSending || deliveryBusy || IsDisposed) return;
+        List<DeliveryReportRow> selected = deliveryView.GetSelectedRows().Where(handle => handle >= 0)
+            .Select(handle => deliveryView.GetRow(handle)).OfType<DeliveryReportRow>().ToList();
+        List<DeliveryReportRow> candidates = (selected.Count > 0 ? selected : VisibleDeliveryRows())
+            .Where(row => row.CanRetry).ToList();
+        if (candidates.Count == 0)
+        {
+            deliveryResult.Text = GetText("DeliveryRetryNothing");
+            return;
+        }
+        if (candidates.Count > SmsSendService.MaxBatchSize)
+        {
+            deliveryResult.Text = IntegrationText.Format("DeliveryRetryLimit", SmsSendService.MaxBatchSize);
+            return;
+        }
+        List<SmsOutgoing> outgoing = candidates.Select(row => new SmsOutgoing(row.Entry.CustomerCode, row.Entry.FullName,
+            row.Entry.OfficeCode, row.Entry.OfficeDescription, row.Entry.Phone, row.Entry.Message, row.Entry.Id,
+            row.Entry.Attempt + 1)).ToList();
+        SmsSendSummary? summary = await RunSmsSendAsync(outgoing, [], GetText("DeliveryRetry"), SetDeliveryMessage);
+        if (summary is not null && !IsDisposed)
+        {
+            string done = deliveryResult.Text;
+            deliveryLoaded = false;
+            await LoadDeliveryReportAsync();
+            if (!IsDisposed) deliveryResult.Text = done + Environment.NewLine + deliveryResult.Text;
+        }
+    }
+
+    private void ExportDeliveryReport(object? sender, EventArgs e)
+    {
+        List<DeliveryReportRow> rows = VisibleDeliveryRows();
+        if (rows.Count == 0)
+        {
+            deliveryResult.Text = GetText("DeliveryEmpty");
+            return;
+        }
+        using SaveFileDialog dialog = new()
+        {
+            Title = GetText("DeliveryExport"), Filter = GetText("PhoneExportFilter"),
+            FileName = $"teslimat_raporu_{DateTime.Today:yyyyMMdd}.csv"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            StringBuilder csv = new();
+            csv.AppendLine(string.Join(';', GetText("DeliveryTime"), GetText("DeliveryStatus"), GetText("DatabaseFullName"),
+                GetText("DatabasePhone"), GetText("DatabaseCustomerCode"), GetText("DatabaseOffice"), GetText("DeliveryMessage"),
+                GetText("DeliveryParts"), GetText("DeliveryDetail"), GetText("DeliveryRetryStatus"), GetText("DeliveryAttempt"),
+                GetText("DeliveryProvider")));
+            foreach (DeliveryReportRow row in rows)
+            {
+                csv.AppendLine(string.Join(';', row.Time.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
+                    Csv(row.StatusText), Csv(row.FullName), Csv(row.Phone), Csv(row.CustomerCode), Csv(row.OfficeDescription),
+                    Csv(row.Message), row.Parts.ToString(CultureInfo.InvariantCulture), Csv(row.Detail), Csv(row.RetryText),
+                    row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider)));
+            }
+            File.WriteAllText(dialog.FileName, csv.ToString(), new UTF8Encoding(true));
+            deliveryResult.Text = IntegrationText.Format("PhoneExported", rows.Count, Path.GetFileName(dialog.FileName));
+        }
+        catch (IOException) { deliveryResult.Text = GetText("DatabaseStorageError"); }
+        catch (UnauthorizedAccessException) { deliveryResult.Text = GetText("DatabaseStorageError"); }
+    }
+}

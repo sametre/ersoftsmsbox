@@ -12,6 +12,43 @@ internal static class BBSoftIniImporter
     internal const string DefaultSqlUser = "sa";
     private static readonly Encoding TurkishAnsi = GetTurkishEncoding();
 
+    /// <summary>
+    /// Finds BBSoft's own <c>Ayarlar.INI</c> in the usual install locations, or returns null.
+    /// Only files that contain an <c>[SQL]</c> section are considered.
+    /// </summary>
+    internal static string? FindInstalledIni(IEnumerable<string>? candidates = null)
+    {
+        foreach (string path in candidates ?? DefaultIniLocations())
+        {
+            try
+            {
+                if (File.Exists(path) && Read(path).HasSection("SQL"))
+                {
+                    return path;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (InvalidDataException) { }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> DefaultIniLocations()
+    {
+        yield return Path.Combine(AppContext.BaseDirectory, "Ayarlar.INI");
+        foreach (string drive in new[] { "C:", "D:" })
+        {
+            yield return Path.Combine(drive + Path.DirectorySeparatorChar, "BBSoft", "Ayarlar.INI");
+            yield return Path.Combine(drive + Path.DirectorySeparatorChar, "Source", "BBSoft", "Ayarlar.INI");
+        }
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (desktop.Length > 0) yield return Path.Combine(desktop, "BBSoft", "Ayarlar.INI");
+        string commonDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+        if (commonDesktop.Length > 0) yield return Path.Combine(commonDesktop, "BBSoft", "Ayarlar.INI");
+    }
+
     internal static DatabaseSettings ReadFile(string path, DatabaseSettings current)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

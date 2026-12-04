@@ -127,9 +127,9 @@ Görünüm sekmesinden uygulamanın temasını değiştirebilirsiniz.</value></d
   <data name="SendGroup" xml:space="preserve"><value>Gönderim</value></data>
   <data name="NewSms" xml:space="preserve"><value>Yeni SMS</value></data>
   <data name="BulkSms" xml:space="preserve"><value>Toplu SMS</value></data>
-  <data name="NewSmsDescription" xml:space="preserve"><value>Listeden tek bir müşteri seçin; yalnızca o kişiye özel mesaj hazırlayın ve önizleyin.</value></data>
-  <data name="BulkSmsDescription" xml:space="preserve"><value>Ofis ve kategoriye göre müşterileri filtreleyin; seçilen alıcılara kişiselleştirilmiş mesajlar hazırlayın.</value></data>
-  <data name="SmsComposerUnavailable" xml:space="preserve"><value>Bu ekran yalnızca önizleme hazırlar. Gerçek SMS gönderimi ve teslimat sorgulaması henüz bağlı değildir. Önizleme oluşturmak SMS göndermez.</value></data>
+  <data name="NewSmsDescription" xml:space="preserve"><value>Tek bir kişiye SMS gönderin: listeden müşteri seçin ya da telefon numarasını elle yazın. Mesaj yerleşik Eyfelsoft servisiyle gönderilir.</value></data>
+  <data name="BulkSmsDescription" xml:space="preserve"><value>Ofis ve kategoriye göre müşterileri filtreleyin; seçilen alıcılara kişiselleştirilmiş SMS&apos;leri Eyfelsoft servisiyle gönderin.</value></data>
+  <data name="SmsComposerUnavailable" xml:space="preserve"><value>SMS Gönder düğmesi seçili alıcılara Eyfelsoft üzerinden gerçek SMS gönderir; göndermeden önce onay istenir. Önizle yalnızca mesajları gösterir. Her gönderimin sonucu Raporlar &gt; Teslimat Raporları ekranına yazılır.</value></data>
   <data name="SmsComposerMessage" xml:space="preserve"><value>Mesaj metni</value></data>
   <data name="SmsComposerPreview" xml:space="preserve"><value>Önizle</value></data>
   <data name="SmsComposerTemplate" xml:space="preserve"><value>Şablonu Uygula</value></data>
@@ -137,7 +137,7 @@ Görünüm sekmesinden uygulamanın temasını değiştirebilirsiniz.</value></d
   <data name="SmsComposerInsertName" xml:space="preserve"><value>Ad Soyad Ekle</value></data>
   <data name="SmsComposerClear" xml:space="preserve"><value>Mesajı Temizle</value></data>
   <data name="SmsComposerClearConfirm" xml:space="preserve"><value>Yazdığınız mesaj temizlensin mi?</value></data>
-  <data name="SmsComposerNoRecipient" xml:space="preserve"><value>Önizleme için listeden müşteri seçin.</value></data>
+  <data name="SmsComposerNoRecipient" xml:space="preserve"><value>Listeden müşteri seçin veya telefon numarası yazın.</value></data>
   <data name="SmsComposerRecipient" xml:space="preserve"><value>Alıcı: {0} | Cari: {1} | Telefon: {2}</value></data>
   <data name="SmsComposerSelection" xml:space="preserve"><value>Seçilen alıcı: {0} | Mesaj karakteri: {1}</value></data>
   <data name="SmsComposerResults" xml:space="preserve"><value>{0} müşteri listelendi. Mesaj göndermeden önce alıcı bilgilerini ve gerekli iletişim izinlerini doğrulayın.</value></data>
@@ -169,14 +169,14 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="QuickActions" xml:space="preserve"><value>Hızlı İşlemler</value></data>
   <data name="QuickActionsDescription" xml:space="preserve"><value>Sık kullanılan SMS, rehber ve rapor çalışma alanlarına kısayollar.</value></data>
   <data name="HomePageHint" xml:space="preserve"><value>Ana sayfayı ve hızlı işlemleri gösterir. Kısayol: Ctrl+Home.</value></data>
-  <data name="NewSmsHint" xml:space="preserve"><value>Yeni SMS çalışma alanını açar. Kısayol: Ctrl+N.</value></data>
-  <data name="BulkSmsHint" xml:space="preserve"><value>Birden fazla alıcı için toplu SMS çalışma alanını açar.</value></data>
+  <data name="NewSmsHint" xml:space="preserve"><value>Tek kişiye SMS gönderme ekranını açar. Kısayol: Ctrl+N.</value></data>
+  <data name="BulkSmsHint" xml:space="preserve"><value>Birden fazla alıcıya toplu SMS gönderme ekranını açar.</value></data>
   <data name="ContactsHint" xml:space="preserve"><value>Rehberdeki kişilerin çalışma alanını açar. Kısayol: Ctrl+R.</value></data>
   <data name="GroupsHint" xml:space="preserve"><value>Alıcı gruplarının çalışma alanını açar.</value></data>
   <data name="ImportContactsHint" xml:space="preserve"><value>Rehber içe aktarma çalışma alanını açar.</value></data>
   <data name="SentMessagesHint" xml:space="preserve"><value>Gönderilen mesajların çalışma alanını açar.</value></data>
-  <data name="DeliveryReportsHint" xml:space="preserve"><value>Mesaj teslimat raporlarının çalışma alanını açar.</value></data>
-  <data name="ConnectionSettingsHint" xml:space="preserve"><value>Eyfelsoft / AjansWebSMS servis adresini ve hesap bilgilerini kaydedin, kaydedilen ayarlarla bağlantıyı kontrol edin.</value></data>
+  <data name="DeliveryReportsHint" xml:space="preserve"><value>Hangi SMS&apos;lerin gittiğini, hangilerinin gitmediğini ve nedenini gösterir.</value></data>
+  <data name="ConnectionSettingsHint" xml:space="preserve"><value>Yerleşik Eyfelsoft SMS servisini açıp kapatın, gerekirse farklı adres veya hesap tanımlayın ve test SMS&apos;i gönderin.</value></data>
   <data name="ApplicationSettingsHint" xml:space="preserve"><value>Uygulama tercihlerinin çalışma alanını açar.</value></data>
   <data name="ExitHint" xml:space="preserve"><value>Pencereyi sistem tepsisine gizler; uygulama açık kalır.</value></data>
   <data name="SelectThemeHint" xml:space="preserve"><value>DevExpress tema galerisinden uygulamanın görünümünü değiştirir.</value></data>
@@ -203,8 +203,8 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="NetGsmApiError" xml:space="preserve"><value>NetGSM isteği reddetti. HTTP {0}, hata kodu: {1}</value></data>
   <data name="EyfelSoft" xml:space="preserve"><value>Eyfelsoft</value></data>
   <data name="EyfelSoftHint" xml:space="preserve"><value>Eyfelsoft SMS API bağlantısını yapılandırın.</value></data>
-  <data name="EyfelSoftDescription" xml:space="preserve"><value>Eyfelsoft PHP veya AjansWebSMS ASMX servis adresini girin. ASMX için kullanıcı adı, parola, vendor ve başlık gerekir. Ayarlar bu Windows kullanıcısına özel şifreli saklanır.</value></data>
-  <data name="EyfelSoftIdentifier" xml:space="preserve"><value>API URL</value></data>
+  <data name="EyfelSoftDescription" xml:space="preserve"><value>Eyfelsoft uygulamanın yerleşik SMS servisidir ve varsayılan olarak aktiftir. Adres alanını boş bırakırsanız yerleşik Eyfelsoft adresi kullanılır. AjansWebSMS ASMX için kullanıcı adı, parola, vendor ve başlık gerekir. Ayarlar bu Windows kullanıcısına özel şifreli saklanır.</value></data>
+  <data name="EyfelSoftIdentifier" xml:space="preserve"><value>API URL (boş = yerleşik)</value></data>
   <data name="EyfelSoftSecret" xml:space="preserve"><value>SMS parolası (ASMX)</value></data>
   <data name="EyfelSoftUsername" xml:space="preserve"><value>SMS kullanıcı adı (ASMX)</value></data>
   <data name="EyfelSoftVendor" xml:space="preserve"><value>Vendor kodu (ASMX)</value></data>
@@ -216,7 +216,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="EyfelSoftConnectionAvailable" xml:space="preserve"><value>Servis erişilebilir. Bu kontrol SMS göndermez; hesap bakiyesini, parolayı veya teslimatı doğrulamaz.</value></data>
   <data name="EyfelSoftSender" xml:space="preserve"><value>Gönderen başlık</value></data>
   <data name="EyfelSoftApiError" xml:space="preserve"><value>Eyfelsoft API hatası: {0}</value></data>
-  <data name="EyfelSoftUrlRequired" xml:space="preserve"><value>API URL'si boş olamaz. Eyfelsoft hesabınızdan aldığınız endpoint adresini girin.</value></data>
+  <data name="EyfelSoftUrlRequired" xml:space="preserve"><value>API adresi geçerli bir http/https adresi değil. Alanı boş bırakırsanız yerleşik Eyfelsoft servisi kullanılır.</value></data>
   <data name="EyfelSoftApiSection" xml:space="preserve"><value>Eyfelsoft SMS API</value></data>
   <data name="EyfelSoftApiUrl" xml:space="preserve"><value>API adresi (URL)</value></data>
   <data name="BulkSelectAll" xml:space="preserve"><value>Tümünü Seç</value></data>
@@ -478,12 +478,90 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DashboardStatus" xml:space="preserve"><value>Son güncelleme: {0}</value></data>
   <data name="DashboardColOffice" xml:space="preserve"><value>Ofis</value></data>
   <data name="DatabaseDebtors" xml:space="preserve"><value>Borçlu</value></data>
-  <data name="ApiSettingsUrlPrompt" xml:space="preserve"><value>Size özel SMS servis adresini girin</value></data>
+  <data name="ApiSettingsUrlPrompt" xml:space="preserve"><value>Boş bırakılırsa yerleşik Eyfelsoft servisi kullanılır</value></data>
   <data name="ApiSettingsState" xml:space="preserve"><value>SMS bağlantısı</value></data>
-  <data name="ApiSettingsHelp" xml:space="preserve"><value>PHP servisinde size özel adres yeterlidir. ASMX servisinde kullanıcı adı, parola, vendor ve başlığı da girin. Bilgiler bu Windows kullanıcısına özel şifreli saklanır. Bağlantı kontrolü SMS göndermez.</value></data>
+  <data name="ApiSettingsHelp" xml:space="preserve"><value>Eyfelsoft SMS servisi uygulamaya gömülüdür; adres alanını boş bırakmanız yeterlidir. Farklı bir Eyfelsoft adresi veya AjansWebSMS (ASMX) kullanacaksanız adresi ve gerekiyorsa kullanıcı adı, parola, vendor ve başlığı girin. Bilgiler bu Windows kullanıcısına özel şifreli saklanır. Bağlantı kontrolü SMS göndermez; gerçek deneme için aşağıdan test SMS&apos;i gönderin.</value></data>
   <data name="ApiSettingsSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="ApiSettingsSaveConnect" xml:space="preserve"><value>Kaydet ve Bağlantıyı Kontrol Et</value></data>
-  <data name="ApiSettingsIdle" xml:space="preserve"><value>Servis bilgilerini girip kaydedin. SMS bağlantısı için SQL bağlantısı gerekmez.</value></data>
+  <data name="ApiSettingsIdle" xml:space="preserve"><value>Eyfelsoft SMS servisi uygulamaya gömülüdür ve aktiftir. Bir ayarı değiştirirseniz Ayarları Kaydet&apos;e basın.</value></data>
   <data name="ApiSettingsLoading" xml:space="preserve"><value>Kayıtlı SMS API ayarları yükleniyor…</value></data>
   <data name="ApiSettingsSaved" xml:space="preserve"><value>SMS API ayarları kaydedildi.</value></data>
+  <data name="SmsStatusSent" xml:space="preserve"><value>Gönderildi</value></data>
+  <data name="SmsStatusFailed" xml:space="preserve"><value>Gönderilemedi</value></data>
+  <data name="SmsStatusUnknown" xml:space="preserve"><value>Belirsiz</value></data>
+  <data name="SmsStatusNotSent" xml:space="preserve"><value>Gönderilmedi</value></data>
+  <data name="SmsStoppedBeforeSend" xml:space="preserve"><value>Gönderim durdurulduğu için bu mesaj gönderilmedi; tekrar gönderilebilir.</value></data>
+  <data name="SmsInterrupted" xml:space="preserve"><value>İstek yarıda kesildi; servis mesajı almış olabilir. Tekrar göndermeden önce alıcıyla kontrol edin.</value></data>
+  <data name="SmsTimeoutUnknown" xml:space="preserve"><value>Servis zamanında yanıt vermedi; mesaj gitmiş olabilir. Otomatik tekrar denenmedi.</value></data>
+  <data name="SmsProviderInactive" xml:space="preserve"><value>Eyfelsoft SMS entegrasyonu pasif. Ayarlar &gt; SMS API Ayarları ekranından etkinleştirin.</value></data>
+  <data name="SmsSendBusy" xml:space="preserve"><value>Başka bir SMS gönderimi devam ediyor. Bitmesini bekleyin veya durdurun.</value></data>
+  <data name="SmsAllDuplicates" xml:space="preserve"><value>Seçilen {0} mesajın tamamı son 24 saatte aynı numaralara gönderilmiş; tekrar gönderilmedi.</value></data>
+  <data name="SmsSendNothing" xml:space="preserve"><value>Gönderilecek geçerli mesaj yok. Telefon numaralarını kontrol edin.</value></data>
+  <data name="SmsSendDeclined" xml:space="preserve"><value>Gönderim onaylanmadı; SMS gönderilmedi.</value></data>
+  <data name="SmsDuplicateSkipped" xml:space="preserve"><value>Son 24 saatte aynı mesaj bu numaraya gönderildiği için atlandı.</value></data>
+  <data name="SmsSendProgress" xml:space="preserve"><value>SMS gönderiliyor: {0}/{1} · Gönderildi: {2} · Gönderilemedi: {3} · Belirsiz: {4}</value></data>
+  <data name="SmsSendDone" xml:space="preserve"><value>Gönderim tamamlandı. Gönderildi: {0} · Gönderilemedi: {1} · Belirsiz: {2} · Gönderilmedi: {3}</value></data>
+  <data name="SmsLogWriteFailed" xml:space="preserve"><value>Uyarı: Gönderim günlüğüne yazılamadı; teslimat raporu eksik olabilir.</value></data>
+  <data name="SmsConfirmCount" xml:space="preserve"><value>{0} alıcıya ({1} SMS parçası) {2} servisi üzerinden ({3}) gerçek SMS gönderilecek.</value></data>
+  <data name="SmsConfirmExcluded" xml:space="preserve"><value>Geçersiz veya ortak numara nedeniyle gönderilmeyecek: {0}</value></data>
+  <data name="SmsConfirmDuplicates" xml:space="preserve"><value>Son 24 saatte aynı mesaj gönderildiği için atlanacak: {0}</value></data>
+  <data name="SmsConfirmFirst" xml:space="preserve"><value>İlk mesaj ({0}): {1}</value></data>
+  <data name="SmsConfirmQuestion" xml:space="preserve"><value>Gönderim ücretlendirilebilir ve geri alınamaz. Devam edilsin mi?</value></data>
+  <data name="SmsSkippedInvalidPhone" xml:space="preserve"><value>Geçersiz cep telefonu numarası; SMS gönderilmedi.</value></data>
+  <data name="SmsSkippedSharedPhone" xml:space="preserve"><value>Numara başka bir seçili müşteriyle ortak; gizlilik için SMS gönderilmedi.</value></data>
+  <data name="SmsSeeDeliveryReport" xml:space="preserve"><value>Ayrıntılar: Raporlar &gt; Teslimat Raporları.</value></data>
+  <data name="SmsServiceLoading" xml:space="preserve"><value>SMS servisi bilgisi yükleniyor…</value></data>
+  <data name="SmsServiceUnreadable" xml:space="preserve"><value>SMS servisi ayarları okunamadı. Ayarlar &gt; SMS API Ayarları ekranını açın.</value></data>
+  <data name="SmsServiceActive" xml:space="preserve"><value>SMS servisi: {0} · Aktif · {1} ({2})</value></data>
+  <data name="SmsServiceBuiltIn" xml:space="preserve"><value>yerleşik</value></data>
+  <data name="SmsServiceCustom" xml:space="preserve"><value>özel adres</value></data>
+  <data name="SmsServiceInactive" xml:space="preserve"><value>SMS servisi: {0} · Pasif — Ayarlar &gt; SMS API Ayarları ekranından etkinleştirin.</value></data>
+  <data name="SmsDataConnected" xml:space="preserve"><value>Nebim/BBSoft verisi: Bağlı · {0} / {1} · {2} ofis</value></data>
+  <data name="SmsDataDisconnected" xml:space="preserve"><value>Nebim/BBSoft verisi: Bağlı değil — müşteri listesi için Ofisler &gt; Veritabanı Ayarları. Yeni SMS ekranında numara yazarak yine de gönderebilirsiniz.</value></data>
+  <data name="SmsManualPhone" xml:space="preserve"><value>Telefon</value></data>
+  <data name="SmsManualPhonePrompt" xml:space="preserve"><value>05xx xxx xx xx</value></data>
+  <data name="SmsManualName" xml:space="preserve"><value>Ad Soyad</value></data>
+  <data name="SmsManualNamePrompt" xml:space="preserve"><value>İsteğe bağlı</value></data>
+  <data name="SmsManualRecipient" xml:space="preserve"><value>Alıcı (elle girilen): {0} · {1}</value></data>
+  <data name="SmsSend" xml:space="preserve"><value>SMS Gönder</value></data>
+  <data name="SmsStop" xml:space="preserve"><value>Gönderimi Durdur</value></data>
+  <data name="ApiTestTitle" xml:space="preserve"><value>Test SMS&apos;i</value></data>
+  <data name="ApiTestPhone" xml:space="preserve"><value>Test numarası</value></data>
+  <data name="ApiTestSend" xml:space="preserve"><value>Test SMS Gönder</value></data>
+  <data name="ApiTestRecipient" xml:space="preserve"><value>Test SMS</value></data>
+  <data name="ApiTestMessage" xml:space="preserve"><value>ERSoft SMS Box test mesajıdır. {0}</value></data>
+  <data name="ApiTestSaveFirst" xml:space="preserve"><value>Önce değişiklikleri kaydedin; test SMS&apos;i kayıtlı ayarlarla gönderilir.</value></data>
+  <data name="ApiTestSent" xml:space="preserve"><value>Test SMS&apos;i {0} numarasına gönderildi ({1}). Servis yanıtı: {2}</value></data>
+  <data name="ApiTestFailed" xml:space="preserve"><value>Test SMS&apos;i {0} numarasına gönderilemedi ({1}): {2}</value></data>
+  <data name="DeliveryReportsDescription" xml:space="preserve"><value>Bu uygulamadan gönderilen her SMS&apos;in sonucu: hangi mesaj gitti, hangisi gitmedi ve nedeni. Gitmeyenleri seçip tekrar gönderebilirsiniz.</value></data>
+  <data name="DeliveryFilterAll" xml:space="preserve"><value>Tümü</value></data>
+  <data name="DeliveryFilterSent" xml:space="preserve"><value>Gidenler (gönderildi)</value></data>
+  <data name="DeliveryFilterNotDelivered" xml:space="preserve"><value>Gitmeyenler (tümü)</value></data>
+  <data name="DeliveryFilterFailed" xml:space="preserve"><value>Gönderilemedi (hata)</value></data>
+  <data name="DeliveryFilterUnknown" xml:space="preserve"><value>Belirsiz (zaman aşımı)</value></data>
+  <data name="DeliveryFilterNotSent" xml:space="preserve"><value>Gönderilmedi (atlandı)</value></data>
+  <data name="DeliverySearchPrompt" xml:space="preserve"><value>Ad, cari kod, telefon veya mesaj</value></data>
+  <data name="DeliveryRetry" xml:space="preserve"><value>Gitmeyenleri Tekrar Gönder</value></data>
+  <data name="DeliveryExport" xml:space="preserve"><value>Excel&apos;e Aktar (CSV)</value></data>
+  <data name="DeliveryStatus" xml:space="preserve"><value>Durum</value></data>
+  <data name="DeliveryTime" xml:space="preserve"><value>Tarih / Saat</value></data>
+  <data name="DeliveryMessage" xml:space="preserve"><value>Mesaj</value></data>
+  <data name="DeliveryParts" xml:space="preserve"><value>Parça</value></data>
+  <data name="DeliveryDetail" xml:space="preserve"><value>Servis yanıtı / Neden</value></data>
+  <data name="DeliveryRetryStatus" xml:space="preserve"><value>Tekrar gönderim</value></data>
+  <data name="DeliveryAttempt" xml:space="preserve"><value>Deneme</value></data>
+  <data name="DeliveryProvider" xml:space="preserve"><value>Servis</value></data>
+  <data name="DeliveryIdle" xml:space="preserve"><value>Gönderim kayıtları yükleniyor…</value></data>
+  <data name="DeliveryNote" xml:space="preserve"><value>&quot;Gönderildi&quot;: SMS servisi mesajı kabul etti. Servis operatör teslim raporu vermediği için telefona ulaştığı ayrıca kesinleştirilemez. &quot;Belirsiz&quot; mesajlar otomatik tekrar gönderilmez. Kayıtlar bu Windows kullanıcısına özel şifreli saklanır.</value></data>
+  <data name="DeliveryUnreadable" xml:space="preserve"><value>{0} kayıt okunamadı (başka bir Windows kullanıcısına ait veya hasarlı).</value></data>
+  <data name="DeliveryEmpty" xml:space="preserve"><value>Seçilen tarih aralığında gönderim kaydı yok.</value></data>
+  <data name="DeliveryShown" xml:space="preserve"><value>{0} kayıt gösteriliyor (toplam {1}). Tekrar gönderilebilecek: {2}.</value></data>
+  <data name="DeliveryTileTotal" xml:space="preserve"><value>Toplam</value></data>
+  <data name="DeliveryRetryNothing" xml:space="preserve"><value>Tekrar gönderilebilecek kayıt yok. Yalnız gönderilemeyen veya durdurulan mesajlar tekrar gönderilir.</value></data>
+  <data name="DeliveryRetryLimit" xml:space="preserve"><value>Bir seferde en fazla {0} mesaj tekrar gönderilebilir. Listeyi daraltın veya satır seçin.</value></data>
+  <data name="DatabaseConnectionKept" xml:space="preserve"><value>Bağlantı ayarları kaydedildi; uygulama açılışta bu veritabanına kendiliğinden bağlanacak.</value></data>
+  <data name="DatabaseAutoConnecting" xml:space="preserve"><value>Nebim/BBSoft veritabanına bağlanılıyor…</value></data>
+  <data name="DatabaseAutoConnected" xml:space="preserve"><value>Nebim/BBSoft veritabanına bağlandı.</value></data>
+  <data name="DatabaseAutoConnectFailed" xml:space="preserve"><value>Nebim/BBSoft veritabanına otomatik bağlanılamadı. Ofisler &gt; Veritabanı Ayarları ekranından kontrol edin.</value></data>
+  <data name="SmsComposerNoRecipientBulk" xml:space="preserve"><value>Listeden bir veya daha fazla müşteri seçin.</value></data>
 </root>

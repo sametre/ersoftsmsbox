@@ -2,6 +2,7 @@ namespace ERSoftSMSBox.Integrations;
 
 /// <summary>
 /// Eyfelsoft SMS PHP API'sini paylaşılan SmsProvider sözleşmesine bağlar.
+/// Eyfelsoft uygulamanın yerleşik SMS servisidir: kayıt yoksa aktif ve yerleşik adresle çalışır.
 /// </summary>
 public sealed class EyfelSoftProvider : SmsProvider
 {
@@ -10,13 +11,13 @@ public sealed class EyfelSoftProvider : SmsProvider
     public EyfelSoftProvider() : this(null) { }
 
     internal EyfelSoftProvider(string? storageDirectory)
-        => store = new("eyfelsoft.dat", () => new EyfelSoftSettings(), storageDirectory);
+        => store = new("eyfelsoft.dat", () => EyfelSoftSettings.BuiltIn, storageDirectory);
 
     public override string Key => "EyfelSoft";
 
     public override async Task<SmsProviderDraft> LoadAsync(CancellationToken cancellationToken)
     {
-        EyfelSoftSettings settings = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        EyfelSoftSettings settings = await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
         return new SmsProviderDraft(settings.IsActive, settings.ApiUrl, settings.Password, settings.Sender,
             settings.Username, settings.Vendor);
     }
@@ -33,12 +34,13 @@ public sealed class EyfelSoftProvider : SmsProvider
     }
 
     public async Task<EyfelSoftSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
-        => await store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        => (await store.LoadAsync(cancellationToken).ConfigureAwait(false)).Migrate();
 
     public Task SaveSettingsAsync(EyfelSoftSettings settings, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(settings);
         if (settings.IsActive) settings.Validate();
-        return store.SaveAsync(settings, cancellationToken);
+        return store.SaveAsync(settings with { SchemaVersion = EyfelSoftSettings.CurrentSchemaVersion }, cancellationToken);
     }
 
     public override Task<SmsProviderAccount> GetAccountAsync(HttpClient httpClient, SmsProviderDraft draft,
@@ -47,12 +49,12 @@ public sealed class EyfelSoftProvider : SmsProvider
 
     internal async Task<SmsProviderAccount> CheckAsync(HttpClient httpClient, CancellationToken cancellationToken)
         => await new EyfelSoftClient(httpClient).CheckAsync(
-            await store.LoadAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            await LoadSettingsAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
 
     private static EyfelSoftSettings ToSettings(SmsProviderDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
         return new EyfelSoftSettings(draft.IsActive, draft.Identifier, draft.Sender,
-            draft.Username, draft.Secret, draft.Vendor);
+            draft.Username, draft.Secret, draft.Vendor, EyfelSoftSettings.CurrentSchemaVersion);
     }
 }

@@ -1,0 +1,179 @@
+using System.Net;
+using System.Text;
+using System.Web;
+using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
+using NUnit.Framework;
+
+namespace ERSoftSMSBox.Tests;
+
+[TestFixture]
+[SetUICulture("tr-TR")]
+public class SmsSendServiceTests
+{
+    private const string Accepted = "905321234567\"Mesaj basari ile iletildi pencereyi kapatabilirsiniz.\"";
+
+    private static string NewDirectory() => Path.Combine(Path.GetTempPath(), "ERSoftSendTests", Guid.NewGuid().ToString("N"));
+
+    private static SmsOutgoing Message(string phone, string text = "Merhaba", string name = "Ali Veli")
+        => new("C001", name, "01", "Merkez", phone, text);
+
+    private static (SmsSendService Service, SmsLogStore Log, ScriptedHandler Handler) Create(
+        params Func<HttpRequestMessage, HttpResponseMessage>[] responses)
+    {
+        string directory = NewDirectory();
+        ScriptedHandler handler = new(responses);
+        SmsLogStore log = new(Path.Combine(directory, "log"));
+        SmsSendService service = new(new EyfelSoftProvider(directory), new HttpClient(handler), log) { Pause = TimeSpan.Zero };
+        return (service, log, handler);
+    }
+
+    private static HttpResponseMessage Ok(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8) };
+
+    [Test]
+    public async Task WhenProviderAcceptsThenEveryMessageIsSentAndLoggedAsSent()
+    {
+        (SmsSendService service, SmsLogStore log, ScriptedHandler handler) = Create(_ => Ok(Accepted));
+
+        SmsSendSummary summary = await service.SendAsync([Message("905321234567"), Message("905339876543")], [], null,
+            CancellationToken.None);
+        SmsLogReadResult stored = await log.ReadAsync(DateTime.Today, DateTime.Today);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.Requests, Has.Count.EqualTo(2));
+            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("905321234567"));
+            Assert.That(summary.Sent, Is.EqualTo(2));
+            Assert.That(stored.Entries, Has.Count.EqualTo(2));
+            Assert.That(stored.Entries.All(entry => entry.Status == SmsLogStatus.Sent), Is.True);
+            Assert.That(stored.Entries.Select(entry => entry.BatchId).Distinct().Count(), Is.EqualTo(1));
+            Assert.That(stored.Entries[0].Detail, Does.Contain("basari"));
+            Assert.That(stored.Entries[0].StatusText, Is.EqualTo("Gönderildi"));
+        });
+    }
+
+    [Test]
+    public async Task WhenProviderRejectsOrTimesOutThenFailureAndUnknownAreLoggedSeparately()
+    {
+        (SmsSendService service, SmsLogStore log, _) = Create(
+            _ => Ok("\"Hata : Yetersiz bakiye.\""),
+            _ => throw new TaskCanceledException("timeout"),
+            _ => Ok(Accepted));
+
+        SmsSendSummary summary = await service.SendAsync(
+            [Message("905321234567"), Message("905339876543"), Message("905441112233")], [], null, CancellationToken.None);
+        IReadOnlyList<SmsLogEntry> stored = (await log.ReadAsync(null, null)).Entries;
+
+        SmsLogEntry failed = stored.Single(entry => entry.Phone == "905321234567");
+        SmsLogEntry unknown = stored.Single(entry => entry.Phone == "905339876543");
+        Assert.Multiple(() =>
+        {
+            Assert.That((summary.Sent, summary.Failed, summary.Unknown), Is.EqualTo((1, 1, 1)));
+            Assert.That(failed.Status, Is.EqualTo(SmsLogStatus.Failed));
+            Assert.That(failed.Retryable, Is.True);
+            Assert.That(failed.Detail, Does.Contain("Yetersiz bakiye"));
+            Assert.That(unknown.Status, Is.EqualTo(SmsLogStatus.Unknown));
+            Assert.That(unknown.Retryable, Is.False, "A timed-out message may already be sent, so it is never resent automatically.");
+        });
+    }
+
+    [Test]
+    public async Task WhenBatchIsStoppedThenRemainingMessagesAreLoggedAsNotSentAndRetryable()
+    {
+        using CancellationTokenSource stop = new();
+        (SmsSendService service, _, ScriptedHandler handler) = Create(_ =>
+        {
+            stop.Cancel();
+            return Ok(Accepted);
+        });
+
+        SmsSendSummary summary = await service.SendAsync(
+            [Message("905321234567"), Message("905339876543"), Message("905441112233")], [], null, stop.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.Requests, Has.Count.EqualTo(1));
+            Assert.That(summary.Entries.Count(entry => entry.Status == SmsLogStatus.NotSent && entry.Retryable), Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task WhenIntegrationIsInactiveThenNothingIsRequested()
+    {
+        string directory = NewDirectory();
+        EyfelSoftProvider provider = new(directory);
+        await provider.SaveAsync(new SmsProviderDraft(false), CancellationToken.None);
+        ScriptedHandler handler = new(_ => Ok(Accepted));
+        SmsSendService service = new(provider, new HttpClient(handler), new SmsLogStore(Path.Combine(directory, "log")));
+
+        Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SendAsync([Message("905321234567")], [], null, CancellationToken.None));
+        Assert.That(handler.Requests, Is.Empty);
+    }
+
+    [Test]
+    public async Task WhenTheSameTextWasSentRecentlyThenPlanSkipsItButNotOtherNumbersOrTexts()
+    {
+        (SmsSendService service, _, _) = Create(_ => Ok(Accepted));
+        await service.SendAsync([Message("905321234567", "Borç hatırlatma")], [], null, CancellationToken.None);
+
+        SmsSendPlan plan = await service.PlanAsync([Message("905321234567", "Borç hatırlatma"),
+            Message("905321234567", "Farklı metin"), Message("905339876543", "Borç hatırlatma")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.Duplicates, Has.Count.EqualTo(1));
+            Assert.That(plan.ToSend, Has.Count.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task WhenLogIsWrittenThenPhoneAndMessageAreNotStoredAsPlainText()
+    {
+        string directory = NewDirectory();
+        SmsLogStore log = new(directory);
+        SmsLogEntry entry = new(Guid.NewGuid(), DateTime.Now, "b1", "Eyfelsoft", "C001", "Gizli Müşteri", "01", "Merkez",
+            "905321234567", "Borcunuz 1.250,00 TL", SmsLogStatus.Sent, "ok");
+
+        await log.AppendAsync([entry]);
+        string raw = string.Concat(Directory.GetFiles(directory).Select(File.ReadAllText));
+        SmsLogReadResult read = await log.ReadAsync(DateTime.Today, DateTime.Today);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(raw, Does.Not.Contain("905321234567").And.Not.Contain("Gizli").And.Not.Contain("1.250"));
+            Assert.That(read.Entries.Single(), Is.EqualTo(entry));
+            Assert.That(read.UnreadableCount, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task WhenEntriesAreReadByDateThenOtherDaysAndDamagedLinesAreExcluded()
+    {
+        string directory = NewDirectory();
+        SmsLogStore log = new(directory);
+        DateTime today = DateTime.Today.AddHours(10);
+        SmsLogEntry old = new(Guid.NewGuid(), today.AddMonths(-2), "b", "Eyfelsoft", "", "", "", "", "905321234567", "a",
+            SmsLogStatus.Failed, "x");
+        SmsLogEntry recent = old with { Id = Guid.NewGuid(), Time = today, Status = SmsLogStatus.Sent };
+        await log.AppendAsync([old, recent]);
+        await File.AppendAllTextAsync(Path.Combine(directory, $"sms-{today:yyyy-MM}.log"), "not-base64!\n");
+
+        SmsLogReadResult read = await log.ReadAsync(DateTime.Today.AddDays(-1), DateTime.Today);
+
+        Assert.That(read.Entries.Select(entry => entry.Id), Is.EqualTo(new[] { recent.Id }));
+        Assert.That(read.UnreadableCount, Is.EqualTo(1));
+    }
+
+    internal sealed class ScriptedHandler(params Func<HttpRequestMessage, HttpResponseMessage>[] responses) : HttpMessageHandler
+    {
+        internal List<Uri> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!);
+            Func<HttpRequestMessage, HttpResponseMessage> respond = responses[Math.Min(Requests.Count - 1, responses.Length - 1)];
+            return Task.FromResult(respond(request));
+        }
+    }
+}

@@ -2,7 +2,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
+using System.Globalization;
 using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
 
 namespace ERSoftSMSBox;
 
@@ -19,6 +21,8 @@ public partial class Form1
     private readonly SimpleButton apiSaveConnect = new();
     private readonly SimpleButton apiCancel = new();
     private readonly LabelControl apiResult = new();
+    private readonly TextEdit apiTestPhone = new();
+    private readonly SimpleButton apiTestSend = new();
     private readonly EyfelSoftProvider apiSettingsProvider;
     private readonly HttpClient apiSettingsHttpClient;
     private TableLayoutPanel? apiFields;
@@ -50,7 +54,7 @@ public partial class Form1
         TableLayoutPanel root = new()
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1, RowCount = 4, Padding = new Padding(8)
+            ColumnCount = 1, RowCount = 6, Padding = new Padding(8)
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (int row = 0; row < root.RowCount; row++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -92,6 +96,22 @@ public partial class Form1
         apiResult.Margin = new Padding(3, 10, 3, 10);
         apiResult.Text = GetText("ApiSettingsIdle");
         root.Controls.Add(apiResult, 0, 3);
+
+        // Test SMS: sends one real message with the saved settings so the user can see it arrive.
+        LabelControl testTitle = new()
+        {
+            Text = GetText("ApiTestTitle"), AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 14, 3, 2)
+        };
+        testTitle.Appearance.FontStyleDelta = FontStyle.Bold;
+        root.Controls.Add(testTitle, 0, 4);
+        apiTestPhone.Properties.MaxLength = 20;
+        apiTestPhone.Properties.NullValuePrompt = GetText("SmsManualPhonePrompt");
+        ConfigureIntegrationButton(apiTestSend, "apiTestSend", "ApiTestSend", "NewSms", 1);
+        apiTestSend.Click += (_, _) => ApiSettingsCompletion = SendApiTestSmsAsync();
+        Control testPhone = Labeled("ApiTestPhone", apiTestPhone, 180);
+        apiTestPhone.Name = "apiTestPhone";
+        root.Controls.Add(CreateToolbar(testPhone, apiTestSend), 0, 5);
         apiSettingsPanel.Controls.Add(root);
         foreach (BaseEdit editor in new BaseEdit[] { apiUrl, apiEnabled, apiUsername, apiPassword, apiVendor, apiSender })
         {
@@ -178,6 +198,7 @@ public partial class Form1
             apiSettingsDirty = false;
             if (activeProvider is EyfelSoftProvider) integrationLoaded = false;
             apiResult.Text = GetText("ApiSettingsSaved");
+            _ = RefreshSmsProviderStatusAsync();
             if (action == ApiSettingsAction.SaveConnect)
             {
                 SmsProviderDraft stored = await apiSettingsProvider.LoadAsync(cancellation.Token);
@@ -225,5 +246,34 @@ public partial class Form1
         apiSave.Enabled = !apiSettingsBusy;
         apiSaveConnect.Enabled = !apiSettingsBusy && apiSettingsProvider.CanCheckAccount(ReadApiSettings());
         apiCancel.Enabled = apiSettingsBusy;
+        apiTestSend.Enabled = !apiSettingsBusy && !smsSending;
+    }
+
+    /// <summary>
+    /// Sends one real test SMS with the saved settings and logs it like any other message.
+    /// </summary>
+    private async Task SendApiTestSmsAsync()
+    {
+        if (apiSettingsBusy || smsSending || IsDisposed) return;
+        if (apiSettingsDirty)
+        {
+            apiResult.Text = GetText("ApiTestSaveFirst");
+            return;
+        }
+        string? phone = SmsDraftService.NormalizePhone(apiTestPhone.Text);
+        if (phone is null)
+        {
+            apiResult.Text = GetText("EyfelSoftInvalidPhone");
+            return;
+        }
+        SmsOutgoing message = new("", GetText("ApiTestRecipient"), "", "", phone, IntegrationText.Format("ApiTestMessage",
+            DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.CurrentCulture)));
+        SmsSendSummary? summary = await RunSmsSendAsync([message], [], GetText("ApiTestTitle"),
+            text => { if (!IsDisposed) apiResult.Text = text; });
+        if (summary?.Entries.LastOrDefault() is SmsLogEntry entry && !IsDisposed)
+        {
+            apiResult.Text = IntegrationText.Format(entry.Status == SmsLogStatus.Sent ? "ApiTestSent" : "ApiTestFailed",
+                DeliveryReportRow.FormatPhone(phone), entry.StatusText, entry.Detail);
+        }
     }
 }

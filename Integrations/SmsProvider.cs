@@ -27,10 +27,10 @@ public abstract class SmsProvider
     /// <summary>
     /// Gets every supported provider in menu order. Add new providers here and to the ribbon icon map.
     /// </summary>
-    public static IReadOnlyList<SmsProvider> All { get; } = [new IletiMerkeziProvider(), new NetGsmProvider(), new EyfelSoftProvider()];
+    public static IReadOnlyList<SmsProvider> All { get; } = [new EyfelSoftProvider(), new IletiMerkeziProvider(), new NetGsmProvider()];
 
     /// <summary>
-    /// Gets the provider shown when the integration screen opens without an explicit choice.
+    /// Gets the provider shown when the integration screen opens without an explicit choice: the built-in Eyfelsoft service.
     /// </summary>
     public static SmsProvider Default => All[0];
 

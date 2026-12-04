@@ -8,12 +8,41 @@ namespace ERSoftSMSBox.Messaging;
 /// <summary>
 /// Represents a preview only; creating this value never sends a message.
 /// </summary>
-public sealed record SmsDraft(string CustomerCode, string Phone, string Text);
+public sealed record SmsDraft(string CustomerCode, string Phone, string Text)
+{
+    /// <summary>
+    /// Gets the customer row the message was personalized for.
+    /// </summary>
+    public SmsRecipient? Recipient { get; init; }
+}
+
+/// <summary>
+/// Why a selected recipient did not get a draft.
+/// </summary>
+public enum SmsSkipReason
+{
+    /// <summary>The phone number is not a Turkish mobile number.</summary>
+    InvalidPhone,
+
+    /// <summary>The number is shared with another selected customer.</summary>
+    SharedPhone
+}
+
+/// <summary>
+/// A selected recipient that was excluded from the batch, with its normalized phone when one exists.
+/// </summary>
+public sealed record SmsSkippedRecipient(SmsRecipient Recipient, string Phone, SmsSkipReason Reason);
 
 /// <summary>
 /// Reports prepared messages and the input rows excluded for invalid or shared phone numbers.
 /// </summary>
-public sealed record SmsDraftBatch(IReadOnlyList<SmsDraft> Messages, int InvalidPhoneCount, int ConflictingPhoneCount);
+public sealed record SmsDraftBatch(IReadOnlyList<SmsDraft> Messages, int InvalidPhoneCount, int ConflictingPhoneCount)
+{
+    /// <summary>
+    /// Gets every excluded recipient so the send log can show which customers did not get a message.
+    /// </summary>
+    public IReadOnlyList<SmsSkippedRecipient> Skipped { get; init; } = [];
+}
 
 /// <summary>
 /// Prepares bounded, personalized SMS previews without network or storage access.
@@ -79,6 +108,7 @@ public static class SmsDraftService
         ValidateTemplate(template);
         cancellationToken.ThrowIfCancellationRequested();
         List<(SmsRecipient Recipient, string Phone)> valid = [];
+        List<SmsSkippedRecipient> skipped = [];
         int invalid = 0;
         foreach (SmsRecipient recipient in recipients)
         {
@@ -88,6 +118,7 @@ public static class SmsDraftService
             if (phone is null)
             {
                 invalid++;
+                skipped.Add(new SmsSkippedRecipient(recipient, recipient.Phone ?? "", SmsSkipReason.InvalidPhone));
                 continue;
             }
             valid.Add((recipient, phone));
@@ -101,6 +132,7 @@ public static class SmsDraftService
             if (group.Count() > 1)
             {
                 conflicts += group.Count();
+                skipped.AddRange(group.Select(item => new SmsSkippedRecipient(item.Recipient, item.Phone, SmsSkipReason.SharedPhone)));
                 continue;
             }
             SmsRecipient recipient = group.Single().Recipient;
@@ -118,10 +150,10 @@ public static class SmsDraftService
             {
                 throw new ArgumentException(IntegrationText.Get("SmsDraftTooLong"), nameof(template));
             }
-            messages.Add(new SmsDraft(recipient.CustomerCode, group.Key, message));
+            messages.Add(new SmsDraft(recipient.CustomerCode, group.Key, message) { Recipient = recipient });
         }
 
-        return new SmsDraftBatch(messages.AsReadOnly(), invalid, conflicts);
+        return new SmsDraftBatch(messages.AsReadOnly(), invalid, conflicts) { Skipped = skipped.AsReadOnly() };
     }
 
     /// <summary>

@@ -160,13 +160,15 @@ jobs:
           $serverUrl = if ($env:SERVER_URL) { $env:SERVER_URL } else { "http://temasre.shop" }
           $ver  = $env:VERSION
           $tag  = "${{ github.ref_name }}"
-          $notes = "GitHub Actions ile otomatik derlendi. Tag: $tag"
+          $notesFile = "docs/release-notes/$ver.txt"
+          # Sürüm notu dosyası varsa curl içeriği dosyadan (UTF-8) okur; yoksa varsayılan not gönderilir.
+          $notesField = if (Test-Path $notesFile) { "notes=<$notesFile" } else { "notes=GitHub Actions ile otomatik derlendi. Tag: $tag" }
 
           # curl.exe kullan - multipart için en güvenilir yöntem
           $result = curl.exe -s -X POST "$serverUrl/upload" `
             -H "X-Upload-Key: $($env:UPLOAD_SECRET)" `
             -F "version=$ver" `
-            -F "notes=$notes" `
+            -F $notesField `
             -F "package=@ERSoftSMSBox.zip;type=application/zip"
 
           $json = $result | ConvertFrom-Json

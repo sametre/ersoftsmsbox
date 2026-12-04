@@ -22,14 +22,19 @@ public partial class Form1
         internal ComboBoxEdit Template { get; } = new();
         internal ComboBoxEdit PresetTemplate { get; } = new();
         internal TextEdit Search { get; } = new();
+        internal TextEdit ManualPhone { get; } = new();
+        internal TextEdit ManualName { get; } = new();
         internal GridControl Grid { get; } = new();
         internal GridView View { get; } = new();
         internal MemoEdit Message { get; } = new();
         internal MemoEdit Preview { get; } = new();
+        internal LabelControl ServiceStatus { get; } = new();
         internal LabelControl Recipient { get; } = new();
         internal LabelControl Counter { get; } = new();
         internal SimpleButton List { get; } = new();
         internal SimpleButton Prepare { get; } = new();
+        internal SimpleButton Send { get; } = new();
+        internal SimpleButton Stop { get; } = new();
         internal SimpleButton ApplyTemplate { get; } = new();
         internal SimpleButton SelectAll { get; } = new();
         internal SimpleButton DeselectAll { get; } = new();
@@ -86,6 +91,30 @@ public partial class Form1
         composer.View.FocusedRowChanged += (_, _) => InvalidateComposerPreview(composer);
         composer.View.SelectionChanged += (_, _) => InvalidateComposerPreview(composer);
 
+        // Service line: which SMS provider and which Nebim/BBSoft database this screen uses.
+        composer.ServiceStatus.Name = prefix + "ServiceStatus";
+        composer.ServiceStatus.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        composer.ServiceStatus.Appearance.FontStyleDelta = FontStyle.Bold;
+        composer.ServiceStatus.Text = GetText("SmsServiceLoading");
+
+        // Manual number: send to anyone without a database connection (single SMS only).
+        composer.ManualPhone.Name = prefix + "ManualPhone";
+        composer.ManualPhone.Properties.MaxLength = 20;
+        composer.ManualPhone.Properties.NullValuePrompt = GetText("SmsManualPhonePrompt");
+        composer.ManualPhone.Width = 170;
+        composer.ManualPhone.AccessibleName = GetText("SmsManualPhone");
+        composer.ManualPhone.EditValueChanged += (_, _) => InvalidateComposerPreview(composer);
+        composer.ManualName.Name = prefix + "ManualName";
+        composer.ManualName.Properties.MaxLength = 100;
+        composer.ManualName.Properties.NullValuePrompt = GetText("SmsManualNamePrompt");
+        composer.ManualName.Width = 200;
+        composer.ManualName.AccessibleName = GetText("SmsManualName");
+        composer.ManualName.EditValueChanged += (_, _) => InvalidateComposerPreview(composer);
+        LabelControl manualLabel = new() { Text = GetText("SmsManualPhone"), Margin = new Padding(3, 9, 6, 3) };
+        LabelControl manualNameLabel = new() { Text = GetText("SmsManualName"), Margin = new Padding(12, 9, 6, 3) };
+        FlowLayoutPanel manualRow = CreateToolbar(manualLabel, composer.ManualPhone, manualNameLabel, composer.ManualName);
+        manualRow.Visible = !composer.Multiple;
+
         // Template row: category templates + apply + preset picker
         composer.Template.Name = prefix + "Template";
         composer.Template.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
@@ -132,13 +161,25 @@ public partial class Form1
         btnBday.Click   += (_, _) => composer.Message.SelectedText = "{DogumGunu}";
         LabelControl insertLabel = new() { Text = GetText("SmsComposerInsert"), Margin = new Padding(3, 9, 8, 3) };
         FlowLayoutPanel insertRow = CreateToolbar(insertLabel, btnName, btnCode, btnDebt, btnDays, btnOffice, btnBday);
+        foreach (SimpleButton insert in new[] { btnName, btnCode, btnDebt, btnDays, btnOffice, btnBday })
+        {
+            // Compact placeholder buttons keep the message box tall enough on 1280x800 screens.
+            insert.MinimumSize = new Size(0, 26);
+            insert.Margin = new Padding(2, 3, 4, 2);
+            insert.ImageOptions.SvgImage = null;
+        }
 
         // Message area
         SimpleButton clear = new();
         ConfigureToolbarButton(clear, prefix + "Clear", "SmsComposerClear", "Ready");
         clear.Click += (_, _) => ClearComposerMessage(composer);
-        ConfigureToolbarButton(composer.Prepare, prefix + "Prepare", "SmsComposerPreview", "NewSms");
+        ConfigureToolbarButton(composer.Prepare, prefix + "Prepare", "SmsComposerPreview", "Templates");
         composer.Prepare.Click += (_, _) => PrepareComposerDraft(composer);
+        ConfigureToolbarButton(composer.Send, prefix + "Send", "SmsSend", "NewSms");
+        composer.Send.Appearance.FontStyleDelta = FontStyle.Bold;
+        composer.Send.Click += async (_, _) => await SendComposerAsync(composer);
+        ConfigureToolbarButton(composer.Stop, prefix + "Stop", "SmsStop", "Exit");
+        composer.Stop.Click += (_, _) => smsSendOperation?.Cancel();
 
         composer.Message.Name = prefix + "Message";
         composer.Message.Properties.MaxLength = 1000;
@@ -152,28 +193,28 @@ public partial class Form1
         composer.Recipient.Name = prefix + "Recipient";
         composer.Recipient.AutoSizeMode = LabelAutoSizeMode.Vertical;
         composer.Counter.Name = prefix + "Counter";
-        composer.Counter.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        composer.Counter.AutoSizeMode = LabelAutoSizeMode.Default;
+        composer.Counter.Margin = new Padding(12, 10, 3, 3);
         LabelControl notice = new() { Text = GetText("SmsComposerUnavailable"), AutoSizeMode = LabelAutoSizeMode.Vertical };
 
-        // Editor layout: 10 rows
-        TableLayoutPanel editor = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 10, Padding = new Padding(8) };
+        TableLayoutPanel editor = new() { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(8) };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         Control[] rows =
         [
-            composer.Recipient,                                              // 0 – alıcı bilgisi
-            templateRow,                                                     // 1 – şablon + hazır şablon
-            insertRow,                                                       // 2 – hızlı ekle butonları
-            new LabelControl { Text = GetText("SmsComposerMessage") },      // 3 – "Mesaj metni" başlığı
-            composer.Message,                                                // 4 – mesaj alanı (stretch)
-            composer.Counter,                                                // 5 – karakter / SMS sayacı
-            CreateToolbar(clear, composer.Prepare),                         // 6 – Temizle / Önizle
-            new LabelControl { Text = GetText("DatabasePreview") },         // 7 – "Önizleme" başlığı
-            composer.Preview,                                                // 8 – önizleme alanı (stretch)
-            notice                                                           // 9 – bilgi notu
+            manualRow,                                                       // elle numara (tekli SMS)
+            composer.Recipient,                                              // alıcı bilgisi
+            templateRow,                                                     // şablon + hazır şablon
+            insertRow,                                                       // hızlı ekle butonları
+            new LabelControl { Text = GetText("SmsComposerMessage") },      // "Mesaj metni" başlığı
+            composer.Message,                                                // mesaj alanı (stretch)
+            new LabelControl { Text = GetText("DatabasePreview") },         // "Önizleme / sonuç" başlığı
+            composer.Preview,                                                // önizleme alanı (stretch)
+            notice                                                           // bilgi notu
         ];
+        editor.RowCount = rows.Length;
         for (int index = 0; index < rows.Length; index++)
         {
-            bool stretch = index is 4 or 8;
+            bool stretch = rows[index] == composer.Message || rows[index] == composer.Preview;
             editor.RowStyles.Add(new RowStyle(stretch ? SizeType.Percent : SizeType.AutoSize, stretch ? 50 : 0));
             rows[index].Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             rows[index].Margin = new Padding(3, 4, 3, 4);
@@ -183,12 +224,21 @@ public partial class Form1
 
         SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 480, MinimumSize = new Size(0, 360) };
         split.Panel1.Controls.Add(composer.Grid);
-        split.Panel2.Controls.Add(editor);
+        // The editor scrolls instead of squeezing the message and preview boxes on small screens.
+        Panel editorHost = new() { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(0, 470) };
+        editorHost.Controls.Add(editor);
+        split.Panel2.Controls.Add(editorHost);
         composer.Grid.TabIndex = 0;
         editor.TabIndex = 1;
         filters.TabIndex = 0;
         split.TabIndex = 1;
-        Control layout = CreateTabLayout(prefix, filters, split);
+        composer.ServiceStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        composer.ServiceStatus.Margin = new Padding(3, 2, 3, 6);
+        // Send / preview stay visible above the split so no scrolling is needed to send.
+        FlowLayoutPanel actions = CreateToolbar(composer.Send, composer.Prepare, clear, composer.Stop, composer.Counter);
+        actions.Name = prefix + "Actions";
+        actions.Margin = new Padding(0, 0, 0, 4);
+        Control layout = CreateTabLayout(prefix, filters, composer.ServiceStatus, actions, split);
 
         // Events
         composer.Office.EditValueChanged += (_, _) =>
@@ -231,8 +281,18 @@ public partial class Form1
         InvalidateComposerPreview(composer);
     }
 
+    /// <summary>
+    /// A typed phone number takes precedence over the grid in the single SMS screen.
+    /// </summary>
+    private static bool HasManualRecipient(SmsComposer composer)
+        => !composer.Multiple && !string.IsNullOrWhiteSpace(composer.ManualPhone.Text);
+
     private SmsRecipient[] GetComposerRecipients(SmsComposer composer)
     {
+        if (HasManualRecipient(composer))
+        {
+            return [new SmsRecipient("", composer.ManualName.Text.Trim(), "", "", composer.ManualPhone.Text.Trim(), 0, null)];
+        }
         if (!composer.Multiple)
         {
             return composer.View.GetFocusedRow() is SmsRecipient recipient ? [recipient] : [];
@@ -242,20 +302,35 @@ public partial class Form1
             .Select(handle => composer.View.GetRow(handle)).OfType<SmsRecipient>().ToArray();
     }
 
+    private bool CanPrepareComposer(SmsComposer composer, SmsRecipient[] recipients)
+        => !officeBusy && !smsSending && recipients.Length is > 0 and <= SmsSendService.MaxBatchSize
+            && !string.IsNullOrWhiteSpace(composer.Message.Text)
+            && recipients.Any(recipient => SmsDraftService.NormalizePhone(recipient.Phone) is not null);
+
     private void InvalidateComposerPreview(SmsComposer composer)
     {
-        composer.Preview.Text = "";
+        if (!smsSending) composer.Preview.Text = "";
         SmsRecipient[] recipients = GetComposerRecipients(composer);
         int chars = composer.Message.Text?.Length ?? 0;
         int parts = chars == 0 ? 0 : chars <= 160 ? 1 : (chars + 152) / 153;
         string smsInfo = chars > 0 ? $" · {parts} SMS parçası" : "";
         composer.Counter.Text = $"{chars}/1000 karakter{smsInfo} · {recipients.Length} alıcı seçili";
-        composer.Recipient.Text = !composer.Multiple && recipients.Length == 1
-            ? IntegrationText.Format("SmsComposerRecipient", recipients[0].FullName, recipients[0].CustomerCode, recipients[0].Phone)
-            : recipients.Length > 0 ? IntegrationText.Format("SmsComposerSelection", recipients.Length, chars) : GetText("SmsComposerNoRecipient");
-        composer.Prepare.Enabled = !officeBusy && recipients.Length is > 0 and <= 500
-            && !string.IsNullOrWhiteSpace(composer.Message.Text)
-            && recipients.Any(recipient => SmsDraftService.NormalizePhone(recipient.Phone) is not null);
+        if (HasManualRecipient(composer))
+        {
+            string? phone = SmsDraftService.NormalizePhone(composer.ManualPhone.Text);
+            composer.Recipient.Text = phone is null ? GetText("EyfelSoftInvalidPhone")
+                : IntegrationText.Format("SmsManualRecipient", DeliveryReportRow.FormatPhone(phone),
+                    string.IsNullOrWhiteSpace(composer.ManualName.Text) ? "—" : composer.ManualName.Text.Trim());
+        }
+        else
+        {
+            composer.Recipient.Text = !composer.Multiple && recipients.Length == 1
+                ? IntegrationText.Format("SmsComposerRecipient", recipients[0].FullName, recipients[0].CustomerCode, recipients[0].Phone)
+                : recipients.Length > 0 ? IntegrationText.Format("SmsComposerSelection", recipients.Length, chars) : GetText(composer.Multiple ? "SmsComposerNoRecipientBulk" : "SmsComposerNoRecipient");
+        }
+        bool ready = CanPrepareComposer(composer, recipients);
+        composer.Prepare.Enabled = ready;
+        composer.Send.Enabled = ready;
     }
 
     private async Task LoadComposerCustomersAsync(SmsComposer composer)
@@ -313,16 +388,20 @@ public partial class Form1
         composer.Preview.Text = "";
         try
         {
-            SmsDraftBatch batch = SmsDraftService.Prepare(GetComposerRecipients(composer), composer.Message.Text);
-            composer.Preview.Text = string.Join(Environment.NewLine + Environment.NewLine,
-                batch.Messages.Select(message => $"{message.Phone}: {message.Text}"));
-            tabStatus[composer.Key].Text = IntegrationText.Format("DatabaseDraftSummary", batch.Messages.Count,
-                batch.InvalidPhoneCount, batch.ConflictingPhoneCount);
+            ShowComposerPreview(composer, SmsDraftService.Prepare(GetComposerRecipients(composer), composer.Message.Text));
         }
         catch (ArgumentException exception)
         {
             tabStatus[composer.Key].Text = exception.Message;
         }
+    }
+
+    private void ShowComposerPreview(SmsComposer composer, SmsDraftBatch batch)
+    {
+        composer.Preview.Text = string.Join(Environment.NewLine + Environment.NewLine,
+            batch.Messages.Select(message => $"{message.Phone}: {message.Text}"));
+        tabStatus[composer.Key].Text = IntegrationText.Format("DatabaseDraftSummary", batch.Messages.Count,
+            batch.InvalidPhoneCount, batch.ConflictingPhoneCount);
     }
 
     private void UpdateComposerControls(SmsComposer composer)
@@ -335,10 +414,12 @@ public partial class Form1
             composer.SelectAll.Enabled = !officeBusy;
             composer.DeselectAll.Enabled = !officeBusy;
         }
-        composer.ApplyTemplate.Enabled = templatesLoaded;
-        SmsRecipient[] recipients = GetComposerRecipients(composer);
-        composer.Prepare.Enabled = !officeBusy && recipients.Length is > 0 and <= 500
-            && !string.IsNullOrWhiteSpace(composer.Message.Text)
-            && recipients.Any(recipient => SmsDraftService.NormalizePhone(recipient.Phone) is not null);
+        composer.ManualPhone.Enabled = composer.ManualName.Enabled = !smsSending;
+        composer.Message.Properties.ReadOnly = smsSending;
+        composer.ApplyTemplate.Enabled = templatesLoaded && !smsSending;
+        bool ready = CanPrepareComposer(composer, GetComposerRecipients(composer));
+        composer.Prepare.Enabled = ready;
+        composer.Send.Enabled = ready;
+        composer.Stop.Enabled = smsSending;
     }
 }

@@ -33,6 +33,8 @@ public partial class Form1
     private BBSoftScreenSettings? screenSettings;
     private IReadOnlyList<OfficeSummary> officeSummaries = [];
     private CancellationTokenSource? databaseOperation;
+    // Navigation cancels databaseOperation; the startup connection must survive menu clicks.
+    private CancellationTokenSource? startupDatabaseOperation;
     private bool databaseLoaded;
     private bool databasePopulating;
     private bool databaseBusy;
@@ -252,19 +254,11 @@ public partial class Form1
             {
                 SetDatabaseMessage(GetText("IntegrationBusy"));
                 DatabaseSettings settings = ReadDatabaseSettings();
-                DateTime serverTime = await repository.ReadServerTimeAsync(settings, cancellation.Token);
-                BBSoftScreenSettings screen = await repository.ReadScreenSettingsAsync(settings, cancellation.Token);
-                IReadOnlyList<OfficeSummary> offices = await repository.ReadOfficesAsync(settings, cancellation.Token);
+                string connected = await ConnectDatabaseAsync(settings, cancellation.Token);
                 if (IsDisposed) return;
-                connectedDatabase = settings;
-                screenSettings = screen;
-                officeSummaries = offices;
-                InvalidateDashboard();
-                databaseScreenInfo.Text = DescribeScreenSettings(screen);
-                statusText.Caption = GetText("DatabaseConnectedStatus");
-                OnDatabaseConnected();
-                SetDatabaseMessage(IntegrationText.Format("DatabaseConnected", offices.Count, offices.Sum(office => office.CustomerCount),
-                    serverTime.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)));
+                // A working connection is kept permanently so the next start connects by itself.
+                await databaseStore.SaveAsync(settings, cancellation.Token);
+                SetDatabaseMessage(connected + Environment.NewLine + GetText("DatabaseConnectionKept"));
             }
         }
         catch (OperationCanceledException) { SetDatabaseMessage(GetText("DatabaseCancelled")); }
@@ -282,6 +276,96 @@ public partial class Form1
         finally
         {
             databaseOperation = null;
+            databaseBusy = false;
+            if (!IsDisposed) UpdateDatabaseControls();
+        }
+    }
+
+    /// <summary>
+    /// Reads the server time, BBSoft screen settings and offices, then makes <paramref name="settings"/> the active connection.
+    /// Returns the connection summary text.
+    /// </summary>
+    private async Task<string> ConnectDatabaseAsync(DatabaseSettings settings, CancellationToken cancellationToken)
+    {
+        DateTime serverTime = await repository.ReadServerTimeAsync(settings, cancellationToken);
+        BBSoftScreenSettings screen = await repository.ReadScreenSettingsAsync(settings, cancellationToken);
+        IReadOnlyList<OfficeSummary> offices = await repository.ReadOfficesAsync(settings, cancellationToken);
+        if (IsDisposed) return "";
+        connectedDatabase = settings;
+        screenSettings = screen;
+        officeSummaries = offices;
+        InvalidateDashboard();
+        databaseScreenInfo.Text = DescribeScreenSettings(screen);
+        statusText.Caption = GetText("DatabaseConnectedStatus");
+        OnDatabaseConnected();
+        if (dashboardPanel.Visible) ShowDashboard();
+
+        return IntegrationText.Format("DatabaseConnected", offices.Count, offices.Sum(office => office.CustomerCount),
+            serverTime.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Set by <see cref="Program"/> so the running application reconnects to the saved Nebim/BBSoft database
+    /// on start. Tests create the form without it, so they never open SQL connections by themselves.
+    /// </summary>
+    internal bool ConnectDatabaseOnStartup { get; set; }
+
+    internal Task StartupDatabaseCompletion { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Connects with the saved database settings; when nothing is saved yet, imports BBSoft's own Ayarlar.INI.
+    /// Failures only update the status line: the user can still open Veritabanı Ayarları and connect by hand.
+    /// </summary>
+    private async Task ConnectSavedDatabaseAsync()
+    {
+        if (databaseBusy || IsDisposed || connectedDatabase is not null) return;
+        using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(60));
+        startupDatabaseOperation = cancellation;
+        databaseBusy = true;
+        UpdateDatabaseControls();
+        statusText.Caption = GetText("DatabaseAutoConnecting");
+        bool imported = false;
+        try
+        {
+            DatabaseSettings settings = await databaseStore.LoadAsync(cancellation.Token);
+            if (string.IsNullOrWhiteSpace(settings.Server))
+            {
+                string? ini = BBSoftIniImporter.FindInstalledIni();
+                if (ini is null)
+                {
+                    statusText.Caption = GetText("DatabaseDisconnected");
+                    return;
+                }
+                settings = BBSoftIniImporter.ReadFile(ini, settings);
+                imported = true;
+            }
+            if (IsDisposed) return;
+            if (!databaseLoaded)
+            {
+                PopulateDatabaseSettings(settings);
+                databaseLoaded = true;
+            }
+            string connected = await ConnectDatabaseAsync(settings, cancellation.Token);
+            if (IsDisposed) return;
+            if (imported) await databaseStore.SaveAsync(settings, cancellation.Token);
+            SetDatabaseMessage(connected);
+            statusText.Caption = GetText("DatabaseAutoConnected");
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or SqlException or CryptographicException
+            or UnauthorizedAccessException or IOException or JsonException or InvalidDataException or InvalidCastException
+            or FormatException or OverflowException or ArgumentException or InvalidOperationException)
+        {
+            if (!IsDisposed)
+            {
+                statusText.Caption = GetText("DatabaseAutoConnectFailed");
+                SetDatabaseMessage(exception is SqlException sql
+                    ? IntegrationText.Format("DatabaseSqlError", sql.Number, FirstLine(sql.Message))
+                    : GetText("DatabaseAutoConnectFailed"));
+            }
+        }
+        finally
+        {
+            if (startupDatabaseOperation == cancellation) startupDatabaseOperation = null;
             databaseBusy = false;
             if (!IsDisposed) UpdateDatabaseControls();
         }
@@ -335,7 +419,15 @@ public partial class Form1
         if (!IsDisposed) databaseResult.Text = text;
     }
 
-    private void CancelDatabaseOperation(object? sender, EventArgs e) => databaseOperation?.Cancel();
+    private void CancelDatabaseOperation(object? sender, EventArgs e)
+    {
+        databaseOperation?.Cancel();
+        startupDatabaseOperation?.Cancel();
+    }
 
-    private void DatabaseResourcesDisposed(object? sender, EventArgs e) => databaseOperation?.Cancel();
+    private void DatabaseResourcesDisposed(object? sender, EventArgs e)
+    {
+        databaseOperation?.Cancel();
+        startupDatabaseOperation?.Cancel();
+    }
 }

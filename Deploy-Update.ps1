@@ -1,121 +1,194 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    ERSoftSMSBox güncelleme paketini derleyip sunucuya yükler.
+    ERSoftSMSBox güncelleme paketini GitHub Actions ile aynı şekilde hazırlayıp güncelleme sunucusuna yükler.
+.DESCRIPTION
+    Self-hosted runner çalışmadığında sürümü elle yayımlamak içindir. Adımlar:
+      1. Sürüm etiketindeki (yoksa HEAD) kodu geçici bir klasöre çıkarır; çalışma klasörüne dokunmaz.
+      2. AppKey'i yalnızca bu geçici kopyaya yazar (GitHub'daki APP_KEY secret'ı ile aynı olmalı).
+      3. win-x64 self-contained derler, isteğe bağlı imzalar.
+      4. Uygulamanın beklediği 4 dosyalık güncelleme ZIP'ini hazırlar.
+      5. Sunucuya yükler ve /version ile yayımlandığını doğrular.
 .PARAMETER Version
-    Yayımlanacak sürüm numarası (örn. 1.0.1). Belirtilmezse AppVersion.cs'ten okunur.
+    Yayımlanacak sürüm (örn. 1.0.9). Verilmezse AppVersion.cs'ten okunur.
 .PARAMETER Notes
-    Sürüm notları. İsteğe bağlı.
+    Sürüm notu. Verilmezse docs/release-notes/<sürüm>.txt kullanılır.
 .PARAMETER ServerUrl
-    Güncelleme sunucusunun kök URL'si. Varsayılan: http://ec2-51-21-196-155.eu-north-1.compute.amazonaws.com:8080
+    Güncelleme sunucusu. temasre.shop, Cloudflare üzerinden Amazon EC2 sunucusuna yönlenir.
+.PARAMETER UploadSecret
+    GitHub'daki UPLOAD_SECRET ile aynı değer. Varsayılan: ERSOFT_UPLOAD_SECRET ortam değişkeni.
+.PARAMETER AppKey
+    GitHub'daki APP_KEY ile aynı değer. Varsayılan: ERSOFT_APP_KEY ortam değişkeni.
+.PARAMETER SignPassword
+    ersoft-codesign.pfx parolası. Verilirse EXE imzalanır. Varsayılan: ERSOFT_SIGN_PASS ortam değişkeni.
+.PARAMETER SkipUpload
+    Yalnızca paketi hazırlar (varsayılan: proje klasörüne ERSoftSMSBox.zip, ya da -OutputZip), sunucuya yüklemez.
+.PARAMETER Force
+    Sunucuda aynı sürüm zaten varsa bile yeniden yükler.
 .EXAMPLE
-    .\Deploy-Update.ps1 -Version "1.1.0" -Notes "Güncelleme ekranı eklendi"
+    $env:ERSOFT_UPLOAD_SECRET = '...'
+    $env:ERSOFT_APP_KEY = '...'
+    .\Deploy-Update.ps1
 #>
 param(
     [string]$Version = "",
     [string]$Notes = "",
     [string]$ServerUrl = "http://temasre.shop",
-    [string]$UploadSecret = $env:ERSOFT_UPLOAD_SECRET
+    [string]$UploadSecret = $env:ERSOFT_UPLOAD_SECRET,
+    [string]$AppKey = $env:ERSOFT_APP_KEY,
+    [string]$SignPassword = $env:ERSOFT_SIGN_PASS,
+    [string]$OutputZip = "",
+    [switch]$SkipUpload,
+    [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $UploadSecret) {
-    Write-Error "Upload secret bulunamadı. ERSOFT_UPLOAD_SECRET ortam değişkenini veya -UploadSecret parametresini belirleyin."
+$ProjectDir = $PSScriptRoot
+$ServerUrl = $ServerUrl.TrimEnd('/')
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$AppFiles = @('ERSoftSMSBox.exe', 'ERSoftSMSBox.dll', 'ERSoftSMSBox.runtimeconfig.json', 'ERSoftSMSBox.deps.json')
+
+function Stop-Deploy([string]$Message) {
+    Write-Host ""
+    Write-Host "HATA: $Message" -ForegroundColor Red
     exit 1
 }
-$ProjectDir = $PSScriptRoot
-$PublishDir = Join-Path $env:TEMP "ERSoftPublish_$(Get-Date -Format 'yyyyMMddHHmmss')"
-$ZipPath = Join-Path $env:TEMP "ERSoftUpdate.zip"
 
-# Sürüm numarasını AppVersion.cs'ten oku (parametre verilmezse)
-if (-not $Version) {
-    $versionFile = Join-Path $ProjectDir "AppVersion.cs"
-    if (Test-Path $versionFile) {
-        $match = Select-String -Path $versionFile -Pattern 'Current\s*=\s*"([^"]+)"'
-        if ($match) { $Version = $match.Matches[0].Groups[1].Value }
-    }
-    if (-not $Version) {
-        Write-Error "Sürüm numarası bulunamadı. -Version parametresini belirtin."
-        exit 1
-    }
+function Get-ServerVersion {
+    try {
+        $response = Invoke-WebRequest -Uri "$ServerUrl/version" -Headers @{ 'X-App-Key' = $AppKey } -TimeoutSec 20 -UseBasicParsing
+        # PowerShell 5.1 Content'i içerik türüne göre byte[] ya da yanlış kodlamalı metin döndürebilir; gövdeyi UTF-8 çöz.
+        $info = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) | ConvertFrom-Json
+        if ($info.version) { return $info }
+    } catch { }
+    return $null
 }
 
+# --- Ön kontroller ---------------------------------------------------------
+if (-not $Version) {
+    $match = Select-String -Path (Join-Path $ProjectDir "AppVersion.cs") -Pattern 'Current\s*=\s*"([^"]+)"'
+    if ($match) { $Version = $match.Matches[0].Groups[1].Value }
+    if (-not $Version) { Stop-Deploy "Sürüm bulunamadı. -Version parametresini verin." }
+}
+if (-not $SkipUpload) {
+    if (-not $UploadSecret) { Stop-Deploy "Yükleme anahtarı yok. ERSOFT_UPLOAD_SECRET ortam değişkenine GitHub'daki UPLOAD_SECRET değerini yazın." }
+    if (-not $AppKey) { Stop-Deploy "Uygulama anahtarı yok. ERSOFT_APP_KEY ortam değişkenine GitHub'daki APP_KEY değerini yazın. Anahtarsız paket bir daha güncelleme alamaz." }
+}
+if (-not $Notes) {
+    $notesPath = Join-Path $ProjectDir "docs\release-notes\$Version.txt"
+    $Notes = if (Test-Path $notesPath) { [IO.File]::ReadAllText($notesPath, $Utf8NoBom).Trim() } else { "ERSoftSMSBox $Version" }
+}
+
+$sourceRef = "v$Version"
+& git -C $ProjectDir rev-parse -q --verify "refs/tags/$sourceRef" *> $null
+if ($LASTEXITCODE -ne 0) {
+    Write-Warning "v$Version etiketi yok; HEAD derlenecek."
+    $sourceRef = "HEAD"
+}
+
+$WorkDir = Join-Path $env:TEMP "ERSoftDeploy_$(Get-Date -Format 'yyyyMMddHHmmss')"
+$SourceDir = Join-Path $WorkDir "src"
+$PublishDir = Join-Path $WorkDir "publish"
+$ZipPath = Join-Path $WorkDir "ERSoftSMSBox.zip"
+$NotesFile = Join-Path $WorkDir "notes.txt"
+$HeaderFile = Join-Path $WorkDir "upload-header.txt"
+
 Write-Host "=== ERSoftSMSBox Dağıtım Aracı ===" -ForegroundColor Cyan
-Write-Host "Sürüm   : $Version"
+Write-Host "Sürüm   : $Version ($sourceRef)"
 Write-Host "Sunucu  : $ServerUrl"
 Write-Host ""
 
-# 1) Publish
-Write-Host "[1/4] Proje derleniyor..." -ForegroundColor Yellow
-$null = New-Item -ItemType Directory -Force -Path $PublishDir
-dotnet publish "$ProjectDir\ERSoftSMSBox.csproj" -c Release -r win-x64 --self-contained false -o $PublishDir --nologo
-if ($LASTEXITCODE -ne 0) { Write-Error "Derleme başarısız."; exit 1 }
-Write-Host "      Tamam. ($PublishDir)" -ForegroundColor Green
-
-# 2) ZIP
-Write-Host "[2/4] Paket oluşturuluyor..." -ForegroundColor Yellow
-if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
-Compress-Archive -Path "$PublishDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
-$sizeMB = [math]::Round((Get-Item $ZipPath).Length / 1MB, 1)
-Write-Host "      Tamam. ($ZipPath, $sizeMB MB)" -ForegroundColor Green
-
-# 3) Sunucu erişilebilirlik kontrolü
-Write-Host "[3/4] Sunucu kontrol ediliyor..." -ForegroundColor Yellow
 try {
-    $health = Invoke-RestMethod -Uri "$ServerUrl/health" -TimeoutSec 10
-    Write-Host "      Sunucu aktif: $($health.status)" -ForegroundColor Green
-} catch {
-    Write-Error "Sunucuya erişilemiyor: $_"
-    exit 1
-}
+    $null = New-Item -ItemType Directory -Force -Path $SourceDir, $PublishDir
 
-# 4) Yükle
-Write-Host "[4/4] Paket yükleniyor (v$Version)..." -ForegroundColor Yellow
-$boundary = [System.Guid]::NewGuid().ToString()
-$filePath = $ZipPath
-$fileName = "ERSoftSMSBox.zip"
-$fileBytes = [System.IO.File]::ReadAllBytes($filePath)
-$encoding = [System.Text.Encoding]::UTF8
+    # 1) Kaynak: etiketlenmiş kod, CI'daki checkout ile aynı
+    Write-Host "[1/5] Kaynak hazırlanıyor..." -ForegroundColor Yellow
+    $sourceZip = Join-Path $WorkDir "source.zip"
+    & git -C $ProjectDir archive --format=zip -o $sourceZip $sourceRef
+    if ($LASTEXITCODE -ne 0) { Stop-Deploy "git archive başarısız." }
+    Expand-Archive -LiteralPath $sourceZip -DestinationPath $SourceDir -Force
 
-$body = [System.IO.MemoryStream]::new()
-$writer = [System.IO.StreamWriter]::new($body, $encoding)
+    $versionFile = Join-Path $SourceDir "AppVersion.cs"
+    $content = [IO.File]::ReadAllText($versionFile)
+    $content = [regex]::Replace($content, 'Current\s*=\s*"[^"]+"', "Current = `"$Version`"")
+    if ($AppKey) {
+        $content = $content.Replace('BUILD_TIME_APP_KEY', $AppKey.Replace('\', '\\').Replace('"', '\"'))
+    } else {
+        Write-Warning "AppKey verilmedi: bu paket yalnızca deneme içindir, sunucuya yüklenmemeli."
+    }
+    [IO.File]::WriteAllText($versionFile, $content, $Utf8NoBom)
+    Write-Host "      Tamam." -ForegroundColor Green
 
-$addField = {
-    param($name, $value)
-    $writer.Write("--$boundary`r`n")
-    $writer.Write("Content-Disposition: form-data; name=`"$name`"`r`n`r`n")
-    $writer.Write("$value`r`n")
-    $writer.Flush()
-}
+    # 2) Derleme (CI ile aynı: self-contained win-x64)
+    Write-Host "[2/5] Derleniyor..." -ForegroundColor Yellow
+    & dotnet publish (Join-Path $SourceDir "ERSoftSMSBox.csproj") -c Release -r win-x64 --self-contained true -o $PublishDir --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { Stop-Deploy "Derleme başarısız." }
+    Write-Host "      Tamam." -ForegroundColor Green
 
-& $addField "version" $Version
-if ($Notes) { & $addField "notes" $Notes }
+    # 3) İmzalama (isteğe bağlı)
+    Write-Host "[3/5] İmzalama..." -ForegroundColor Yellow
+    $pfxPath = Join-Path $ProjectDir "ersoft-codesign.pfx"
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+    if ($SignPassword -and (Test-Path $pfxPath) -and $signtool) {
+        & $signtool sign /fd SHA256 /f $pfxPath /p $SignPassword /d "ERSoftSMSBox" /du "https://temasre.shop" /t "http://timestamp.digicert.com" (Join-Path $PublishDir "ERSoftSMSBox.exe")
+        if ($LASTEXITCODE -ne 0) { Stop-Deploy "İmzalama başarısız." }
+        Write-Host "      EXE imzalandı." -ForegroundColor Green
+    } else {
+        Write-Host "      Atlandı (ERSOFT_SIGN_PASS, ersoft-codesign.pfx veya signtool yok)." -ForegroundColor DarkYellow
+    }
 
-$writer.Write("--$boundary`r`n")
-$writer.Write("Content-Disposition: form-data; name=`"package`"; filename=`"$fileName`"`r`n")
-$writer.Write("Content-Type: application/zip`r`n`r`n")
-$writer.Flush()
-$body.Write($fileBytes, 0, $fileBytes.Length)
-$writer.Write("`r`n--$boundary--`r`n")
-$writer.Flush()
+    # 4) Güncelleme ZIP'i: uygulamanın güncelleyicisinin beklediği 4 dosya
+    Write-Host "[4/5] Paket oluşturuluyor..." -ForegroundColor Yellow
+    $files = $AppFiles | ForEach-Object { Join-Path $PublishDir $_ }
+    foreach ($file in $files) { if (-not (Test-Path $file)) { Stop-Deploy "Derleme çıktısında eksik dosya: $file" } }
+    Compress-Archive -Path $files -DestinationPath $ZipPath -CompressionLevel Optimal
+    $sizeMB = [math]::Round((Get-Item $ZipPath).Length / 1MB, 1)
+    Write-Host "      Tamam. ($sizeMB MB)" -ForegroundColor Green
 
-$bodyBytes = $body.ToArray()
-$body.Dispose()
+    if ($SkipUpload) {
+        $kept = if ($OutputZip) { $OutputZip } else { Join-Path $ProjectDir "ERSoftSMSBox.zip" }
+        Copy-Item $ZipPath $kept -Force
+        Write-Host ""
+        Write-Host "Yükleme atlandı. Paket: $kept" -ForegroundColor Cyan
+        exit 0
+    }
 
-try {
-    $response = Invoke-RestMethod -Uri "$ServerUrl/upload" -Method Post `
-        -Body $bodyBytes `
-        -ContentType "multipart/form-data; boundary=$boundary" `
-        -Headers @{ "X-Upload-Key" = $UploadSecret } `
-        -TimeoutSec 120
+    # 5) Sunucu kontrolü ve yükleme
+    Write-Host "[5/5] Sunucuya yükleniyor..." -ForegroundColor Yellow
+    $status = & curl.exe -s -o NUL -m 20 -w "%{http_code}" "$ServerUrl/"
+    if ($status -eq "000") { Stop-Deploy "Sunucuya ulaşılamıyor: $ServerUrl" }
+
+    $current = Get-ServerVersion
+    if ($current -and $current.version -eq $Version -and -not $Force) {
+        Write-Host "      Sunucuda v$Version zaten yayında; yükleme yapılmadı (yeniden yüklemek için -Force)." -ForegroundColor Green
+        exit 0
+    }
+    if ($current) { Write-Host "      Sunucudaki sürüm: $($current.version)" }
+
+    [IO.File]::WriteAllText($NotesFile, $Notes, $Utf8NoBom)
+    # Anahtar komut satırında görünmesin diye başlık dosyadan okunur.
+    [IO.File]::WriteAllText($HeaderFile, "X-Upload-Key: $UploadSecret", $Utf8NoBom)
+    $result = & curl.exe -s -S -m 600 -X POST "$ServerUrl/upload" `
+        -H "@$HeaderFile" `
+        -F "version=$Version" `
+        -F "notes=<$NotesFile" `
+        -F "package=@$ZipPath;type=application/zip"
+    if ($LASTEXITCODE -ne 0) { Stop-Deploy "Yükleme isteği gönderilemedi (curl çıkış kodu $LASTEXITCODE)." }
+
+    try { $json = $result | ConvertFrom-Json } catch { $json = $null }
+    if (-not $json -or -not $json.ok) { Stop-Deploy "Sunucu yüklemeyi kabul etmedi: $result" }
+
+    $published = Get-ServerVersion
     Write-Host ""
     Write-Host "=== YÜKLEME BAŞARILI ===" -ForegroundColor Green
-    Write-Host "Sürüm  : $($response.version)"
-    Write-Host "Boyut  : $([math]::Round($response.size / 1MB, 1)) MB"
-} catch {
-    Write-Error "Yükleme başarısız: $_"
-    exit 1
+    Write-Host "Sürüm  : $($json.version)"
+    Write-Host "Boyut  : $([math]::Round($json.size / 1MB, 1)) MB"
+    if ($published -and $published.version -eq $Version) {
+        Write-Host "Kontrol: uygulamalar /version üzerinden v$Version görüyor." -ForegroundColor Green
+    } else {
+        Write-Warning "Yükleme kabul edildi ama /version henüz v$Version döndürmüyor. APP_KEY değerini kontrol edin."
+    }
 } finally {
-    Remove-Item $PublishDir -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
+    Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
 }

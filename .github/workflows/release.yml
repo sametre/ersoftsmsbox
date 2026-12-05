@@ -5,19 +5,26 @@ on:
     tags:
       - 'v*.*.*'
 
+# GitHub Release oluşturmak için gerekli.
+permissions:
+  contents: write
+
 jobs:
   build-and-deploy:
-    runs-on: self-hosted
+    # DevExpress yerel kurulumdan referanslandığı için DevExpress 25.1 kurulu Windows makinede çalışmalı.
+    # Yalnızca "ersoft-build" etiketli runner alır (config.cmd --labels ersoft-build --no-default-labels).
+    runs-on: ersoft-build
     timeout-minutes: 30
 
     steps:
       - name: Kodu al
         uses: actions/checkout@v4
 
-      - name: .NET 8 kur
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+      - name: .NET SDK kontrol
+        shell: pwsh
+        run: |
+          dotnet --list-sdks
+          if (-not (dotnet --list-sdks | Select-String '^(8|9|10)\.')) { Write-Error ".NET 8 veya üstü SDK bulunamadı"; exit 1 }
 
       - name: Sürüm numarasını al
         id: version
@@ -27,6 +34,18 @@ jobs:
           $ver = $tag.TrimStart('v')
           echo "VERSION=$ver" >> $env:GITHUB_OUTPUT
           echo "Sürüm: $ver"
+
+      - name: Gerekli secret'ları kontrol et
+        shell: pwsh
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+          UPLOAD_SECRET: ${{ secrets.UPLOAD_SECRET }}
+        run: |
+          $missing = @()
+          if (-not $env:APP_KEY) { $missing += 'APP_KEY' }
+          if (-not $env:UPLOAD_SECRET) { $missing += 'UPLOAD_SECRET' }
+          if ($missing.Count -gt 0) { Write-Error "Eksik GitHub secret: $($missing -join ', ')"; exit 1 }
+          echo "Secret'lar tanımlı."
 
       - name: AppVersion.cs güncelle
         shell: pwsh
@@ -45,7 +64,9 @@ jobs:
         run: |
           $file = "AppVersion.cs"
           $content = Get-Content $file -Raw
-          $content = $content -replace 'BUILD_TIME_APP_KEY', $env:APP_KEY
+          # Düz metin değiştirme: anahtardaki $ veya \ karakterleri regex olarak yorumlanmasın.
+          $content = $content.Replace('BUILD_TIME_APP_KEY', $env:APP_KEY.Replace('\', '\\').Replace('"', '\"'))
+          if ($content.Contains('BUILD_TIME_APP_KEY')) { Write-Error "AppKey yerleştirilemedi"; exit 1 }
           Set-Content $file $content -Encoding UTF8
           echo "AppKey inject edildi"
 
@@ -58,6 +79,7 @@ jobs:
             --self-contained true `
             -o publish_output `
             --nologo
+          if ($LASTEXITCODE -ne 0) { Write-Error "Derleme başarısız"; exit 1 }
 
       - name: Setup EXE oluştur (Inno Setup)
         shell: pwsh
@@ -125,11 +147,47 @@ jobs:
         shell: pwsh
         run: |
           $appFiles = "ERSoftSMSBox.exe","ERSoftSMSBox.dll","ERSoftSMSBox.runtimeconfig.json","ERSoftSMSBox.deps.json" | ForEach-Object { "publish_output\$_" }
-          Compress-Archive -Path $appFiles -DestinationPath "ERSoftSMSBox.zip" -CompressionLevel Optimal
+          Compress-Archive -Path $appFiles -DestinationPath "ERSoftSMSBox.zip" -CompressionLevel Optimal -Force
           $mb = [math]::Round((Get-Item ERSoftSMSBox.zip).Length / 1MB, 1)
           echo "ZIP boyutu: $mb MB"
 
+      # Güncelleme sunucusu asıl hedef: GitHub Release adımından önce çalışır, onun hatasından etkilenmez.
+      - name: Güncelleme sunucusuna yükle
+        shell: pwsh
+        env:
+          UPLOAD_SECRET: ${{ secrets.UPLOAD_SECRET }}
+          APP_KEY: ${{ secrets.APP_KEY }}
+          SERVER_URL: ${{ vars.UPDATE_SERVER_URL }}
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          $serverUrl = if ($env:SERVER_URL) { $env:SERVER_URL.TrimEnd('/') } else { "http://temasre.shop" }
+          $ver  = $env:VERSION
+          $tag  = "${{ github.ref_name }}"
+          $notesFile = "docs/release-notes/$ver.txt"
+          # Sürüm notu dosyası varsa curl içeriği dosyadan (UTF-8) okur; yoksa varsayılan not gönderilir.
+          $notesField = if (Test-Path $notesFile) { "notes=<$notesFile" } else { "notes=GitHub Actions ile otomatik derlendi. Tag: $tag" }
+
+          # curl.exe kullan - multipart için en güvenilir yöntem
+          $result = curl.exe -s -S -m 600 -X POST "$serverUrl/upload" `
+            -H "X-Upload-Key: $($env:UPLOAD_SECRET)" `
+            -F "version=$ver" `
+            -F $notesField `
+            -F "package=@ERSoftSMSBox.zip;type=application/zip"
+          if ($LASTEXITCODE -ne 0) { Write-Error "Yükleme isteği gönderilemedi (curl $LASTEXITCODE)"; exit 1 }
+
+          $json = $null
+          try { $json = $result | ConvertFrom-Json } catch { }
+          if (-not $json -or -not $json.ok) { Write-Error "Yükleme başarısız: $result"; exit 1 }
+          Write-Host "✓ Sürüm $($json.version) sunucuya yüklendi ($([math]::Round($json.size/1MB,1)) MB)"
+
+          try {
+            $info = Invoke-RestMethod "$serverUrl/version" -Headers @{ 'X-App-Key' = $env:APP_KEY } -TimeoutSec 20
+            if ($info.version -eq $ver) { Write-Host "✓ /version artık $ver döndürüyor" }
+            else { Write-Warning "/version beklenen $ver yerine '$($info.version)' döndürdü" }
+          } catch { Write-Warning "/version doğrulanamadı: $($_.Exception.Message)" }
+
       - name: GitHub Release oluştur
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
@@ -142,7 +200,6 @@ jobs:
             - **ERSoftSMSBox.zip** → Otomatik güncelleme paketi (uygulama içinden kullanılır)
 
             ### Gereksinimler
-            - .NET 8 Desktop Runtime (x64)
             - Windows 10/11 x64
           files: |
             installer_output/ERSoftSMSBox-Setup-v${{ steps.version.outputs.VERSION }}.exe
@@ -150,37 +207,10 @@ jobs:
           draft: false
           prerelease: false
 
-      - name: Güncelleme sunucusuna yükle
-        shell: pwsh
-        env:
-          UPLOAD_SECRET: ${{ secrets.UPLOAD_SECRET }}
-          SERVER_URL: ${{ vars.UPDATE_SERVER_URL }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: |
-          $serverUrl = if ($env:SERVER_URL) { $env:SERVER_URL } else { "http://temasre.shop" }
-          $ver  = $env:VERSION
-          $tag  = "${{ github.ref_name }}"
-          $notesFile = "docs/release-notes/$ver.txt"
-          # Sürüm notu dosyası varsa curl içeriği dosyadan (UTF-8) okur; yoksa varsayılan not gönderilir.
-          $notesField = if (Test-Path $notesFile) { "notes=<$notesFile" } else { "notes=GitHub Actions ile otomatik derlendi. Tag: $tag" }
-
-          # curl.exe kullan - multipart için en güvenilir yöntem
-          $result = curl.exe -s -X POST "$serverUrl/upload" `
-            -H "X-Upload-Key: $($env:UPLOAD_SECRET)" `
-            -F "version=$ver" `
-            -F $notesField `
-            -F "package=@ERSoftSMSBox.zip;type=application/zip"
-
-          $json = $result | ConvertFrom-Json
-          if ($json.ok) {
-            Write-Host "✓ Sürüm $($json.version) sunucuya yüklendi ($([math]::Round($json.size/1MB,1)) MB)"
-          } else {
-            Write-Error "Yükleme başarısız: $result"
-          }
-
       - name: Temizlik
         if: always()
         shell: pwsh
         run: |
-          Remove-Item publish_output -Recurse -Force -ErrorAction SilentlyContinue
-          Remove-Item installer_output -Recurse -Force -ErrorAction SilentlyContinue
+          # Self-hosted makinede AppKey yazılmış kaynak dosyalar ve çıktılar bırakılmasın.
+          git checkout -- AppVersion.cs setup.iss
+          Remove-Item publish_output, installer_output, ERSoftSMSBox.zip, bin, obj -Recurse -Force -ErrorAction SilentlyContinue

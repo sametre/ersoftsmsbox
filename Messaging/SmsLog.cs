@@ -31,7 +31,8 @@ public sealed record SmsLogEntry(Guid Id, DateTime Time, string BatchId, string 
     string FullName, string OfficeCode, string OfficeDescription, string Phone, string Message, SmsLogStatus Status,
     string Detail, bool Retryable = false, int Attempt = 1, Guid? RetryOf = null, string ProviderMessageId = "",
     string Source = "", string CategoryKey = "", string ScheduleWindow = "", string Scope = "",
-    Guid? PlanId = null, string PlanName = "")
+    Guid? PlanId = null, string PlanName = "", decimal? BalanceAtSend = null, DateTime? PaymentDateAtSend = null,
+    string PaymentEventId = "", decimal? PaymentAmount = null, string PaymentCurrency = "", string PaymentDocument = "", string PaymentSourceDatabase = "")
 {
     /// <summary>
     /// Gets the localized status shown in reports.

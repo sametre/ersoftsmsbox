@@ -1,0 +1,12 @@
+ERSoftSMSBox 1.0.18
+
+- Test SMS Gönder düğmesinin arka plandaki otomatik gönderim nedeniyle pasif kalması düzeltildi. Düğme test talebini sıraya alır; devam eden SMS isteğini iptal etmeden otomatik sırayı bekletir ve testi gönderir. Bekleyen test İptal düğmesiyle iptal edilebilir.
+- Test düğmesi hesap ayarlarındaki değişiklikleri gönderimden önce kaydeder. Tek numaraya yapılan açık test talebi için ikinci bir onay penceresi açılmaz. Test sırasında telefon ve hesap alanları kilitlenir; sonuç veya iptal sonrasında yeniden açılır.
+- Her test isteği farklı bir referans taşır; aynı saniyede yeniden test etmek 24 saatlik aynı mesaj kontrolüne takılmaz. Testler raporda ayrı tür olarak gösterilir.
+- Eyfelsoft Ev Dünyası PHP servisine numara 05 ile başlayan yerel biçimde gönderilir. Program içindeki kayıt ve tekrar kontrolü için 90 biçimi korunur; AjansWebSMS ASMX biçimi değiştirilmez.
+- Yeni otomatik planların bakiye varsayılanı Tüm bakiyeler olarak değiştirildi. Eski sürümden kalan planlar da tüm bakiyelerle değerlendirilir. Bu sürümde kullanıcı özellikle sıfır veya pozitif bakiye filtresi seçip kaydederse o seçim korunur.
+- Gönderim öncesinde SMS hesabı bakiye/kontör sorgusu yapılmaz; kontör bilgisi olmaması istek oluşturulmasını engellemez. Servisin gerçek yetersiz bakiye, hesap veya bağlantı reddi başarısız olarak raporlanır; servis reddi aşılmış veya telefona teslim edilmiş sayılmaz.
+- Gönderilen mesajın müşteri bakiyesi ve son ödeme tarihi mevcut şifreli gönderim kaydında tutulur. Yeni ödeme tarihi veya aynı gün ödeme bilgisiyle birlikte bakiye azalması, önceki mesajın tekrar süresine takılmadan güncel plan mesajını gönderebilir.
+- Aynı ödeme/bakiye durumu tekrar gönderilmez; program yeniden başlatıldığında veya yanıt belirsiz kaldığında koruma sürer. Metin aynı olsa bile farklı ödeme/bakiye güncellemesi yeni bir bildirim olarak değerlendirilir.
+- Ödeme/bakiye bildirimi için plan kapsamı Tüm müşteriler ve Tüm bakiyeler olmalıdır. Vade kategorileri borçlu müşteriler içindir; borcu kapanan müşteri vade hatırlatmasına alınmaz. Kayıtlı ofis, saat ve genel etkinlik ayarları korunur.
+- Ödeme değişiklikleri veritabanının sağladığı son ödeme tarihi ve bakiye üzerinden belirlenir; işlem kimliği olmayan aynı tarih/bakiye durumu ayrı ödeme olarak uydurulmaz. Ödeme tutarı tahmin edilmez. Eski sürüm kayıtlarında bu alanlar yoksa aynı gün gerçekleşen önceki durum kesin olarak çıkarılamaz.

@@ -2,7 +2,7 @@ namespace ERSoftSMSBox.Messaging;
 
 internal static class AutomaticSmsPlanner
 {
-    internal static bool IsAutomatic(string source) => source is "AutomaticDue" or "AutomaticBulk";
+    internal static bool IsAutomatic(string source) => source is "AutomaticDue" or "AutomaticBulk" or "AutomaticPayment" or "AutomaticReceipt";
     internal static bool InWindow(AutomaticSmsPlan plan, DateTime now)
         => plan.Enabled && TimeOnly.FromDateTime(now) >= plan.StartTime && TimeOnly.FromDateTime(now) < plan.EndTime;
 
@@ -20,8 +20,8 @@ internal static class AutomaticSmsPlanner
             && (entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown || entry.Status == SmsLogStatus.Failed && IsAutomatic(entry.Source))
             && (entry.Scope == databaseScope || string.IsNullOrEmpty(entry.Scope))
             && (entry.PlanId == plan.Id || entry.Source == "" && entry.Message == plan.Template)).ToArray();
-        HashSet<string> phones = recent.Select(entry => entry.Phone).ToHashSet();
-        HashSet<(string, string)> contacts = recent.Select(entry => (entry.OfficeCode, entry.CustomerCode)).ToHashSet();
+        var byPhone = recent.ToLookup(entry => entry.Phone);
+        var byCustomer = recent.ToLookup(entry => (entry.OfficeCode, entry.CustomerCode));
         HashSet<string> planned = [];
         List<SmsOutgoing> messages = [];
         int invalid = 0, conflicts = 0, repeats = 0, ineligible = 0, duplicates = 0;
@@ -40,14 +40,31 @@ internal static class AutomaticSmsPlanner
             string? phone = SmsDraftService.NormalizePhone(customer.Phone);
             if (phone is null) { invalid++; continue; }
             if (shared.Contains(phone)) { conflicts++; continue; }
-            if (phones.Contains(phone) || contacts.Contains((customer.OfficeCode, customer.CustomerCode))) { repeats++; continue; }
+            SmsLogEntry[] previous = byPhone[phone].Concat(byCustomer[(customer.OfficeCode, customer.CustomerCode)])
+                .DistinctBy(entry => entry.Id).ToArray();
+            bool paymentChanged = HasNewPayment(customer, previous, now);
+            if (previous.Length > 0 && !paymentChanged) { repeats++; continue; }
             if (!planned.Add(phone)) { duplicates++; continue; }
             string text = SmsDraftService.Render(customer, plan.Template);
             if (text.Length > 1000) throw new ArgumentException(Integrations.IntegrationText.Get("SmsDraftTooLong"));
             messages.Add(new SmsOutgoing(customer.CustomerCode, customer.FullName, customer.OfficeCode, customer.OfficeDescription,
-                phone, text, Source: "AutomaticBulk", CategoryKey: category.Key,
-                ScheduleWindow: $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)", Scope: databaseScope, PlanId: plan.Id, PlanName: plan.Name));
+                phone, text, Source: paymentChanged ? "AutomaticPayment" : "AutomaticBulk", CategoryKey: category.Key,
+                ScheduleWindow: $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)", Scope: databaseScope, PlanId: plan.Id, PlanName: plan.Name,
+                BalanceAtSend: customer.Debt, PaymentDateAtSend: customer.LastPaymentDate));
         }
         return new(messages, scoped.Length, invalid, conflicts, repeats, 0, ineligible, duplicates);
+    }
+
+    private static bool HasNewPayment(SmsRecipient customer, IReadOnlyList<SmsLogEntry> previous, DateTime now)
+    {
+        if (customer.LastPaymentDate is not DateTime paymentDate || paymentDate.Date > now.Date || previous.Count == 0) return false;
+        // The same observed payment/balance must never create another notification, including after restart or a timeout.
+        DateTime latestTime = previous.Max(entry => entry.Time);
+        SmsLogEntry[] latestEntries = previous.Where(entry => entry.Time == latestTime).ToArray();
+        if (latestEntries.Any(entry => entry.BalanceAtSend == customer.Debt && entry.PaymentDateAtSend == paymentDate)) return false;
+        SmsLogEntry latest = latestEntries[0];
+        DateTime previousPayment = latest.PaymentDateAtSend ?? latest.Time;
+        return paymentDate > previousPayment || paymentDate.Date == now.Date && latest.BalanceAtSend.HasValue
+            && customer.Debt < latest.BalanceAtSend.Value;
     }
 }

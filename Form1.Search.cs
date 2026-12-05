@@ -31,6 +31,13 @@ public partial class Form1
 
         /// <summary>True when the last load returned every matching row (no row limit was hit).</summary>
         internal bool LoadedComplete { get; set; }
+        internal bool ServerPaging { get; set; }
+
+        /// <summary>The page bar of a list read in full: the search is applied to all its pages.</summary>
+        internal GridPager? Pager { get; set; }
+
+        /// <summary>A further filter of a paged list (such as the office/day picked in a summary), applied with the search.</summary>
+        internal Func<object, bool>? ExtraFilter { get; set; }
 
         internal string LoadStatus { get; set; } = "";
         internal System.Windows.Forms.Timer Timer { get; } = new() { Interval = 350 };
@@ -129,6 +136,7 @@ public partial class Form1
     {
         if (connectedDatabase is null || IsDisposed) return false;
         if (search.Loaded is null) return true;
+        if (search.ServerPaging) return !search.Query.SameAs(search.Loaded);
 
         return search.LoadedComplete ? !search.Query.Narrows(search.Loaded) : !search.Query.SameAs(search.Loaded);
     }
@@ -201,7 +209,17 @@ public partial class Form1
     private static void RefreshSearchRows(GridSearch search)
     {
         search.Restoring = true;
-        try { search.View.RefreshData(); }
+        try
+        {
+            if (search.Pager is { } pager && !search.ServerPaging)
+            {
+                Func<object, bool>? extra = search.ExtraFilter;
+                SearchQuery query = search.Query;
+                pager.SetFilter(query.IsEmpty && extra is null ? null
+                    : row => (query.IsEmpty || search.Matches(row, query)) && (extra?.Invoke(row) ?? true));
+            }
+            search.View.RefreshData();
+        }
         finally { search.Restoring = false; }
         RestoreSelection(search);
     }
@@ -267,7 +285,8 @@ public partial class Form1
     {
         if (search.LoadStatus.Length == 0 || !tabStatus.TryGetValue(search.Key, out LabelControl? status)) return;
         status.Text = search.Query.IsEmpty ? search.LoadStatus
-            : IntegrationText.Format("SearchStatus", search.LoadStatus, search.View.DataRowCount, search.Query.Text);
+            : IntegrationText.Format("SearchStatus", search.LoadStatus,
+                search.Pager is { } pager && !search.ServerPaging ? pager.TotalCount : search.View.DataRowCount, search.Query.Text);
     }
 
     private static bool MatchesCustomer(object row, SearchQuery query) => row is SmsRecipient recipient && query.Matches(recipient);

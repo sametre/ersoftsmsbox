@@ -30,7 +30,7 @@ public partial class Form1
         bulkAutomaticSummary.Margin = new Padding(3, 4, 3, 5);
     }
 
-    private async Task ShowBulkAutomationAsync()
+    private async Task ShowBulkAutomationAsync(AutomaticSmsMode initialMode = AutomaticSmsMode.Periodic, string? paymentSource = null)
     {
         if (connectedDatabase is null)
         {
@@ -53,7 +53,12 @@ public partial class Form1
             }).ToArray();
         using AutomaticSmsPlanDialog dialog = new(automaticPlanStore, reminderStore, AutomationDatabaseScope(database),
             officeSummaries.Select(office => new OfficeOption(office.OfficeCode, office.OfficeDescription)).ToArray(),
-            bulkSms.Message.Text, SelectedOfficeCode(bulkSms.Office), category, templateOptions, bulkSms.UnchangedTemplateKey);
+            initialMode == AutomaticSmsMode.PaymentThanks ? PaymentThanksPlanner.DefaultTemplate : bulkSms.Message.Text,
+            initialMode == AutomaticSmsMode.PaymentThanks ? SelectedOfficeCode(financeOffice) : SelectedOfficeCode(bulkSms.Office),
+            initialMode == AutomaticSmsMode.PaymentThanks ? "AllCustomers" : category,
+            paymentSource ?? screenSettings?.NebimDatabase ?? "", (source, token) => GetReceiptStartAsync(database, source, token), initialMode,
+            templateOptions: templateOptions,
+            initialTemplateKey: initialMode == AutomaticSmsMode.PaymentThanks ? null : bulkSms.UnchangedTemplateKey);
         dialog.Saved += (_, _) => { StartAutomaticReminders(); _ = RefreshBulkAutomationStatusAsync(); };
         dialog.ShowDialog(this);
         _ = RefreshBulkAutomationStatusAsync();
@@ -98,12 +103,17 @@ public partial class Form1
         bool ran = false;
         foreach (AutomaticSmsPlan savedPlan in plans)
         {
-            if (token.IsCancellationRequested || connectedDatabase != database) break;
+            if (token.IsCancellationRequested || connectedDatabase != database || apiTestInProgress) break;
             // A plan tied to a template sends that template's current text, from its date and with its day count.
             (AutomaticSmsPlan? current, string? skipped) = await ResolvePlanTemplateAsync(savedPlan, token);
             if (current is not { } plan)
             {
                 SetReminderStatus(savedPlan.Name + " · " + skipped);
+                continue;
+            }
+            if (plan.Mode == AutomaticSmsMode.PaymentThanks)
+            {
+                ran |= await RunPaymentThanksAsync(database, plan, token);
                 continue;
             }
             DateTime started = AutomaticClock();
@@ -126,11 +136,12 @@ public partial class Form1
                 SmsSendService sender = new(apiSettingsProvider, apiSettingsHttpClient, smsLogStore) { Clock = AutomaticClock };
                 foreach (SmsOutgoing[] batch in prepared.Messages.Chunk(SmsSendService.MaxBatchSize))
                 {
-                    if (token.IsCancellationRequested || connectedDatabase != database || !AutomaticSmsPlanner.InWindow(plan, AutomaticClock())) break;
+                    if (token.IsCancellationRequested || connectedDatabase != database || apiTestInProgress || !AutomaticSmsPlanner.InWindow(plan, AutomaticClock())) break;
                     SmsSendPlan sendPlan = await sender.PlanAsync(batch, token);
                     SmsSendSummary summary = await sender.SendAsync(sendPlan.ToSend,
                         sendPlan.Duplicates.Select(message => sender.NotSent(message, GetText("SmsDuplicateSkipped"))).ToArray(), null, token,
-                        () => !IsDisposed && connectedDatabase == database && AutomaticSmsPlanner.InWindow(plan, AutomaticClock()));
+                        () => !IsDisposed && !apiTestInProgress && connectedDatabase == database && AutomaticSmsPlanner.InWindow(plan, AutomaticClock()),
+                        () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"));
                     run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
                         Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
                     await reminderRuns.SaveAsync(run);

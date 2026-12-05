@@ -11,6 +11,22 @@ public class PlanTemplatesTests
     private static readonly Dictionary<string, string> Categories = new() { ["AllCustomers"] = "Güncel kategori {AdSoyad}", ["Due10"] = "" };
 
     [Test]
+    public void PlansFollowARenamedOwnTemplateAndOtherLinksStayAsTheyAre()
+    {
+        Dictionary<string, string> renames = new() { ["Vade"] = "Vade hatırlatma", ["Eski"] = "Yeni" };
+        AutomaticSmsPlan[] plans =
+        [
+            Plan with { TemplateKey = "Custom:VADE" }, Plan with { TemplateKey = "Category:AllCustomers" }, Plan
+        ];
+
+        IReadOnlyList<AutomaticSmsPlan>? renamed = PlanTemplates.Renamed(plans, renames);
+
+        Assert.That(renamed?.Select(plan => plan.TemplateKey), Is.EqualTo(new[] { "Custom:Vade hatırlatma", "Category:AllCustomers", null }));
+        Assert.That(PlanTemplates.Renamed([Plan with { TemplateKey = "Custom:Başka" }], renames), Is.Null);
+        Assert.That(PlanTemplates.Renamed(plans, new Dictionary<string, string>()), Is.Null);
+    }
+
+    [Test]
     public void APlanWithoutATemplateKeepsItsOwnText()
         => Assert.That(PlanTemplates.Resolve(Plan, Categories, [], Today).Plan, Is.SameAs(Plan));
 

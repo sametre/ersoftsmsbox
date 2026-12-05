@@ -109,6 +109,19 @@ internal sealed class SmsMessageEditor : XtraUserControl
 
     internal MemoEdit Memo { get; }
 
+    internal void SetPaymentFields(bool enabled)
+    {
+        Fields.EditValue = null;
+        foreach (SmsField field in Fields.Properties.Items.Cast<object>().OfType<SmsField>()
+            .Where(field => SmsDraftService.PaymentPlaceholders.Contains(field.Placeholder)).ToArray())
+            Fields.Properties.Items.Remove(field);
+        if (enabled) Fields.Properties.Items.AddRange(new object[]
+        {
+            new SmsField("{OdemeTutari}", "Ödeme tutarı"), new SmsField("{ParaBirimi}", "Ödeme para birimi"),
+            new SmsField("{OdemeTarihi}", "Ödeme tarihi"), new SmsField("{OdemeBelgeNo}", "Ödeme belge no")
+        });
+    }
+
     internal SimpleButton Bold { get; } = new();
 
     internal SimpleButton Plain { get; } = new();

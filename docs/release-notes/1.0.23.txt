@@ -1,0 +1,10 @@
+ERSoftSMSBox 1.0.23 — Şablon adları, tablo sayfalama ve 1.0.21/1.0.22 birleşik güncelleme
+
+- Tablolara sayfalama eklendi: Ofisler, Müşteriler, Telefon Rehberi, Gönderilen SMS, Cari Hareketler ve Teslimat Raporları (mesajlar ve otomatik çalışmalar). Sayfa başına 50/100/250/500 kayıt seçilir. İlk, önceki, sonraki ve son sayfaya düğmelerle, istenen sayfaya numarayla geçilir. Altta sayfa, görünen aralık ve toplam kayıt yazar.
+- Müşteriler ekranı Toplu SMS gibi sayfa sayfa veritabanından okunur; eski 2.000 müşteri sınırı kalktı. İşaretlenen müşteriler sayfalar arasında korunur.
+- Arama, durum ve özet (ofis/gün) filtreleri tüm sayfalara uygulanır. Teslimat Raporları'nda tekrar gönderme, Gönderildi olarak işaretleme ve dışa aktarma seçili satırlarla ya da filtrenin bulduğu tüm sayfalarla çalışır. Telefon dışa aktarma aramaya uyan tüm kayıtları yazar.
+- Kendi şablonunuzun adını değiştirip kaydettiğinizde o şablona bağlı otomatik planlar yeni ada bağlanır. Yeni SMS ve Toplu SMS'te seçili şablon yeni adıyla seçili kalır. Önceden ad değişince plan "şablon bulunamadı" diyerek gönderim yapmıyor, ekranlarda eski ad kalıyordu.
+- Ödeme sonrası teşekkür planları da Şablon listesinden kayıtlı bir şablona bağlanabilir ve şablonun güncel metnini kullanır. "Ödeme şablonu" düğmesi varsayılan teşekkür metnine döner.
+- 1.0.22 ile gelenler bu sürümde: Toplu SMS sayfalaması, Cari Hareketler ekranı, yeni ödeme sonrası otomatik teşekkür SMS'i, teslimat raporunda ödeme tutarı/belge bilgileri, sıraya alınan test SMS'i ve HTTPS güncelleme bağlantısı.
+- 1.0.21 ile gelenler bu sürümde: gönderilen SMS'lerin "Gönderildi" olarak gösterilmesi, Ev Dünyası hattında 05… numara biçimi, "Gönderildi Olarak İşaretle" düğmesi ve tüm şablonlarda gönderim tarihi ile gün aralığı (ör. 80 günde bir).
+- Kaydettiğiniz şablonlar, şablon tarihleri, otomatik planlar ve SMS kayıtları güncellemede korunur.

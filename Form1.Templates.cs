@@ -33,6 +33,8 @@ public partial class Form1
     private readonly SpinEdit templateRepeatDays = new();
     private readonly LabelControl templateScheduleHint = new();
     private bool templatePopulating;
+    /// <summary>The user's templates renamed since the last save: saved name → new name.</summary>
+    private readonly Dictionary<string, string> templateRenames = [];
 
     private enum TemplateKind { Category, Custom, Preset }
 
@@ -397,6 +399,10 @@ public partial class Form1
         {
             return;
         }
+        // Remember saved name → new name, so plans and screens linked to the template follow it once it is saved.
+        string previous = customTemplates[index].Name;
+        string? origin = templateRenames.FirstOrDefault(pair => CustomTemplateStore.SameName(pair.Value, previous)).Key;
+        templateRenames[origin ?? previous] = templateName.Text.Trim();
         entry.Name = templateName.Text;
         customTemplates[index] = customTemplates[index] with { Name = templateName.Text };
         templateList.Refresh();
@@ -460,11 +466,14 @@ public partial class Form1
             await templateStore.SaveAsync(templates);
             await customTemplateStore.SaveAsync(customTemplates);
             await templateScheduleStore.SaveAsync(templateSchedules);
+            Dictionary<string, string> renames = new(templateRenames);
+            templateRenames.Clear();
+            string? planError = await FollowRenamedTemplatesAsync(renames);
             RebuildTemplateList();
-            tabStatus["Templates"].Text = GetText("TemplateSaved");
+            tabStatus["Templates"].Text = planError ?? GetText("TemplateSaved");
             customerTemplateEdited = false;
             CustomerCategoryChanged(null, EventArgs.Empty);
-            RefreshTemplatePickers();
+            RefreshTemplatePickers(renames);
             if (templateList.SelectedItem is TemplateEntry { Category.Kind: MessageCategoryKind.DueRange })
                 await EnableAutomaticRemindersAsync();
         }
@@ -473,6 +482,26 @@ public partial class Form1
         catch (UnauthorizedAccessException) { tabStatus["Templates"].Text = GetText("DatabaseStorageError"); }
         catch (JsonException) { tabStatus["Templates"].Text = GetText("ReminderSettingsLoadError"); }
         finally { if (!IsDisposed) templateSave.Enabled = true; }
+    }
+
+    /// <summary>
+    /// Points automatic plans tied to a renamed template at its new name. Returns an error text when the plans could not be
+    /// updated; the templates themselves are already saved then.
+    /// </summary>
+    private async Task<string?> FollowRenamedTemplatesAsync(IReadOnlyDictionary<string, string> renames)
+    {
+        if (renames.Count == 0) return null;
+        try
+        {
+            IReadOnlyList<AutomaticSmsPlan> plans = await automaticPlanStore.LoadAsync();
+            if (PlanTemplates.Renamed(plans, renames) is { } updated) await automaticPlanStore.SaveAsync(updated);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+            or ArgumentException or InvalidDataException)
+        {
+            return GetText("TemplateSavedPlansNotRenamed");
+        }
     }
 
     /// <summary>

@@ -8,7 +8,8 @@ namespace ERSoftSMSBox.Messaging;
 public sealed record SmsOutgoing(string CustomerCode, string FullName, string OfficeCode, string OfficeDescription,
     string Phone, string Text, Guid? RetryOf = null, int Attempt = 1,
     string Source = "", string CategoryKey = "", string ScheduleWindow = "", string Scope = "",
-    Guid? PlanId = null, string PlanName = "")
+    Guid? PlanId = null, string PlanName = "", decimal? BalanceAtSend = null, DateTime? PaymentDateAtSend = null,
+    string PaymentEventId = "", decimal? PaymentAmount = null, string PaymentCurrency = "", string PaymentDocument = "", string PaymentSourceDatabase = "")
 {
     public override string ToString() => $"SmsOutgoing {{ Attempt = {Attempt} }}";
 }
@@ -78,15 +79,29 @@ public sealed class SmsSendService
     {
         ArgumentNullException.ThrowIfNull(messages);
         DateTime now = Clock();
-        SmsLogReadResult recent = await log.ReadAsync(now - DuplicateWindow, now, cancellationToken).ConfigureAwait(false);
-        HashSet<(string Phone, string Text)> sent = recent.Entries
+        bool receiptBatch = messages.Any(message => message.PaymentEventId.Length > 0);
+        SmsLogReadResult history = await log.ReadAsync(receiptBatch ? null : now - DuplicateWindow, now, cancellationToken).ConfigureAwait(false);
+        if (receiptBatch && history.UnreadableCount > 0)
+            throw new InvalidDataException(IntegrationText.Get("ReminderHistoryUnreadable"));
+        SmsLogEntry[] recent = history.Entries.Where(entry => entry.Time >= now - DuplicateWindow).ToArray();
+        HashSet<(string Phone, string Text)> sent = recent
             .Where(entry => entry.Status == SmsLogStatus.Sent && entry.Time >= now - DuplicateWindow)
             .Select(entry => (entry.Phone, entry.Message)).ToHashSet();
         List<SmsOutgoing> toSend = [];
         List<SmsOutgoing> duplicates = [];
+        HashSet<(string Scope, string Event)> plannedReceipts = [];
         foreach (SmsOutgoing message in messages)
         {
-            (sent.Contains((message.Phone, message.Text)) ? duplicates : toSend).Add(message);
+            bool duplicate = message.PaymentEventId.Length > 0
+                ? !plannedReceipts.Add((message.Scope, message.PaymentEventId))
+                    || history.Entries.Any(entry => entry.PaymentEventId == message.PaymentEventId && entry.Scope == message.Scope
+                    && (entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown || entry.Status == SmsLogStatus.Failed && message.RetryOf is null))
+                : message.Source == "AutomaticPayment"
+                ? recent.Any(entry => entry.Phone == message.Phone && entry.PlanId == message.PlanId
+                    && entry.BalanceAtSend == message.BalanceAtSend && entry.PaymentDateAtSend == message.PaymentDateAtSend
+                    && entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown)
+                : sent.Contains((message.Phone, message.Text));
+            (duplicate ? duplicates : toSend).Add(message);
         }
 
         return new SmsSendPlan(toSend.AsReadOnly(), duplicates.AsReadOnly());
@@ -99,7 +114,10 @@ public sealed class SmsSendService
         => new(Guid.NewGuid(), Clock(), batchId, ProviderName, message.CustomerCode, message.FullName, message.OfficeCode,
             message.OfficeDescription, message.Phone, message.Text, SmsLogStatus.NotSent, reason, false, message.Attempt,
             message.RetryOf, Source: message.Source, CategoryKey: message.CategoryKey,
-            ScheduleWindow: message.ScheduleWindow, Scope: message.Scope, PlanId: message.PlanId, PlanName: message.PlanName);
+            ScheduleWindow: message.ScheduleWindow, Scope: message.Scope, PlanId: message.PlanId, PlanName: message.PlanName,
+            BalanceAtSend: message.BalanceAtSend, PaymentDateAtSend: message.PaymentDateAtSend,
+            PaymentEventId: message.PaymentEventId, PaymentAmount: message.PaymentAmount,
+            PaymentCurrency: message.PaymentCurrency, PaymentDocument: message.PaymentDocument, PaymentSourceDatabase: message.PaymentSourceDatabase);
 
     /// <summary>
     /// Sends <paramref name="messages"/> sequentially and logs each outcome immediately.
@@ -107,7 +125,8 @@ public sealed class SmsSendService
     /// Cancelling stops before the next request; the remaining messages are logged as not sent and can be retried.
     /// </summary>
     public async Task<SmsSendSummary> SendAsync(IReadOnlyList<SmsOutgoing> messages, IReadOnlyList<SmsLogEntry> excluded,
-        IProgress<SmsSendProgress>? progress, CancellationToken cancellationToken, Func<bool>? maySend = null)
+        IProgress<SmsSendProgress>? progress, CancellationToken cancellationToken, Func<bool>? maySend = null, Func<string>? guardReason = null,
+        Func<SmsOutgoing, CancellationToken, Task<bool>>? validateBeforeSend = null)
     {
         ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(excluded);
@@ -152,10 +171,13 @@ public sealed class SmsSendService
             Guid entryId = Guid.NewGuid();
             DateTime attemptTime = Clock();
             bool withinWindow = maySend?.Invoke() != false;
-            if (cancellationToken.IsCancellationRequested || !withinWindow)
+            bool recordValid = cancellationToken.IsCancellationRequested || !withinWindow || validateBeforeSend is null
+                || await validateBeforeSend(message, cancellationToken).ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested || !withinWindow || !recordValid)
             {
                 status = SmsLogStatus.NotSent;
-                detail = IntegrationText.Get(!withinWindow ? "ReminderOutsideWindow" : "SmsStoppedBeforeSend");
+                detail = !recordValid ? "Ödeme fişi değişmiş, tamamlanmamış veya iadeye bağlanmış; gönderim yapılmadı."
+                    : !withinWindow ? guardReason?.Invoke() ?? IntegrationText.Get("ReminderOutsideWindow") : IntegrationText.Get("SmsStoppedBeforeSend");
                 retryable = true;
             }
             else
@@ -166,15 +188,20 @@ public sealed class SmsSendService
                     await log.AppendAsync([new SmsLogEntry(entryId, attemptTime, batchId, ProviderName, message.CustomerCode,
                         message.FullName, message.OfficeCode, message.OfficeDescription, message.Phone, message.Text,
                         SmsLogStatus.Unknown, IntegrationText.Get("ReminderPendingConfirmation"),
+                        Attempt: message.Attempt, RetryOf: message.RetryOf,
                         Source: message.Source, CategoryKey: message.CategoryKey, ScheduleWindow: message.ScheduleWindow,
-                        Scope: message.Scope, PlanId: message.PlanId, PlanName: message.PlanName)], cancellationToken).ConfigureAwait(false);
+                        Scope: message.Scope, PlanId: message.PlanId, PlanName: message.PlanName,
+                        BalanceAtSend: message.BalanceAtSend, PaymentDateAtSend: message.PaymentDateAtSend,
+                        PaymentEventId: message.PaymentEventId, PaymentAmount: message.PaymentAmount,
+                        PaymentCurrency: message.PaymentCurrency, PaymentDocument: message.PaymentDocument,
+                        PaymentSourceDatabase: message.PaymentSourceDatabase)], cancellationToken).ConfigureAwait(false);
                 }
                 try
                 {
                     if (cancellationToken.IsCancellationRequested || maySend?.Invoke() == false)
                     {
                         status = SmsLogStatus.NotSent;
-                        detail = IntegrationText.Get("ReminderOutsideWindow");
+                        detail = guardReason?.Invoke() ?? IntegrationText.Get("ReminderOutsideWindow");
                         retryable = true;
                     }
                     else
@@ -226,7 +253,9 @@ public sealed class SmsSendService
             await Record(new SmsLogEntry(entryId, attemptTime, batchId, ProviderName, message.CustomerCode,
                 message.FullName, message.OfficeCode, message.OfficeDescription, message.Phone, message.Text, status,
                 detail, retryable, message.Attempt, message.RetryOf, providerMessageId, message.Source,
-                message.CategoryKey, message.ScheduleWindow, message.Scope, message.PlanId, message.PlanName)).ConfigureAwait(false);
+                message.CategoryKey, message.ScheduleWindow, message.Scope, message.PlanId, message.PlanName,
+                message.BalanceAtSend, message.PaymentDateAtSend, message.PaymentEventId, message.PaymentAmount,
+                message.PaymentCurrency, message.PaymentDocument, message.PaymentSourceDatabase)).ConfigureAwait(false);
             if (logFailed && AutomaticSmsPlanner.IsAutomatic(message.Source)) break;
             progress?.Report(new SmsSendProgress(index + 1, messages.Count, sent, failed, unknown));
             if (Pause > TimeSpan.Zero && index < messages.Count - 1 && !cancellationToken.IsCancellationRequested)

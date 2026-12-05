@@ -31,6 +31,7 @@ public class AutomaticSchedulerTests
         => new(id, "Ali", office, office, phone, balance, null);
 
     private AutomaticSmsPlan Plan() => new() { Name = "Akşam / sıfır bakiye", DatabaseScope = Form1.AutomationDatabaseScope(Database),
+        Balance = SmsBalanceFilter.Zero,
         AllOffices = false, OfficeCodes = ["01", "02"], StartTime = new(19, 0), EndTime = new(21, 0), Template = "Sayın {AdSoyad}, bakiye {Borc} TL." };
 
     private Form1 Form(Func<IReadOnlyList<SmsRecipient>> read)
@@ -156,6 +157,98 @@ public class AutomaticSchedulerTests
         Complete(Plans.SaveAsync([Plan()]));
         using Form1 form = Form(() => [Customer("A", 0, "01", "05321234567")]);
         Complete(Settings.SaveAsync(new() { Enabled = false }));
+        Check(form);
+        Assert.That(handler.Requests, Is.Empty);
+    }
+
+    [Test]
+    public void DatabasePaymentToZeroSendsASecondNotificationWithoutWaitingThreeDaysAndDoesNotRepeat()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false }));
+        Complete(Plans.SaveAsync([Plan() with { Balance = SmsBalanceFilter.Any, Template = "Hesap bilgilendirmesi" }]));
+        decimal balance = 500;
+        DateTime lastPayment = Now.Date.AddDays(-1);
+        using Form1 form = Form(() => [Customer("A", balance, "01", "05321234567") with { LastPaymentDate = lastPayment }]);
+        Check(form);
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        balance = 0;
+        lastPayment = Now.Date;
+        Check(form);
+        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        Check(form);
+        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        SmsLogEntry payment = Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single(entry => entry.Source == "AutomaticPayment");
+        Assert.That(payment.Status, Is.EqualTo(SmsLogStatus.Sent));
+        Assert.That(payment.BalanceAtSend, Is.Zero);
+        Assert.That(payment.PaymentDateAtSend, Is.EqualTo(Now.Date));
+    }
+
+    private AutomaticSmsPlan ReceiptPlan => ReceiptThanksTests.Plan with { DatabaseScope = Form1.AutomationDatabaseScope(Database),
+        ReceiptSince = Now.AddHours(-1), StartTime = new(19, 0), EndTime = new(21, 0) };
+
+    [Test]
+    public void RealPaymentReceiptSendsOnceAcrossPlansAndRestartAndSecondEqualPaymentStillSends()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false }));
+        AutomaticSmsPlan plan = ReceiptPlan;
+        Complete(Plans.SaveAsync([plan, plan with { Id = Guid.NewGuid(), Name = "Aynı fiş başka plan" }]));
+        PaymentReceipt first = ReceiptThanksTests.Receipt with { Created = Now, Time = Now };
+        List<PaymentReceipt> receipts = [first, first with { Id = Guid.NewGuid(), Created = Now.AddDays(-1) }];
+        Func<DatabaseSettings, string, FinanceFilter, CancellationToken, Task<IReadOnlyList<PaymentReceipt>>> reader = (_, source, filter, _) =>
+        {
+            Assert.That(source, Is.EqualTo("NebimV3"));
+            Assert.That(filter.ReadAll, Is.True);
+            if (filter.PaymentId is null) Assert.That(filter.CreatedFrom, Is.EqualTo(plan.ReceiptSince));
+            return Task.FromResult<IReadOnlyList<PaymentReceipt>>(receipts.Where(row => filter.PaymentId is null || row.Id == filter.PaymentId).ToArray());
+        };
+        using (Form1 form = Form(() => [ReceiptThanksTests.Customer()]))
+        {
+            form.AutomaticPaymentReader = reader;
+            Check(form);
+            Check(form);
+        }
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        using (Form1 restarted = Form(() => [ReceiptThanksTests.Customer(-10)]))
+        {
+            restarted.AutomaticPaymentReader = reader;
+            Check(restarted);
+            receipts.Add(first with { Id = Guid.NewGuid() });
+            Check(restarted);
+        }
+        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        SmsLogEntry[] sent = Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Where(entry => entry.Status == SmsLogStatus.Sent).ToArray();
+        Assert.That(sent, Has.Length.EqualTo(2));
+        Assert.That(sent.All(entry => entry.Source == "AutomaticReceipt" && entry.PaymentAmount == 150m), Is.True);
+        Assert.That(sent.All(entry => entry.Scope == Form1.AutomationDatabaseScope(Database with { Database = "NebimV3" })), Is.True);
+    }
+
+    [Test]
+    public void ReturnCreatedAfterPlanningIsRecheckedBeforeHttpAndBlocksThankYou()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false }));
+        Complete(Plans.SaveAsync([ReceiptPlan]));
+        PaymentReceipt receipt = ReceiptThanksTests.Receipt with { Created = Now, Time = Now };
+        int rechecks = 0;
+        using Form1 form = Form(() => [ReceiptThanksTests.Customer()]);
+        form.AutomaticPaymentReader = (_, _, filter, _) =>
+        {
+            if (filter.PaymentId is not null) rechecks++;
+            return Task.FromResult<IReadOnlyList<PaymentReceipt>>([filter.PaymentId is null ? receipt
+                : receipt with { Returned = true, CanThank = false, ExclusionReason = "İade" }]);
+        };
+        Check(form);
+        Assert.That(rechecks, Is.EqualTo(1));
+        Assert.That(handler.Requests, Is.Empty);
+        Assert.That(Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single().Status, Is.EqualTo(SmsLogStatus.NotSent));
+    }
+
+    [Test]
+    public void MasterOffDoesNotReadPaymentTablesOrSendReceiptPlans()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = false }));
+        Complete(Plans.SaveAsync([ReceiptPlan]));
+        using Form1 form = Form(() => throw new AssertionException("Contacts must not be read"));
+        form.AutomaticPaymentReader = (_, _, _, _) => throw new AssertionException("Receipts must not be read");
         Check(form);
         Assert.That(handler.Requests, Is.Empty);
     }

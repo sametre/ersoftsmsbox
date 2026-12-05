@@ -65,6 +65,17 @@ public partial class Form1
     private readonly GridControl sentDetailGrid = new();
     private readonly GridView sentDetailView = new();
 
+    // Page bars of the tables. Customers are paged by the database; the other lists are read whole and paged here.
+    private GridPager officePager = null!;
+    private GridPager customerPager = null!;
+    private GridPager phonePager = null!;
+    private GridPager sentPager = null!;
+    private int customerPageNumber = 1;
+
+    /// <summary>Test hook: reads a page of the customer list instead of the database.</summary>
+    internal Func<DatabaseSettings, CustomerFilter, CustomerPageRequest, CancellationToken, Task<CustomerPage>>? CustomerPageReader { get; set; }
+    internal Task CustomerPageCompletion { get; private set; } = Task.CompletedTask;
+
     private PanelControl CreateOfficesPanel()
     {
         officesPanel.Name = "officesPanel";
@@ -78,6 +89,7 @@ public partial class Form1
         AddOfficePage("Customers", CreateCustomersTab());
         AddOfficePage("PhoneBook", CreatePhoneBookTab());
         AddOfficePage("SentSms", CreateSentSmsTab());
+        AddOfficePage("AccountMovements", CreateAccountMovementsTab());
         AddOfficePage("Templates", CreateTemplatesTab());
         AddOfficePage("NewSms", CreateSmsComposer(singleSms));
         AddOfficePage("BulkSms", CreateSmsComposer(bulkSms));
@@ -215,8 +227,9 @@ public partial class Form1
         AddColumn(officeView, nameof(OfficeSummary.LastSentDate), "OfficeLastSentDate", "dd.MM.yyyy");
         officeView.DoubleClick += ShowCustomersForSelectedOffice;
         officeView.FocusedRowChanged += (_, _) => UpdateOfficeControls();
+        officePager = new GridPager(officeGrid, "office") { Unit = "ofis" };
 
-        return CreateTabLayout("Offices", CreateToolbar(officeRefresh, officeShowCustomers), officeGrid);
+        return CreateTabLayout("Offices", CreateToolbar(officeRefresh, officeShowCustomers), officePager.Host);
     }
 
     private void AddCustomerDateColumns(GridView view)
@@ -248,6 +261,8 @@ public partial class Form1
         ConfigureToolbarButton(customerPrepare, "customerPrepare", "DatabasePrepare", "NewSms");
         customerList.Click += async (_, _) => await LoadCustomersAsync();
         customerPrepare.Click += PrepareCustomerDraft;
+        ConfigureToolbarButton(customerMovements, "customerMovements", "AccountMovements", "DeliveryReports");
+        customerMovements.Click += (_, _) => ShowCustomerMovements();
         ConfigureToolbarButton(customerReminderSave, "customerReminderSave", "TemplateSave", "Ready");
         customerReminderSave.Click += async (_, _) => await SaveCustomerReminderAsync();
 
@@ -271,8 +286,18 @@ public partial class Form1
         customerView.RowStyle += CustomerRowStyle;
         Control search = Labeled("DatabaseSearch", customerSearch, 240);
         customerSearch.Name = "customerSearch";
-        AttachGridSearch("Customers", customerSearch, customerView, MatchesCustomer, LoadCustomersAsync,
+        GridSearch customerSearchState = AttachGridSearch("Customers", customerSearch, customerView, MatchesCustomer, LoadCustomersAsync,
             () => { customerPreview.Text = ""; UpdateCustomerSample(); UpdateOfficeControls(); });
+        customerPager = new GridPager(customerGrid, "customer") { Unit = "müşteri" };
+        customerPager.PageRequested = number =>
+        {
+            if (officeBusy || connectedDatabase is null) return Task.CompletedTask;
+            customerPageNumber = number;
+            return LoadCustomersAsync();
+        };
+        customerPager.ExtraInfo = () => customerSearchState.Selection is { Count: > 0 } checkedRows ? $" · {checkedRows.Count:n0} seçili" : "";
+        customerSearchState.Pager = customerPager;
+        customerSearchState.ServerPaging = true;
         customerOffice.SelectedIndexChanged += (_, _) => ResetOfficeList("Customers", customerGrid);
         customerCategory.SelectedIndexChanged += (_, _) => ResetOfficeList("Customers", customerGrid);
         customerRequirePhone.CheckedChanged += (_, _) => ResetOfficeList("Customers", customerGrid);
@@ -308,12 +333,12 @@ public partial class Form1
             Dock = DockStyle.Fill, Horizontal = true, FixedPanel = SplitFixedPanel.Panel2, SplitterPosition = 480,
             MinimumSize = new Size(0, 300), Name = "customerSplit"
         };
-        split.Panel1.Controls.Add(customerGrid);
+        split.Panel1.Controls.Add(customerPager.Host);
         split.Panel2.Controls.Add(draftHost);
 
         return CreateTabLayout("Customers",
             CreateToolbar(search, Labeled("DatabaseOffice", customerOffice, 200), Labeled("CustomerCategory", customerCategory, 200),
-                customerRequirePhone, customerList),
+                customerRequirePhone, customerList, customerMovements),
             split);
     }
 
@@ -348,7 +373,8 @@ public partial class Form1
     private void ResetOfficeList(string key, GridControl grid)
     {
         if (!gridSearches.TryGetValue(key, out GridSearch? search)) return;
-        grid.DataSource = null;
+        if (search.Pager is { } pager) pager.Clear();
+        else grid.DataSource = null;
         tabLoaded[key] = false;
         ResetSearchLoaded(search);
         search.Timer.Stop();
@@ -374,12 +400,14 @@ public partial class Form1
         phoneView.OptionsBehavior.AutoExpandAllGroups = true;
         Control search = Labeled("DatabaseSearch", phoneSearch, 280);
         phoneSearch.Name = "phoneSearch";
-        AttachGridSearch("PhoneBook", phoneSearch, phoneView, MatchesPhone, LoadPhonesAsync, UpdateOfficeControls);
+        GridSearch phoneSearchState = AttachGridSearch("PhoneBook", phoneSearch, phoneView, MatchesPhone, LoadPhonesAsync, UpdateOfficeControls);
+        phonePager = new GridPager(phoneGrid, "phone") { Unit = "telefon" };
+        phoneSearchState.Pager = phonePager;
         phoneOffice.SelectedIndexChanged += (_, _) => ResetOfficeList("PhoneBook", phoneGrid);
 
         return CreateTabLayout("PhoneBook",
             CreateToolbar(search, Labeled("DatabaseOffice", phoneOffice, 220), phoneList, phoneExport),
-            phoneGrid);
+            phonePager.Host);
     }
 
     private Control CreateSentSmsTab()
@@ -391,7 +419,16 @@ public partial class Form1
         ConfigureToolbarButton(sentList, "sentList", "DatabaseRead", "SentMessages");
         ConfigureToolbarButton(sentClearFilter, "sentClearFilter", "SentClearFilter", "Ready");
         sentList.Click += async (_, _) => await LoadSentMessagesAsync();
-        sentClearFilter.Click += (_, _) => { sentDetailView.ActiveFilterCriteria = null; tabStatus["SentSms"].Text = IntegrationText.Format("SentDetailCount", sentDetailView.RowCount); };
+        sentClearFilter.Click += (_, _) =>
+        {
+            sentDetailView.ActiveFilterCriteria = null;
+            if (gridSearches.TryGetValue("SentSms", out GridSearch? sent))
+            {
+                sent.ExtraFilter = null;
+                RefreshSearchRows(sent);
+            }
+            tabStatus["SentSms"].Text = IntegrationText.Format("SentDetailCount", sentPager.Rows<SentMessage>().Count);
+        };
 
         ConfigureGrid(sentSummaryGrid, sentSummaryView, "sentSummaryGrid", allowGroup: false);
         sentSummaryView.OptionsView.ShowAutoFilterRow = false;
@@ -415,13 +452,15 @@ public partial class Form1
         AddColumn(sentDetailView, nameof(SentMessage.Category), "CustomerCategory").Width = 150;
         AddColumn(sentDetailView, nameof(SentMessage.SentId), "SentId").Width = 140;
         AddColumn(sentDetailView, nameof(SentMessage.OfficeCode), "DatabaseOfficeCode").Visible = false;
-        AttachGridSearch("SentSms", sentSearch, sentDetailView,
+        GridSearch sentSearchState = AttachGridSearch("SentSms", sentSearch, sentDetailView,
             (row, query) => row is SentMessage message && query.Matches(
                 $"{message.CustomerCode} {message.FullName} {message.OfficeDescription}", message.Phone), LoadSentMessagesAsync);
+        sentPager = new GridPager(sentDetailGrid, "sentDetail") { Unit = "gönderim" };
+        sentSearchState.Pager = sentPager;
 
         SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 180, MinimumSize = new Size(0, 420) };
         split.Panel1.Controls.Add(sentSummaryGrid);
-        split.Panel2.Controls.Add(sentDetailGrid);
+        split.Panel2.Controls.Add(sentPager.Host);
 
         return CreateTabLayout("SentSms",
             CreateToolbar(Labeled("DatabaseOffice", sentOffice, 240), Labeled("SentFrom", sentFrom, 120), Labeled("SentTo", sentTo, 120),
@@ -518,6 +557,7 @@ public partial class Form1
             case "Customers": await LoadCustomersAsync(); break;
             case "PhoneBook": await LoadPhonesAsync(); break;
             case "SentSms": await LoadSentMessagesAsync(); break;
+            case "AccountMovements": FinanceCompletion = LoadAccountMovementsAsync(); await FinanceCompletion; break;
         }
     }
 
@@ -530,7 +570,7 @@ public partial class Form1
         }
         OfficeOption[] options = [new OfficeOption("", GetText("DatabaseAllOffices")),
             .. officeSummaries.Select(office => new OfficeOption(office.OfficeCode, office.OfficeDescription))];
-        foreach (ComboBoxEdit combo in new[] { customerOffice, phoneOffice, sentOffice, singleSms.Office, bulkSms.Office })
+        foreach (ComboBoxEdit combo in new[] { customerOffice, phoneOffice, sentOffice, singleSms.Office, bulkSms.Office, financeOffice })
         {
             combo.Properties.Items.Clear();
             combo.Properties.Items.AddRange(options);
@@ -546,15 +586,19 @@ public partial class Form1
                     = singleSms.Office.SelectedIndex = bulkSms.Office.SelectedIndex = index;
             }
         }
-        officeGrid.DataSource = officeSummaries.ToList();
+        officePager.Bind(officeSummaries);
+        financeDatabase.Text = screenSettings?.NebimDatabase ?? "";
+        financePager.Clear();
         tabLoaded["Offices"] = connectedDatabase is not null;
         ClearComposerCustomers(singleSms);
         ClearComposerCustomers(bulkSms);
         UpdateSmsProviderStatus();
-        customerGrid.DataSource = null;
-        phoneGrid.DataSource = null;
+        customerPager.Clear();
+        customerPageNumber = 1;
+        phonePager.Clear();
         sentSummaryGrid.DataSource = null;
-        sentDetailGrid.DataSource = null;
+        sentPager.Clear();
+        if (gridSearches.TryGetValue("SentSms", out GridSearch? sent)) sent.ExtraFilter = null;
         customerPreview.Text = "";
         if (connectedDatabase is not null)
         {
@@ -677,25 +721,55 @@ public partial class Form1
         customerPreview.Text = "";
     }
 
-    private async Task LoadCustomersAsync()
+    private Task LoadCustomersAsync() => CustomerPageCompletion = LoadCustomersCoreAsync();
+
+    /// <summary>
+    /// Reads one page of the customer list from the database, so every customer can be reached page by page (the list
+    /// is no longer cut at the first 2.000 rows).
+    /// </summary>
+    private async Task LoadCustomersCoreAsync()
     {
         DatabaseSettings? settings = connectedDatabase;
         GridSearch search = gridSearches["Customers"];
         await RunSearchLoadAsync(search, async (query, token) =>
         {
+            if (settings is null) return;
+            // A different search, office or category always starts from its first page.
+            if (search.Loaded is null || !query.SameAs(search.Loaded)) customerPageNumber = 1;
             MessageCategory category = customerCategory.SelectedItem as MessageCategory ?? MessageCategory.All[0];
             CustomerFilter filter = new(SelectedOfficeCode(customerOffice), query.Text, category, customerRequirePhone.Checked,
                 screenSettings?.NebimDatabase ?? "");
+            CustomerPageRequest request = new(customerPageNumber, customerPager.Size);
+            request.Validate();
+            filter.Validate();
             customerPreview.Text = "";
-            Page<SmsRecipient> page = await repository.ReadCustomersAsync(settings!, filter, token);
+            Task<CustomerPage> Read(CustomerPageRequest wanted) => CustomerPageReader?.Invoke(settings, filter, wanted, token)
+                ?? repository.ReadCustomerPageAsync(settings, filter, wanted, token);
+            CustomerPage page = await Read(request);
+            if (page.Number > page.TotalPages)
+                page = await Read(request with { Number = 1 }); // Rows may have been removed since the previous page.
             if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
-            customerGrid.DataSource = page.Items.ToList();
+            // A checked customer seen again replaces the old copy (newer balance or phone), never adds a second one.
+            if (search.Selection is { Count: > 0 } selection)
+            {
+                foreach (SmsRecipient row in page.Items)
+                {
+                    SmsRecipient[] previous = selection.OfType<SmsRecipient>()
+                        .Where(old => old.CustomerCode == row.CustomerCode && old.OfficeCode == row.OfficeCode).ToArray();
+                    if (previous.Length == 0) continue;
+                    foreach (SmsRecipient old in previous) selection.Remove(old);
+                    selection.Add(row);
+                }
+            }
+            customerPageNumber = page.Number;
+            customerPager.ShowServerPage(page.Items, page.Number, page.TotalCount);
             customerView.Columns[nameof(SmsRecipient.BirthDate)].Visible = category.Kind == MessageCategoryKind.Birthday;
             customerView.Columns[nameof(SmsRecipient.DaysToBirthday)].Visible = category.Kind == MessageCategoryKind.Birthday;
             customerView.BestFitColumns();
             tabLoaded["Customers"] = true;
-            MarkSearchLoaded(search, query, !page.HasMore, IntegrationText.Format(page.HasMore ? "DatabaseResultsLimited" : "DatabaseResults",
-                page.Items.Count, category.Name, page.Items.Sum(customer => customer.Debt)));
+            MarkSearchLoaded(search, query, page.TotalPages == 1,
+                $"{page.TotalCount:n0} müşteri ({category.Name}) · Sayfa {page.Number:n0}/{page.TotalPages:n0} · "
+                + $"{page.FirstRow:n0}–{page.LastRow:n0} · Bu sayfadaki bakiye: {page.Items.Sum(customer => customer.Debt):n2} TL.");
         });
     }
 
@@ -741,7 +815,7 @@ public partial class Form1
         {
             Page<PhoneEntry> page = await repository.ReadPhonesAsync(settings!, SelectedOfficeCode(phoneOffice), query.Text, token);
             if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
-            phoneGrid.DataSource = page.Items.ToList();
+            phonePager.Bind(page.Items);
             phoneView.BestFitColumns();
             tabLoaded["PhoneBook"] = true;
             MarkSearchLoaded(search, query, !page.HasMore, IntegrationText.Format(page.HasMore ? "PhoneResultsLimited" : "PhoneResults",
@@ -751,8 +825,8 @@ public partial class Form1
 
     private void ExportPhones(object? sender, EventArgs e)
     {
-        List<PhoneEntry> phones = Enumerable.Range(0, phoneView.DataRowCount)
-            .Select(handle => phoneView.GetRow(handle)).OfType<PhoneEntry>().ToList();
+        // Every page the search lets through, not only the open one.
+        List<PhoneEntry> phones = phonePager.Rows<PhoneEntry>();
         if (phones.Count == 0)
         {
             tabStatus["PhoneBook"].Text = GetText("PhoneExportEmpty");
@@ -805,13 +879,14 @@ public partial class Form1
             SentMessageFilter filter = new(SelectedOfficeCode(sentOffice), query.Text,
                 sentFrom.EditValue is DateTime from ? from : null, sentTo.EditValue is DateTime to ? to : null);
             sentSummaryGrid.DataSource = null;
-            sentDetailGrid.DataSource = null;
+            sentPager.Clear();
             sentDetailView.ActiveFilterCriteria = null;
+            search.ExtraFilter = null;
             IReadOnlyList<SentMessageSummary> summary = await repository.ReadSentSummaryAsync(settings!, filter, token);
             Page<SentMessage> page = await repository.ReadSentMessagesAsync(settings!, filter, token);
             if (IsDisposed || connectedDatabase != settings) return;
             sentSummaryGrid.DataSource = summary.ToList();
-            sentDetailGrid.DataSource = page.Items.ToList();
+            sentPager.Bind(page.Items);
             sentSummaryView.BestFitColumns();
             sentDetailView.BestFitColumns();
             tabLoaded["SentSms"] = true;
@@ -823,27 +898,36 @@ public partial class Form1
 
     private void SentSummaryRowChanged(object? sender, DevExpress.XtraGrid.Views.Base.FocusedRowChangedEventArgs e)
     {
-        if (sentSummaryView.GetFocusedRow() is not SentMessageSummary row || sentDetailGrid.DataSource is null)
+        if (sentSummaryView.GetFocusedRow() is not SentMessageSummary row || sentDetailGrid.DataSource is null
+            || !gridSearches.TryGetValue("SentSms", out GridSearch? search))
         {
             return;
         }
-        sentDetailView.ActiveFilterCriteria = row.SentDate is null
-            ? new BinaryOperator(nameof(SentMessage.OfficeCode), row.OfficeCode)
-            : CriteriaOperator.And(new BinaryOperator(nameof(SentMessage.OfficeCode), row.OfficeCode),
-                new BinaryOperator(nameof(SentMessage.SentDate), row.SentDate.Value.Date));
-        tabStatus["SentSms"].Text = IntegrationText.Format("SentDetailCount", sentDetailView.RowCount);
+        // The office/day picked in the summary filters every page of the details, together with the search.
+        string office = row.OfficeCode;
+        DateTime? day = row.SentDate?.Date;
+        search.ExtraFilter = item => item is SentMessage message && message.OfficeCode == office
+            && (day is null || message.SentDate?.Date == day);
+        RefreshSearchRows(search);
+        tabStatus["SentSms"].Text = IntegrationText.Format("SentDetailCount", sentPager.TotalCount);
     }
 
     private void UpdateOfficeControls()
     {
         bool ready = !officeBusy && connectedDatabase is not null;
         officeRefresh.Enabled = customerList.Enabled = phoneList.Enabled = sentList.Enabled = ready;
+        financeList.Enabled = financeThanks.Enabled = ready;
+        customerMovements.Enabled = ready && customerView.DataRowCount > 0;
         officeShowCustomers.Enabled = ready && officeView.GetFocusedRow() is OfficeSummary;
         customerPrepare.Enabled = !officeBusy && gridSearches.TryGetValue("Customers", out GridSearch? customers) && customers.Selection is { Count: > 0 };
         phoneExport.Enabled = !officeBusy && phoneView.DataRowCount > 0;
         sentClearFilter.Enabled = !officeBusy && sentDetailGrid.DataSource is not null;
+        // The pagers are made with their screens; this also runs while the screens are being made.
+        foreach (GridPager? pager in new[] { officePager, customerPager, phonePager, sentPager, financePager })
+            if (pager is not null) pager.Busy = officeBusy;
         // The search boxes stay usable while a list loads, so typing is never interrupted.
-        foreach (Control control in new Control[] { customerOffice, customerCategory, customerRequirePhone, phoneOffice, sentOffice, sentFrom, sentTo })
+        foreach (Control control in new Control[] { customerOffice, customerCategory, customerRequirePhone, phoneOffice, sentOffice, sentFrom, sentTo,
+            financeDatabase, financeCustomer, financeOffice, financeKind, financeFrom, financeTo })
         {
             control.Enabled = !officeBusy;
         }

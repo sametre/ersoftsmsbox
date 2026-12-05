@@ -80,6 +80,7 @@ public partial class Form1 : RibbonForm
         BarButtonItem contactsButton = AddButton(ribbon, officesGroup, "Customers", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "PhoneBook", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "SentSms", OfficesButtonClick);
+        AddButton(ribbon, officesGroup, "AccountMovements", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "DatabaseSettings", DatabaseButtonClick);
 
         RibbonPageGroup reportsGroup = AddPage(ribbon, "ReportsPage", "ReportsGroup");
@@ -335,14 +336,14 @@ public partial class Form1 : RibbonForm
         SelectRibbonPage(key switch
         {
             "NewSms" or "BulkSms" or "Templates" => "SmsPage",
-            "Offices" or "Customers" or "PhoneBook" or "SentSms" or "DatabaseSettings" => "OfficesPage",
+            "Offices" or "Customers" or "PhoneBook" or "SentSms" or "DatabaseSettings" or "AccountMovements" => "OfficesPage",
             "SentMessages" or "DeliveryReports" => "ReportsPage",
             "ConnectionSettings" or "ApplicationSettings" or "AppUpdate" => "SettingsPage",
             _ => key
         });
         switch (key)
         {
-            case "Offices" or "Customers" or "PhoneBook" or "SentSms" or "Templates" or "NewSms" or "BulkSms":
+            case "Offices" or "Customers" or "PhoneBook" or "SentSms" or "Templates" or "NewSms" or "BulkSms" or "AccountMovements":
                 ShowOffices(key);
                 return;
             case "SentMessages":

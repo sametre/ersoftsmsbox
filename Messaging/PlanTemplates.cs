@@ -58,6 +58,36 @@ internal static class PlanTemplates
         return (null, $"Bağlı şablon tanınmadı ({key}); gönderim yapılmadı.");
     }
 
+    /// <summary>
+    /// The key a template link has after the user's own templates were renamed (old saved name → new name), so plans and
+    /// screens keep following a template whose name changed. Other keys are returned as they are.
+    /// </summary>
+    internal static string? Renamed(string? key, IReadOnlyDictionary<string, string> renames)
+    {
+        if (key is null || !key.StartsWith(CustomPrefix, StringComparison.Ordinal)) return key;
+        string name = key[CustomPrefix.Length..];
+        foreach ((string from, string to) in renames)
+        {
+            if (CustomTemplateStore.SameName(from, name)) return CustomKey(to);
+        }
+        return key;
+    }
+
+    /// <summary>Plans whose linked template was renamed, with the new key; null when no plan changes.</summary>
+    internal static IReadOnlyList<AutomaticSmsPlan>? Renamed(IReadOnlyList<AutomaticSmsPlan> plans, IReadOnlyDictionary<string, string> renames)
+    {
+        if (renames.Count == 0) return null;
+        bool changed = false;
+        AutomaticSmsPlan[] updated = plans.Select(plan =>
+        {
+            string? key = Renamed(plan.TemplateKey, renames);
+            if (key == plan.TemplateKey) return plan;
+            changed = true;
+            return plan with { TemplateKey = key };
+        }).ToArray();
+        return changed ? updated : null;
+    }
+
     private static (AutomaticSmsPlan? Plan, string? Reason) Scheduled(AutomaticSmsPlan plan, string text, TemplateSchedule schedule,
         string name, DateOnly today)
         => schedule.Waiting(today) ? (null, schedule.WaitingReason(name))

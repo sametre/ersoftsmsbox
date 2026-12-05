@@ -55,7 +55,9 @@ public static class SmsDraftService
     /// <summary>
     /// Gets the placeholders a template may contain.
     /// </summary>
-    public static IReadOnlyList<string> Placeholders { get; } = ["{AdSoyad}", "{CariKodu}", "{Ofis}", "{Borc}", "{Gun}", "{DogumGunu}"];
+    public static IReadOnlyList<string> Placeholders { get; } = ["{AdSoyad}", "{CariKodu}", "{Ofis}", "{Borc}", "{Gun}", "{DogumGunu}",
+        "{OdemeTutari}", "{ParaBirimi}", "{OdemeTarihi}", "{OdemeBelgeNo}"];
+    public static IReadOnlyList<string> PaymentPlaceholders { get; } = ["{OdemeTutari}", "{ParaBirimi}", "{OdemeTarihi}", "{OdemeBelgeNo}"];
 
     /// <summary>
     /// Normalizes a Turkish mobile number to 90 plus ten digits; returns null for unsupported input.
@@ -158,7 +160,15 @@ public static class SmsDraftService
         return Fill(recipient, template);
     }
 
-    private static string Fill(SmsRecipient recipient, string template) => Placeholder.Replace(template, match => match.Value switch
+    public static string RenderPayment(SmsRecipient recipient, string template, decimal amount, string currency, DateTime date, string document)
+    {
+        ArgumentNullException.ThrowIfNull(recipient);
+        ValidateTemplate(template);
+        return Fill(recipient, template, new PaymentExample(amount, currency, date, document));
+    }
+
+    private sealed record PaymentExample(decimal Amount, string Currency, DateTime Date, string Document);
+    private static string Fill(SmsRecipient recipient, string template, PaymentExample? payment = null) => Placeholder.Replace(template, match => match.Value switch
     {
         "{AdSoyad}" => recipient.FullName,
         "{CariKodu}" => recipient.CustomerCode,
@@ -166,6 +176,12 @@ public static class SmsDraftService
         "{Borc}" => recipient.Debt.ToString("N2", TurkishCulture),
         "{Gun}" => (recipient.DaysOverdue ?? 0).ToString(TurkishCulture),
         "{DogumGunu}" => recipient.BirthDate?.ToString("dd MMMM", TurkishCulture) ?? "",
+        "{OdemeTutari}" when payment is not null => payment.Amount.ToString("#,0.00##", TurkishCulture),
+        "{ParaBirimi}" when payment is not null => payment.Currency,
+        "{OdemeTarihi}" when payment is not null => payment.Date.ToString("dd.MM.yyyy HH:mm", TurkishCulture),
+        "{OdemeBelgeNo}" when payment is not null => payment.Document,
+        "{OdemeTutari}" or "{ParaBirimi}" or "{OdemeTarihi}" or "{OdemeBelgeNo}"
+            => throw new ArgumentException("Ödeme alanları yalnızca gerçek ödeme fişiyle çalışan Ödeme sonrası teşekkür planında kullanılabilir."),
         _ => throw new ArgumentException(IntegrationText.Get("SmsTemplateInvalid"), nameof(template))
     });
 

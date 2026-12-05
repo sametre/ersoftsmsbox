@@ -46,6 +46,16 @@ public partial class Form1
         internal string? AppliedTemplateText { get; set; }
         /// <summary>The template the message still shows unchanged, or null after the user edited the message.</summary>
         internal string? UnchangedTemplateKey => Message.Text == AppliedTemplateText ? AppliedTemplateKey : null;
+        internal int PageNumber { get; set; } = 1;
+        internal CustomerPage? LoadedPage { get; set; }
+        internal SimpleButton FirstPage { get; } = new();
+        internal SimpleButton PreviousPage { get; } = new();
+        internal SimpleButton NextPage { get; } = new();
+        internal SimpleButton LastPage { get; } = new();
+        internal SpinEdit PageNumberEdit { get; } = new();
+        internal ComboBoxEdit PageSize { get; } = new();
+        internal LabelControl PageInfo { get; } = new();
+        internal bool PagingPopulating { get; set; }
     }
 
     /// <summary>A template the composer picker offers: a category template, one of the user's own, or a preset.</summary>
@@ -113,6 +123,18 @@ public partial class Form1
         composer.View.FocusedRowChanged += (_, _) => InvalidateComposerPreview(composer);
         AttachGridSearch(composer.Key, composer.Search, composer.View, MatchesCustomer,
             () => LoadComposerCustomersAsync(composer), () => InvalidateComposerPreview(composer));
+        if (composer.Multiple)
+        {
+            gridSearches[composer.Key].ServerPaging = true;
+            composer.Search.EditValueChanged += (_, _) =>
+            {
+                composer.PageNumber = 1;
+                tabLoaded[composer.Key] = false;
+                UpdateBulkPager();
+            };
+            composer.SelectAll.Text = GetText("BulkSelectPage");
+            composer.SelectAll.ToolTip = GetText("BulkSelectPageTip");
+        }
 
         // Service line: which SMS provider and which Nebim/BBSoft database this screen uses.
         composer.ServiceStatus.Name = prefix + "ServiceStatus";
@@ -194,6 +216,7 @@ public partial class Form1
             MinimumSize = new Size(0, 300), Name = prefix + "Split"
         };
         split.Panel1.Controls.Add(composer.Grid);
+        if (composer.Multiple) split.Panel1.Controls.Add(CreateBulkPager());
         // The editor scrolls instead of squeezing the message box on small screens.
         Panel editorHost = new() { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(0, 500) };
         editorHost.Controls.Add(editor);
@@ -287,6 +310,7 @@ public partial class Form1
         composer.Grid.DataSource = null;
         tabLoaded[composer.Key] = false;
         if (gridSearches.TryGetValue(composer.Key, out GridSearch? search)) ResetSearchLoaded(search);
+        if (composer.Multiple) ResetBulkPager();
         InvalidateComposerPreview(composer);
     }
 
@@ -364,10 +388,12 @@ public partial class Form1
         bool ready = CanPrepareComposer(composer, recipients);
         composer.Prepare.Enabled = ready;
         composer.Send.Enabled = ready;
+        if (composer.Multiple) UpdateBulkPager();
     }
 
     private async Task LoadComposerCustomersAsync(SmsComposer composer)
     {
+        if (composer.Multiple) { await LoadBulkPageAsync(); return; }
         DatabaseSettings? settings = connectedDatabase;
         GridSearch search = gridSearches[composer.Key];
         await RunSearchLoadAsync(search, async (query, token) =>
@@ -412,10 +438,13 @@ public partial class Form1
     /// Refills the picker with the current templates. A message that still shows a template unchanged is replaced by that
     /// template's current text, so edits saved on the template screen appear here; a message the user changed is kept.
     /// </summary>
-    private void RefreshTemplatePicker(SmsComposer composer)
+    private void RefreshTemplatePicker(SmsComposer composer, IReadOnlyDictionary<string, string>? renames = null)
     {
-        string? following = composer.UnchangedTemplateKey;
-        string? selected = (composer.Template.SelectedItem as TemplateChoice)?.Key ?? following;
+        renames ??= new Dictionary<string, string>();
+        // A template renamed on the template screen stays selected here under its new name.
+        string? following = PlanTemplates.Renamed(composer.UnchangedTemplateKey, renames);
+        string? selected = PlanTemplates.Renamed((composer.Template.SelectedItem as TemplateChoice)?.Key, renames) ?? following;
+        composer.AppliedTemplateKey = PlanTemplates.Renamed(composer.AppliedTemplateKey, renames);
         List<TemplateChoice> choices = BuildTemplateChoices();
         if (following is not null && choices.FirstOrDefault(choice => choice.Key == following) is { } current
             && current.Text != composer.Message.Text)
@@ -438,10 +467,10 @@ public partial class Form1
         }
     }
 
-    private void RefreshTemplatePickers()
+    private void RefreshTemplatePickers(IReadOnlyDictionary<string, string>? renames = null)
     {
-        RefreshTemplatePicker(singleSms);
-        RefreshTemplatePicker(bulkSms);
+        RefreshTemplatePicker(singleSms, renames);
+        RefreshTemplatePicker(bulkSms, renames);
     }
 
     private void ApplyTemplateChoice(SmsComposer composer)
@@ -534,5 +563,6 @@ public partial class Form1
         composer.Prepare.Enabled = ready;
         composer.Send.Enabled = ready;
         composer.Stop.Enabled = smsSending;
+        if (composer.Multiple) UpdateBulkPager();
     }
 }

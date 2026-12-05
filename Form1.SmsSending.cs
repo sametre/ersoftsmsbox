@@ -35,7 +35,7 @@ public partial class Form1
     /// Confirms, sends and logs one batch. Every outcome is written to the SMS log that feeds the delivery report.
     /// </summary>
     private async Task<SmsSendSummary?> RunSmsSendAsync(IReadOnlyList<SmsOutgoing> outgoing, IReadOnlyList<SmsLogEntry> excluded,
-        string caption, Action<string> report)
+        string caption, Action<string> report, bool requireConfirmation = true, CancellationToken cancellationToken = default)
     {
         if (smsSending || IsDisposed)
         {
@@ -46,7 +46,7 @@ public partial class Form1
         // Progress callbacks are posted to the UI thread and may run after the batch ends; ignore those late ones.
         bool finished = false;
         SmsSendCompletion = completion.Task;
-        using CancellationTokenSource cancellation = new();
+        using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         smsSendOperation = cancellation;
         smsSending = true;
         UpdateSmsSendControls();
@@ -68,7 +68,7 @@ public partial class Form1
                     ? IntegrationText.Format("SmsAllDuplicates", plan.Duplicates.Count) : GetText("SmsSendNothing"));
                 return null;
             }
-            if (!ConfirmSms(BuildSendConfirmation(plan, excluded.Count, settings), caption))
+            if (requireConfirmation && !ConfirmSms(BuildSendConfirmation(plan, excluded.Count, settings), caption))
             {
                 report(GetText("SmsSendDeclined"));
                 return null;
@@ -81,7 +81,8 @@ public partial class Form1
                 if (!finished && !IsDisposed)
                     report(IntegrationText.Format("SmsSendProgress", step.Done, step.Total, step.Sent, step.Failed, step.Unknown));
             });
-            SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, progress, cancellation.Token);
+            SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, progress, cancellation.Token,
+                validateBeforeSend: plan.ToSend.Any(message => message.PaymentEventId.Length > 0) ? ValidateReceiptMessageAsync : null);
             finished = true;
             deliveryLoaded = false;
             InvalidateDashboard();
@@ -138,7 +139,8 @@ public partial class Form1
 
     private static SmsOutgoing ToOutgoing(SmsDraft draft)
         => new(draft.CustomerCode, draft.Recipient?.FullName ?? "", draft.Recipient?.OfficeCode ?? "",
-            draft.Recipient?.OfficeDescription ?? "", draft.Phone, draft.Text);
+            draft.Recipient?.OfficeDescription ?? "", draft.Phone, draft.Text,
+            BalanceAtSend: draft.Recipient?.Debt, PaymentDateAtSend: draft.Recipient?.LastPaymentDate);
 
     private async Task SendComposerAsync(SmsComposer composer)
     {
@@ -181,7 +183,10 @@ public partial class Form1
         deliveryRetry.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.CanRetry);
         deliveryMarkSent.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.Status == SmsLogStatus.Unknown);
         deliveryStop.Enabled = smsSending;
-        apiTestSend.Enabled = !apiSettingsBusy && !smsSending;
+        apiTestSend.Enabled = !apiTestInProgress;
+        // Made with the report screen; this also runs before it exists.
+        if (deliveryPager is not null) deliveryPager.Busy = deliveryBusy;
+        if (deliveryRunsPager is not null) deliveryRunsPager.Busy = deliveryBusy;
     }
 
     /// <summary>

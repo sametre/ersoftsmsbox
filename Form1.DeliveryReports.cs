@@ -23,6 +23,9 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public DateTime Time => Entry.Time;
     public SmsLogStatus Status => Entry.Status;
     public string StatusText => Entry.StatusText;
+    public string DeliveryText => Entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown
+        ? IntegrationText.Get("SmsDeliveryUnconfirmed") : "—";
+    public string ProviderMessageId => Entry.ProviderMessageId;
     public string FullName => Entry.FullName;
     public string CustomerCode => Entry.CustomerCode;
     public string Phone => FormatPhone(Entry.Phone);
@@ -153,6 +156,8 @@ public partial class Form1
         deliveryGrid.AccessibleName = GetText("DeliveryReports");
         AddColumn(deliveryView, nameof(DeliveryReportRow.Time), "DeliveryTime", "dd.MM.yyyy HH:mm:ss").Width = 140;
         AddColumn(deliveryView, nameof(DeliveryReportRow.StatusText), "DeliveryStatus", summary: SummaryItemType.Count).Width = 130;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.DeliveryText), "DeliveryConfirmation").Width = 150;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.ProviderMessageId), "DeliveryMessageId").Width = 120;
         AddColumn(deliveryView, nameof(DeliveryReportRow.FullName), "DatabaseFullName").Width = 180;
         AddColumn(deliveryView, nameof(DeliveryReportRow.Phone), "DatabasePhone").Width = 120;
         AddColumn(deliveryView, nameof(DeliveryReportRow.CustomerCode), "DatabaseCustomerCode");
@@ -372,14 +377,14 @@ public partial class Form1
         try
         {
             StringBuilder csv = new();
-            csv.AppendLine(string.Join(';', GetText("DeliveryTime"), GetText("DeliveryStatus"), GetText("DatabaseFullName"),
+            csv.AppendLine(string.Join(';', GetText("DeliveryTime"), GetText("DeliveryStatus"), GetText("DeliveryConfirmation"), GetText("DeliveryMessageId"), GetText("DatabaseFullName"),
                 GetText("DatabasePhone"), GetText("DatabaseCustomerCode"), GetText("DatabaseOffice"), GetText("DeliveryMessage"),
                 GetText("DeliveryParts"), GetText("DeliveryDetail"), GetText("DeliveryRetryStatus"), GetText("DeliveryAttempt"),
                 GetText("DeliveryProvider")));
             foreach (DeliveryReportRow row in rows)
             {
                 csv.AppendLine(string.Join(';', row.Time.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
-                    Csv(row.StatusText), Csv(row.FullName), Csv(row.Phone), Csv(row.CustomerCode), Csv(row.OfficeDescription),
+                    Csv(row.StatusText), Csv(row.DeliveryText), Csv(row.ProviderMessageId), Csv(row.FullName), Csv(row.Phone), Csv(row.CustomerCode), Csv(row.OfficeDescription),
                     Csv(row.Message), row.Parts.ToString(CultureInfo.InvariantCulture), Csv(row.Detail), Csv(row.RetryText),
                     row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider)));
             }

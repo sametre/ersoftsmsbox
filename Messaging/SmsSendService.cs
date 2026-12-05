@@ -142,6 +142,7 @@ public sealed class SmsSendService
             SmsOutgoing message = messages[index];
             SmsLogStatus status;
             string detail;
+            string providerMessageId = "";
             bool retryable = false;
             if (cancellationToken.IsCancellationRequested)
             {
@@ -154,6 +155,7 @@ public sealed class SmsSendService
                 try
                 {
                     detail = await client.SendAsync(settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
+                    providerMessageId = EyfelSoftClient.ReadMessageId(detail);
                     status = SmsLogStatus.Sent;
                 }
                 catch (OperationCanceledException)
@@ -165,6 +167,11 @@ public sealed class SmsSendService
                 {
                     status = SmsLogStatus.Unknown;
                     detail = IntegrationText.Get("SmsTimeoutUnknown");
+                }
+                catch (SmsSendUnconfirmedException exception)
+                {
+                    status = SmsLogStatus.Unknown;
+                    detail = exception.Message;
                 }
                 catch (HttpRequestException exception)
                 {
@@ -192,7 +199,7 @@ public sealed class SmsSendService
             }
             await Record(new SmsLogEntry(Guid.NewGuid(), Clock(), batchId, ProviderName, message.CustomerCode,
                 message.FullName, message.OfficeCode, message.OfficeDescription, message.Phone, message.Text, status,
-                detail, retryable, message.Attempt, message.RetryOf)).ConfigureAwait(false);
+                detail, retryable, message.Attempt, message.RetryOf, providerMessageId)).ConfigureAwait(false);
             progress?.Report(new SmsSendProgress(index + 1, messages.Count, sent, failed, unknown));
             if (Pause > TimeSpan.Zero && index < messages.Count - 1 && !cancellationToken.IsCancellationRequested)
             {

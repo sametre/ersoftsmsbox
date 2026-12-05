@@ -1,0 +1,7 @@
+ERSoftSMSBox 1.0.13
+
+- Genel başarı yanıtları artık "Gönderildi" yerine "Servis yanıtladı" olarak gösterilir. Bu yanıt operatör kabulü veya telefona teslim onayı değildir.
+- Teslimat raporu ve CSV çıktısına "Telefona teslim: Doğrulanmadı" bilgisi eklendi. Önceki kayıtlar da doğru açıklamayla görünür.
+- XML yanıtlarındaki ID:... servis kayıt numarası ayrı saklanır ve raporda gösterilir; kayıt numarası teslim onayı sayılmaz.
+- Boş, bozuk veya beklenmeyen servis yanıtları başarı sayılmaz; sonuç belirsiz kaydedilir ve otomatik tekrar gönderilmez.
+- Gerçek teslimin kesinleştirilmesi için sağlayıcının operatör teslim raporu gerekir.

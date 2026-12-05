@@ -48,8 +48,36 @@ public class SmsSendServiceTests
             Assert.That(stored.Entries.All(entry => entry.Status == SmsLogStatus.Sent), Is.True);
             Assert.That(stored.Entries.Select(entry => entry.BatchId).Distinct().Count(), Is.EqualTo(1));
             Assert.That(stored.Entries[0].Detail, Does.Contain("basari"));
-            Assert.That(stored.Entries[0].StatusText, Is.EqualTo("Gönderildi"));
+            Assert.That(stored.Entries[0].StatusText, Is.EqualTo("Servis yanıtladı"));
         });
+    }
+
+    [Test]
+    public async Task WhenEndpointReturnsAnUnexpectedSuccessBodyThenItIsUnknownAndNeverAutomaticallyRetryable()
+    {
+        (SmsSendService service, SmsLogStore log, ScriptedHandler handler) = Create(_ => Ok("OK"));
+        SmsSendSummary summary = await service.SendAsync([Message("905321234567")], [], null, CancellationToken.None);
+        SmsLogEntry entry = (await log.ReadAsync(null, null)).Entries.Single();
+        Assert.That(summary.Sent, Is.Zero);
+        Assert.That(summary.Unknown, Is.EqualTo(1));
+        Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Unknown));
+        Assert.That(entry.Retryable, Is.False);
+        Assert.That(entry.Detail, Does.Contain("belirsiz"));
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task WhenTheServiceReturnsAMessageIdThenItIsStoredWithoutClaimingDelivery()
+    {
+        (SmsSendService service, SmsLogStore log, _) = Create(_ => Ok(
+            "<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>"));
+        await service.SendAsync([Message("905321234567")], [], null, CancellationToken.None);
+        SmsLogEntry entry = (await log.ReadAsync(null, null)).Entries.Single();
+        DeliveryReportRow row = new(entry, null);
+        Assert.That(entry.ProviderMessageId, Is.EqualTo("12345678"));
+        Assert.That(entry.StatusText, Is.EqualTo("Servis yanıtladı"));
+        Assert.That(row.DeliveryText, Is.EqualTo("Doğrulanmadı"));
+        Assert.That(row.CanRetry, Is.False);
     }
 
     [Test]

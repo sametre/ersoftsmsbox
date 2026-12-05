@@ -7,11 +7,11 @@ namespace ERSoftSMSBox.Messaging;
 
 /// <summary>
 /// Outcome of one SMS attempt as far as this application can know it.
-/// <see cref="Sent"/> means the provider accepted the request; it is not a handset delivery receipt.
+/// <see cref="Sent"/> means the endpoint returned a positive acknowledgement; it is not an operator or handset receipt.
 /// </summary>
 public enum SmsLogStatus
 {
-    /// <summary>The provider accepted the message.</summary>
+    /// <summary>The endpoint returned a positive acknowledgement; operator acceptance and delivery are unconfirmed.</summary>
     Sent = 0,
 
     /// <summary>The provider rejected the message or could not be reached; nothing was delivered.</summary>
@@ -29,7 +29,7 @@ public enum SmsLogStatus
 /// </summary>
 public sealed record SmsLogEntry(Guid Id, DateTime Time, string BatchId, string Provider, string CustomerCode,
     string FullName, string OfficeCode, string OfficeDescription, string Phone, string Message, SmsLogStatus Status,
-    string Detail, bool Retryable = false, int Attempt = 1, Guid? RetryOf = null)
+    string Detail, bool Retryable = false, int Attempt = 1, Guid? RetryOf = null, string ProviderMessageId = "")
 {
     /// <summary>
     /// Gets the localized status shown in reports.

@@ -40,7 +40,7 @@ public class EyfelSoftClientTests
     [Test]
     public async Task WhenPhpEndpointIsUsedThenLegacyParametersAndStaticTokenArePreserved()
     {
-        using RecordingHandler handler = new("\"ACK-456\"");
+        using RecordingHandler handler = new("\"Mesaj basari ile iletildi.\"");
         using HttpClient http = new(handler);
         EyfelSoftSettings settings = new(true, "https://sms.example.test/account.send.php?token=keep&gsm=old&mesaj=old", "TEST");
         string result = await new EyfelSoftClient(http).SendAsync(settings, "05321234567", "Türkçe & + %");
@@ -52,20 +52,42 @@ public class EyfelSoftClientTests
             Assert.That(query["mesaj"], Is.EqualTo("Türkçe & + %"));
             Assert.That(query["baslik"], Is.EqualTo("TEST"));
             Assert.That(query["message"], Is.Null);
-            Assert.That(result, Is.EqualTo("ACK-456"));
+            Assert.That(result, Is.EqualTo("Mesaj basari ile iletildi."));
         });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task WhenTheServiceReturnsAnXmlMessageIdThenTheQueueReferenceIsRead(bool asmx)
+    {
+        using RecordingHandler handler = new("<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>");
+        using HttpClient http = new(handler);
+        string result = await new EyfelSoftClient(http).SendAsync(asmx ? Asmx : new EyfelSoftSettings(true), "05321234567", "Test");
+        Assert.That(result, Is.EqualTo("ID:12345678"));
+        Assert.That(EyfelSoftClient.ReadMessageId(result), Is.EqualTo("12345678"));
     }
 
     [TestCase("\"Hata : Yetersiz bakiye.\"")]
     [TestCase("Hata : Yanlış parola")]
     [TestCase("<string>ERROR: invalid credentials</string>")]
-    [TestCase("<html><body>Login</body></html>")]
-    [TestCase("")]
     public void WhenProviderRejectsOrReturnsUnexpectedContentThenItIsNotReportedAsSuccess(string body)
     {
         using RecordingHandler handler = new(body);
         using HttpClient http = new(handler);
         Assert.ThrowsAsync<InvalidDataException>(() => new EyfelSoftClient(http).SendAsync(Asmx, "05321234567", "Test"));
+    }
+
+    [TestCase("<html><body>Login</body></html>")]
+    [TestCase("")]
+    [TestCase("OK")]
+    [TestCase("\"unterminated")]
+    [TestCase("{\"error\":\"quota exceeded\"}")]
+    public void WhenPhpResponseDoesNotConfirmTheRequestThenItRemainsUnconfirmed(string body)
+    {
+        using RecordingHandler handler = new(body);
+        using HttpClient http = new(handler);
+        Assert.ThrowsAsync<SmsSendUnconfirmedException>(() => new EyfelSoftClient(http)
+            .SendAsync(new EyfelSoftSettings(true), "05321234567", "Test"));
     }
 
     [Test]

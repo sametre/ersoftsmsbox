@@ -482,13 +482,17 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseDebtors" xml:space="preserve"><value>Borçlu</value></data>
   <data name="ApiSettingsUrlPrompt" xml:space="preserve"><value>Boş bırakılırsa yerleşik Eyfelsoft servisi kullanılır</value></data>
   <data name="ApiSettingsState" xml:space="preserve"><value>SMS bağlantısı</value></data>
-  <data name="ApiSettingsHelp" xml:space="preserve"><value>Eyfelsoft SMS servisi hazırdır ve yukarıdaki adres doğrudan kullanılır. API adresi, kullanıcı adı veya parola girmeniz gerekmez. Bağlantı kontrolü SMS göndermez; aşağıdan test SMS&apos;i gönderebilirsiniz.</value></data>
+  <data name="ApiSettingsHelp" xml:space="preserve"><value>Eyfelsoft bağlantı adresi hazırdır. Olumlu servis yanıtı telefona teslim onayı değildir; hesabın gönderim durumunu ve teslim raporunu sağlayıcı panelinden kontrol edin. Bağlantı kontrolü SMS göndermez.</value></data>
   <data name="ApiSettingsSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="ApiSettingsSaveConnect" xml:space="preserve"><value>Kaydet ve Bağlantıyı Kontrol Et</value></data>
-  <data name="ApiSettingsIdle" xml:space="preserve"><value>Eyfelsoft SMS servisi uygulamaya gömülüdür ve aktiftir. Bir ayarı değiştirirseniz Ayarları Kaydet&apos;e basın.</value></data>
+  <data name="ApiSettingsIdle" xml:space="preserve"><value>Eyfelsoft bağlantı adresi hazırdır. Servis yanıtı ve telefona teslim durumu raporda ayrı gösterilir.</value></data>
   <data name="ApiSettingsLoading" xml:space="preserve"><value>Kayıtlı SMS API ayarları yükleniyor…</value></data>
   <data name="ApiSettingsSaved" xml:space="preserve"><value>SMS API ayarları kaydedildi.</value></data>
-  <data name="SmsStatusSent" xml:space="preserve"><value>Gönderildi</value></data>
+  <data name="SmsStatusSent" xml:space="preserve"><value>Servis yanıtladı</value></data>
+  <data name="SmsDeliveryUnconfirmed" xml:space="preserve"><value>Doğrulanmadı</value></data>
+  <data name="DeliveryConfirmation" xml:space="preserve"><value>Telefona teslim</value></data>
+  <data name="DeliveryMessageId" xml:space="preserve"><value>Servis kayıt no</value></data>
+  <data name="SmsResponseUnconfirmed" xml:space="preserve"><value>Servis gönderim sonucunu doğrulayacak bir yanıt vermedi. Mesajın kabulü ve telefona teslimi belirsiz; yinelenmesini önlemek için otomatik tekrar gönderilmedi.</value></data>
   <data name="SmsStatusFailed" xml:space="preserve"><value>Gönderilemedi</value></data>
   <data name="SmsStatusUnknown" xml:space="preserve"><value>Belirsiz</value></data>
   <data name="SmsStatusNotSent" xml:space="preserve"><value>Gönderilmedi</value></data>
@@ -497,16 +501,16 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="SmsTimeoutUnknown" xml:space="preserve"><value>Servis zamanında yanıt vermedi; mesaj gitmiş olabilir. Otomatik tekrar denenmedi.</value></data>
   <data name="SmsProviderInactive" xml:space="preserve"><value>Eyfelsoft SMS entegrasyonu pasif. Ayarlar &gt; SMS API Ayarları ekranından etkinleştirin.</value></data>
   <data name="SmsSendBusy" xml:space="preserve"><value>Başka bir SMS gönderimi devam ediyor. Bitmesini bekleyin veya durdurun.</value></data>
-  <data name="SmsAllDuplicates" xml:space="preserve"><value>Seçilen {0} mesajın tamamı son 24 saatte aynı numaralara gönderilmiş; tekrar gönderilmedi.</value></data>
+  <data name="SmsAllDuplicates" xml:space="preserve"><value>Seçilen {0} mesaj için son 24 saatte aynı numaralar için olumlu servis yanıtı alındı; yinelenmeyi önlemek için tekrar gönderilmedi. Bu kayıt telefona teslim onayı değildir.</value></data>
   <data name="SmsSendNothing" xml:space="preserve"><value>Gönderilecek geçerli mesaj yok. Telefon numaralarını kontrol edin.</value></data>
   <data name="SmsSendDeclined" xml:space="preserve"><value>Gönderim onaylanmadı; SMS gönderilmedi.</value></data>
-  <data name="SmsDuplicateSkipped" xml:space="preserve"><value>Son 24 saatte aynı mesaj bu numaraya gönderildiği için atlandı.</value></data>
-  <data name="SmsSendProgress" xml:space="preserve"><value>SMS gönderiliyor: {0}/{1} · Gönderildi: {2} · Gönderilemedi: {3} · Belirsiz: {4}</value></data>
-  <data name="SmsSendDone" xml:space="preserve"><value>Gönderim tamamlandı. Gönderildi: {0} · Gönderilemedi: {1} · Belirsiz: {2} · Gönderilmedi: {3}</value></data>
+  <data name="SmsDuplicateSkipped" xml:space="preserve"><value>Son 24 saatte aynı mesaj ve numara için olumlu servis yanıtı alındığından yinelenmeyi önlemek için atlandı; telefona teslim doğrulanmadı.</value></data>
+  <data name="SmsSendProgress" xml:space="preserve"><value>SMS istekleri: {0}/{1} · Servis yanıtladı: {2} · Gönderilemedi: {3} · Belirsiz: {4}</value></data>
+  <data name="SmsSendDone" xml:space="preserve"><value>İstekler tamamlandı. Servis yanıtladı: {0} · Gönderilemedi: {1} · Belirsiz: {2} · Gönderilmedi: {3}. Telefona teslim doğrulanmadı.</value></data>
   <data name="SmsLogWriteFailed" xml:space="preserve"><value>Uyarı: Gönderim günlüğüne yazılamadı; teslimat raporu eksik olabilir.</value></data>
-  <data name="SmsConfirmCount" xml:space="preserve"><value>{0} alıcıya ({1} SMS parçası) {2} servisi üzerinden ({3}) gerçek SMS gönderilecek.</value></data>
+  <data name="SmsConfirmCount" xml:space="preserve"><value>{0} alıcıya ({1} SMS parçası) {2} servisi üzerinden ({3}) SMS gönderim isteği iletilecek.</value></data>
   <data name="SmsConfirmExcluded" xml:space="preserve"><value>Geçersiz veya ortak numara nedeniyle gönderilmeyecek: {0}</value></data>
-  <data name="SmsConfirmDuplicates" xml:space="preserve"><value>Son 24 saatte aynı mesaj gönderildiği için atlanacak: {0}</value></data>
+  <data name="SmsConfirmDuplicates" xml:space="preserve"><value>Son 24 saatte aynı mesaj isteğine olumlu servis yanıtı alındığından atlanacak: {0}</value></data>
   <data name="SmsConfirmFirst" xml:space="preserve"><value>İlk mesaj ({0}): {1}</value></data>
   <data name="SmsConfirmQuestion" xml:space="preserve"><value>Gönderim ücretlendirilebilir ve geri alınamaz. Devam edilsin mi?</value></data>
   <data name="SmsSkippedInvalidPhone" xml:space="preserve"><value>Geçersiz cep telefonu numarası; SMS gönderilmedi.</value></data>
@@ -533,12 +537,13 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="ApiTestRecipient" xml:space="preserve"><value>Test SMS</value></data>
   <data name="ApiTestMessage" xml:space="preserve"><value>ERSoft SMS Box test mesajıdır. {0}</value></data>
   <data name="ApiTestSaveFirst" xml:space="preserve"><value>Önce değişiklikleri kaydedin; test SMS&apos;i kayıtlı ayarlarla gönderilir.</value></data>
-  <data name="ApiTestSent" xml:space="preserve"><value>Test SMS&apos;i {0} numarasına gönderildi ({1}). Servis yanıtı: {2}</value></data>
+  <data name="ApiTestSent" xml:space="preserve"><value>{0} numarası için test isteği servis tarafından yanıtlandı ({1}). Telefona teslim doğrulanmadı. Servis yanıtı: {2}</value></data>
   <data name="ApiTestFailed" xml:space="preserve"><value>Test SMS&apos;i {0} numarasına gönderilemedi ({1}): {2}</value></data>
-  <data name="DeliveryReportsDescription" xml:space="preserve"><value>Bu uygulamadan gönderilen her SMS&apos;in sonucu: hangi mesaj gitti, hangisi gitmedi ve nedeni. Gitmeyenleri seçip tekrar gönderebilirsiniz.</value></data>
+  <data name="ApiTestUnknown" xml:space="preserve"><value>{0} numarası için test isteğinin sonucu belirsiz ({1}). Telefona teslim doğrulanmadı. {2}</value></data>
+  <data name="DeliveryReportsDescription" xml:space="preserve"><value>SMS istekleri, servis yanıtları ve hata nedenleri. Olumlu servis yanıtı telefona teslim onayı değildir. Tekrar gönderilebilen hatalı kayıtları seçerek yeniden deneyebilirsiniz.</value></data>
   <data name="DeliveryFilterAll" xml:space="preserve"><value>Tümü</value></data>
-  <data name="DeliveryFilterSent" xml:space="preserve"><value>Gidenler (gönderildi)</value></data>
-  <data name="DeliveryFilterNotDelivered" xml:space="preserve"><value>Gitmeyenler (tümü)</value></data>
+  <data name="DeliveryFilterSent" xml:space="preserve"><value>Olumlu servis yanıtı alınanlar</value></data>
+  <data name="DeliveryFilterNotDelivered" xml:space="preserve"><value>Hatalı, belirsiz veya atlananlar</value></data>
   <data name="DeliveryFilterFailed" xml:space="preserve"><value>Gönderilemedi (hata)</value></data>
   <data name="DeliveryFilterUnknown" xml:space="preserve"><value>Belirsiz (zaman aşımı)</value></data>
   <data name="DeliveryFilterNotSent" xml:space="preserve"><value>Gönderilmedi (atlandı)</value></data>
@@ -554,12 +559,12 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryAttempt" xml:space="preserve"><value>Deneme</value></data>
   <data name="DeliveryProvider" xml:space="preserve"><value>Servis</value></data>
   <data name="DeliveryIdle" xml:space="preserve"><value>Gönderim kayıtları yükleniyor…</value></data>
-  <data name="DeliveryNote" xml:space="preserve"><value>&quot;Gönderildi&quot;: SMS servisi mesajı kabul etti. Servis operatör teslim raporu vermediği için telefona ulaştığı ayrıca kesinleştirilemez. &quot;Belirsiz&quot; mesajlar otomatik tekrar gönderilmez. Kayıtlar bu Windows kullanıcısına özel şifreli saklanır.</value></data>
+  <data name="DeliveryNote" xml:space="preserve"><value>&quot;Servis yanıtladı&quot;: gönderim adresinden olumlu yanıt alındı. Bu, SMS&apos;in operatöre veya telefona ulaştığının onayı değildir. Telefona teslim için operatör teslim raporu gerekir. Belirsiz sonuçlar otomatik tekrar gönderilmez.</value></data>
   <data name="DeliveryUnreadable" xml:space="preserve"><value>{0} kayıt okunamadı (başka bir Windows kullanıcısına ait veya hasarlı).</value></data>
   <data name="DeliveryEmpty" xml:space="preserve"><value>Seçilen tarih aralığında gönderim kaydı yok.</value></data>
   <data name="DeliveryShown" xml:space="preserve"><value>{0} kayıt gösteriliyor (toplam {1}). Tekrar gönderilebilecek: {2}.</value></data>
   <data name="DeliveryTileTotal" xml:space="preserve"><value>Toplam</value></data>
-  <data name="DeliveryTileSent" xml:space="preserve"><value>Gönderilenler</value></data>
+  <data name="DeliveryTileSent" xml:space="preserve"><value>Yanıt alınanlar</value></data>
   <data name="DeliveryTileFailed" xml:space="preserve"><value>Başarısız gönderimler</value></data>
   <data name="DeliveryTileUnknown" xml:space="preserve"><value>Sonucu belirsiz olanlar</value></data>
   <data name="DeliveryTileNotSent" xml:space="preserve"><value>Gönderilmeyenler</value></data>

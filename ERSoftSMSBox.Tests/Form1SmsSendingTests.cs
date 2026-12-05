@@ -47,7 +47,7 @@ public class Form1SmsSendingTests
             Assert.That(query["mesaj"], Is.EqualTo("Merhaba Ayşe Yılmaz, ödemeniz alınmıştır."));
             Assert.That(handler.Requests[0].Host, Is.EqualTo("www.eyfelsoft.com"));
             Assert.That(confirmations.Single(), Does.Contain("1 alıcıya").And.Contain("0532 123 45 67"));
-            Assert.That(Find<Control>(form, "statusNewSms").Text, Does.Contain("Gönderildi: 1"));
+            Assert.That(Find<Control>(form, "statusNewSms").Text, Does.Contain("Servis yanıtladı: 1").And.Contain("teslim doğrulanmadı"));
         });
 
         form.Ribbon.Items["DeliveryReports"].PerformClick();
@@ -57,7 +57,8 @@ public class Form1SmsSendingTests
         {
             Assert.That(Find<Control>(form, "deliveryReportsPanel").Visible, Is.True);
             Assert.That(view.RowCount, Is.EqualTo(1));
-            Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Gönderildi"));
+            Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Servis yanıtladı"));
+            Assert.That(view.GetRowCellValue(0, "DeliveryText"), Is.EqualTo("Doğrulanmadı"));
             Assert.That(view.GetRowCellValue(0, "FullName"), Is.EqualTo("Ayşe Yılmaz"));
             Assert.That(view.GetRowCellValue(0, "Phone"), Is.EqualTo("0532 123 45 67"));
             Assert.That(Find<Control>(form, "deliverySentTile").Text, Does.EndWith("1"));
@@ -119,9 +120,9 @@ public class Form1SmsSendingTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(2));
-            Assert.That(statuses, Is.EquivalentTo(new[] { "Gönderilemedi", "Gönderildi" }));
+            Assert.That(statuses, Is.EquivalentTo(new[] { "Gönderilemedi", "Servis yanıtladı" }));
             int failedRow = statuses.IndexOf("Gönderilemedi");
-            Assert.That((string)view.GetRowCellValue(failedRow, "RetryText"), Does.StartWith("Gönderildi"));
+            Assert.That((string)view.GetRowCellValue(failedRow, "RetryText"), Does.StartWith("Servis yanıtladı"));
             Assert.That(retry.Enabled, Is.False, "A message that was resent successfully cannot be resent again.");
         });
     }
@@ -145,7 +146,7 @@ public class Form1SmsSendingTests
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
             Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("905339876543"));
-            Assert.That(Find<Control>(form, "apiResult").Text, Does.Contain("gönderildi").And.Contain("0533 987 65 43"));
+            Assert.That(Find<Control>(form, "apiResult").Text, Does.Contain("yanıtlandı").And.Contain("teslim doğrulanmadı").And.Contain("0533 987 65 43"));
         });
     }
 
@@ -163,6 +164,22 @@ public class Form1SmsSendingTests
 
         Assert.That(Find<Control>(form, "apiResult").Text, Does.Contain("kaydedildi").And.Not.Contain("boş olamaz"));
         Assert.That(Find<SimpleButton>(form, "apiSaveConnect").Enabled, Is.True);
+    }
+
+    [Test]
+    public void WhenTheTestSmsResponseIsUnrecognizedThenItsScreenShowsUnconfirmedDelivery()
+    {
+        using RecordingHandler handler = new("OK");
+        using Form1 form = Open(handler, out _);
+        form.ConfirmSmsOverride = _ => true;
+        form.Ribbon.Items["ConnectionSettings"].PerformClick();
+        Wait(() => form.ApiSettingsCompletion);
+        Find<TextEdit>(form, "apiTestPhone").Text = "0533 987 65 43";
+        Find<SimpleButton>(form, "apiTestSend").PerformClick();
+        Wait(() => form.ApiSettingsCompletion);
+        Assert.That(Find<Control>(form, "apiResult").Text,
+            Does.Contain("belirsiz").And.Contain("teslim doğrulanmadı").And.Not.Contain("gönderildi"));
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
     }
 
     private static Form1 Open(HttpMessageHandler handler, out SmsLogStore log)

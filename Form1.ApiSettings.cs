@@ -280,7 +280,13 @@ public partial class Form1
             text => { if (!IsDisposed) apiResult.Text = text; });
         if (summary?.Entries.LastOrDefault() is SmsLogEntry entry && !IsDisposed)
         {
-            apiResult.Text = IntegrationText.Format(entry.Status == SmsLogStatus.Sent ? "ApiTestSent" : "ApiTestFailed",
+            string resultKey = entry.Status switch
+            {
+                SmsLogStatus.Sent => "ApiTestSent",
+                SmsLogStatus.Unknown => "ApiTestUnknown",
+                _ => "ApiTestFailed"
+            };
+            apiResult.Text = IntegrationText.Format(resultKey,
                 DeliveryReportRow.FormatPhone(phone), entry.StatusText, entry.Detail);
         }
     }

@@ -14,6 +14,49 @@ namespace ERSoftSMSBox.Tests;
 [SetUICulture("tr-TR")]
 public class Form1ApiSettingsTests
 {
+    [Test]
+    public void WhenEvDunyasiIsSelectedThenItsAddressIsSavedAndLoadedWithoutAjansCredentialsOnScreen()
+    {
+        EyfelSoftProvider provider = CreateProvider();
+        using (Form1 form = Open(provider, new RecordingHandler()))
+        {
+            Find<ComboBoxEdit>(form, "apiService").SelectedIndex = 0;
+            Assert.That(Find<TextEdit>(form, "apiUrl").Text, Is.EqualTo(EyfelSoftSettings.EvDunyasiApiUrl));
+            Assert.That(Find<TextEdit>(form, "apiUrl").Properties.ReadOnly, Is.True);
+            Find<SimpleButton>(form, "apiSave").PerformClick();
+            WaitForApi(form);
+        }
+        using Form1 reopened = Open(provider, new RecordingHandler());
+        Assert.That(Find<ComboBoxEdit>(reopened, "apiService").SelectedIndex, Is.EqualTo(0));
+        Assert.That(Find<TextEdit>(reopened, "apiUrl").Text, Is.EqualTo(EyfelSoftSettings.EvDunyasiApiUrl));
+        Assert.That(Find<TextEdit>(reopened, "apiPassword").Visible, Is.False);
+    }
+
+    [Test]
+    public void WhenAjansWebSmsIsChosenThenItsFieldsAndSavedEndpointRemainSelectedAfterReopening()
+    {
+        EyfelSoftProvider provider = CreateProvider();
+        SmsProviderDraft expected = new(true, EyfelSoftSettings.AjansWebSmsApiUrl, "test-password", "TEST", "test-user", "test-vendor");
+        using (Form1 form = Open(provider, new RecordingHandler()))
+        {
+            form.Ribbon.Items["AjansWebSms"].PerformClick();
+            UiTestPump.DoEvents();
+            Assert.That(Find<ComboBoxEdit>(form, "apiService").SelectedIndex, Is.EqualTo(1));
+            Assert.That(Find<TextEdit>(form, "apiUsername").Visible, Is.True);
+            Assert.That(Find<TextEdit>(form, "apiPassword").Visible, Is.True);
+            Assert.That(Find<TextEdit>(form, "apiPassword").Properties.UseSystemPasswordChar, Is.True);
+            Populate(form, expected);
+            Find<SimpleButton>(form, "apiSave").PerformClick();
+            WaitForApi(form);
+            Assert.That(provider.LoadAsync(CancellationToken.None).GetAwaiter().GetResult(), Is.EqualTo(expected));
+        }
+        using Form1 reopened = Open(provider, new RecordingHandler());
+        Assert.That(Find<ComboBoxEdit>(reopened, "apiService").SelectedIndex, Is.EqualTo(1));
+        Assert.That(Find<TextEdit>(reopened, "apiUrl").Text, Is.EqualTo(expected.Identifier));
+        Assert.That(Find<TextEdit>(reopened, "apiUrl").Properties.ReadOnly, Is.False);
+        Assert.That(Find<TextEdit>(reopened, "apiVendor").Text, Is.EqualTo(expected.Vendor));
+    }
+
     private static readonly SmsProviderDraft Settings = new(true, EyfelSoftSettings.DefaultApiUrl,
         "test-password", "TEST", "test-user", "test-vendor");
 

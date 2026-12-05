@@ -91,7 +91,6 @@ public class EyfelSoftBuiltInTests
 
     [TestCase("not a url")]
     [TestCase("http://http")]
-    [TestCase("https://sms.example.test/sms.asmx/send_sms")]
     public async Task WhenAnExistingCurrentSettingsFileHasAnotherAddressThenItIsRepairedPermanently(string url)
     {
         string directory = NewDirectory();

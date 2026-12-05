@@ -31,6 +31,7 @@ public partial class Form1
             ("SentSms", "svgimages/outlook%20inspired/glyph_mail.svg"),
             ("NetGsm", "svgimages/icon%20builder/electronics_phoneandroid.svg"),
             ("EyfelSoft", "svgimages/dashboards/editconnection.svg"),
+            ("AjansWebSms", "svgimages/dashboards/editconnection.svg"),
             ("ApplicationSettings", "svgimages/icon%20builder/actions_settings.svg"),
             ("Exit", "devav/actions/exit.svg"),
             ("SelectTheme", "svgimages/diagramicons/palette.svg"),

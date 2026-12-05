@@ -9,6 +9,22 @@ namespace ERSoftSMSBox.Tests;
 [TestFixture]
 public class EyfelSoftClientTests
 {
+    [Test]
+    public async Task WhenEvDunyasiIsUsedThenAjansAccountFieldsAreNotAddedToItsRequest()
+    {
+        using RecordingHandler handler = new("Mesaj basari ile iletildi.");
+        using HttpClient http = new(handler);
+        await new EyfelSoftClient(http).SendAsync(new(true, EyfelSoftSettings.EvDunyasiApiUrl,
+            "OTHER-HEADER", "test-user", "test-password", "test-vendor"), "05321234567", "Test");
+        var query = HttpUtility.ParseQueryString(handler.Uri!.Query);
+        Assert.That(query["gsm"], Is.EqualTo("905321234567"));
+        Assert.That(query["mesaj"], Is.EqualTo("Test"));
+        Assert.That(query["username"], Is.Null);
+        Assert.That(query["password"], Is.Null);
+        Assert.That(query["baslik"], Is.Null);
+        Assert.That(query["vendor"], Is.Null);
+    }
+
     private static readonly EyfelSoftSettings Asmx = new(true, "https://sms.example.test/sms.asmx/send_sms",
         "TEST", "test-user", "test-password", "test-vendor");
 
@@ -69,6 +85,7 @@ public class EyfelSoftClientTests
 
     [TestCase("\"Hata : Yetersiz bakiye.\"")]
     [TestCase("Hata : Yanlış parola")]
+    [TestCase("905321234567Mesaj iletilemedi lutfen tekrar deneyin.")]
     [TestCase("<string>ERROR: invalid credentials</string>")]
     public void WhenProviderRejectsOrReturnsUnexpectedContentThenItIsNotReportedAsSuccess(string body)
     {
@@ -98,6 +115,16 @@ public class EyfelSoftClientTests
         HttpRequestException? exception = Assert.ThrowsAsync<HttpRequestException>(
             () => new EyfelSoftClient(http).SendAsync(Asmx, "05321234567", "Test"));
         Assert.That(exception!.Message, Does.Not.Contain("test-user").And.Not.Contain("test-password"));
+    }
+
+    [Test]
+    public void WhenAnUnconfirmedResponseEchoesCredentialsThenTheDiagnosticRedactsThem()
+    {
+        using RecordingHandler handler = new("<html>test-user test-password unknown</html>");
+        using HttpClient http = new(handler);
+        var exception = Assert.ThrowsAsync<SmsSendUnconfirmedException>(() => new EyfelSoftClient(http)
+            .SendAsync(Asmx, "05321234567", "Test"));
+        Assert.That(exception!.Message, Does.Contain("unknown").And.Not.Contain("test-user").And.Not.Contain("test-password"));
     }
 
     [Test]

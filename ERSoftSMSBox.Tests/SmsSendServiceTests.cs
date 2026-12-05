@@ -11,6 +11,30 @@ namespace ERSoftSMSBox.Tests;
 [SetUICulture("tr-TR")]
 public class SmsSendServiceTests
 {
+    [Test]
+    public async Task WhenAjansWebSmsIsConfiguredThenSendingUsesItsCredentialsAndLogsTheActualProvider()
+    {
+        string directory = NewDirectory();
+        EyfelSoftProvider provider = new(directory);
+        await provider.SaveSettingsAsync(new(true, EyfelSoftSettings.AjansWebSmsApiUrl, "TEST", "test-user", "test-password", "test-vendor"));
+        ScriptedHandler handler = new(_ => Ok("<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>"));
+        SmsLogStore log = new(Path.Combine(directory, "log"));
+        SmsSendService service = new(provider, new HttpClient(handler), log);
+        await service.SendAsync([Message("905321234567", "Türkçe test")], [], null, CancellationToken.None);
+        Uri sent = handler.Requests.Single();
+        var query = HttpUtility.ParseQueryString(sent.Query);
+        Assert.That(sent.GetLeftPart(UriPartial.Path), Is.EqualTo(EyfelSoftSettings.AjansWebSmsApiUrl));
+        Assert.That(query["username"], Is.EqualTo("test-user"));
+        Assert.That(query["password"], Is.EqualTo("test-password"));
+        Assert.That(query["vendor"], Is.EqualTo("test-vendor"));
+        Assert.That(query["header"], Is.EqualTo("TEST"));
+        Assert.That(query["message"], Is.EqualTo("Türkçe test"));
+        Assert.That(query["charset"], Is.EqualTo("turkish"));
+        SmsLogEntry entry = (await log.ReadAsync(null, null)).Entries.Single();
+        Assert.That(entry.Provider, Is.EqualTo("AjansWebSMS"));
+        Assert.That(entry.ProviderMessageId, Is.EqualTo("12345678"));
+    }
+
     private const string Accepted = "905321234567\"Mesaj basari ile iletildi pencereyi kapatabilirsiniz.\"";
 
     private static string NewDirectory() => Path.Combine(Path.GetTempPath(), "ERSoftSendTests", Guid.NewGuid().ToString("N"));

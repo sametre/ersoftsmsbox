@@ -176,7 +176,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="ImportContactsHint" xml:space="preserve"><value>Rehber içe aktarma çalışma alanını açar.</value></data>
   <data name="SentMessagesHint" xml:space="preserve"><value>Gönderilen mesajların çalışma alanını açar.</value></data>
   <data name="DeliveryReportsHint" xml:space="preserve"><value>Hangi SMS&apos;lerin gittiğini, hangilerinin gitmediğini ve nedenini gösterir.</value></data>
-  <data name="ConnectionSettingsHint" xml:space="preserve"><value>Hazır Eyfelsoft SMS servisini kullanın, bağlantıyı kontrol edin ve test SMS&apos;i gönderin.</value></data>
+  <data name="ConnectionSettingsHint" xml:space="preserve"><value>Eyfelsoft veya AjansWebSMS servisini seçin, hesabı kaydedin ve test SMS&apos;i gönderin.</value></data>
   <data name="ApplicationSettingsHint" xml:space="preserve"><value>Uygulama tercihlerinin çalışma alanını açar.</value></data>
   <data name="ExitHint" xml:space="preserve"><value>Pencereyi sistem tepsisine gizler; uygulama açık kalır.</value></data>
   <data name="SelectThemeHint" xml:space="preserve"><value>DevExpress tema galerisinden uygulamanın görünümünü değiştirir.</value></data>
@@ -202,6 +202,11 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="NetGsmNoSenders" xml:space="preserve"><value>Kullanılabilir gönderici başlığı yok. NetGSM portalından başlık tanımlayın ve yönlendirme kodunu kontrol edin.</value></data>
   <data name="NetGsmApiError" xml:space="preserve"><value>NetGSM isteği reddetti. HTTP {0}, hata kodu: {1}</value></data>
   <data name="EyfelSoft" xml:space="preserve"><value>Eyfelsoft</value></data>
+  <data name="AjansWebSms" xml:space="preserve"><value>AjansWebSMS</value></data>
+  <data name="EyfelSoftEvDunyasi" xml:space="preserve"><value>Eyfelsoft — Ev Dünyası</value></data>
+  <data name="AjansWebSmsHint" xml:space="preserve"><value>AjansWebSMS hesabını ayarlayın ve SMS gönderin.</value></data>
+  <data name="ApiServiceChoice" xml:space="preserve"><value>SMS servisi</value></data>
+  <data name="AjansWebSmsUrlRequired" xml:space="preserve"><value>AjansWebSMS için sağlayıcının .asmx veya /send_sms servis adresini girin.</value></data>
   <data name="EyfelSoftHint" xml:space="preserve"><value>Eyfelsoft SMS API bağlantısını yapılandırın.</value></data>
   <data name="EyfelSoftDescription" xml:space="preserve"><value>Eyfelsoft SMS servisi doğrudan kullanılır. Servis adresi aşağıda açık olarak gösterilir; adres, kullanıcı adı veya parola girmeniz gerekmez.</value></data>
   <data name="EyfelSoftIdentifier" xml:space="preserve"><value>Eyfelsoft servis adresi</value></data>
@@ -482,7 +487,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseDebtors" xml:space="preserve"><value>Borçlu</value></data>
   <data name="ApiSettingsUrlPrompt" xml:space="preserve"><value>Boş bırakılırsa yerleşik Eyfelsoft servisi kullanılır</value></data>
   <data name="ApiSettingsState" xml:space="preserve"><value>SMS bağlantısı</value></data>
-  <data name="ApiSettingsHelp" xml:space="preserve"><value>Eyfelsoft bağlantı adresi hazırdır. Olumlu servis yanıtı telefona teslim onayı değildir; hesabın gönderim durumunu ve teslim raporunu sağlayıcı panelinden kontrol edin. Bağlantı kontrolü SMS göndermez.</value></data>
+  <data name="ApiSettingsHelp" xml:space="preserve"><value>SMS servisini seçin. AjansWebSMS için servis adresi, kullanıcı adı, parola, vendor ve başlığı girin; hesap bilgileri bu Windows kullanıcısına özel şifreli saklanır. Bağlantı kontrolü SMS göndermez. Servis kayıt numarası telefona teslim onayı değildir.</value></data>
   <data name="ApiSettingsSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="ApiSettingsSaveConnect" xml:space="preserve"><value>Kaydet ve Bağlantıyı Kontrol Et</value></data>
   <data name="ApiSettingsIdle" xml:space="preserve"><value>Eyfelsoft bağlantı adresi hazırdır. Servis yanıtı ve telefona teslim durumu raporda ayrı gösterilir.</value></data>
@@ -493,6 +498,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryConfirmation" xml:space="preserve"><value>Telefona teslim</value></data>
   <data name="DeliveryMessageId" xml:space="preserve"><value>Servis kayıt no</value></data>
   <data name="SmsResponseUnconfirmed" xml:space="preserve"><value>Servis gönderim sonucunu doğrulayacak bir yanıt vermedi. Mesajın kabulü ve telefona teslimi belirsiz; yinelenmesini önlemek için otomatik tekrar gönderilmedi.</value></data>
+  <data name="SmsResponseUnconfirmedDetail" xml:space="preserve"><value>{0} Servis yanıtı: {1}</value></data>
   <data name="SmsStatusFailed" xml:space="preserve"><value>Gönderilemedi</value></data>
   <data name="SmsStatusUnknown" xml:space="preserve"><value>Belirsiz</value></data>
   <data name="SmsStatusNotSent" xml:space="preserve"><value>Gönderilmedi</value></data>

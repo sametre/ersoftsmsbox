@@ -47,27 +47,29 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
             result = body.TrimStart().StartsWith('<') ? ReadXmlResult(body) : body.Trim();
             if (result.StartsWith('"')) result = JsonSerializer.Deserialize<string>(result) ?? "";
         }
-        catch (JsonException) { throw Unconfirmed(); }
-        catch (InvalidDataException) { throw Unconfirmed(); }
+        catch (JsonException) { throw Unconfirmed(body, settings); }
+        catch (InvalidDataException) { throw Unconfirmed(body, settings); }
         if (string.IsNullOrWhiteSpace(result))
-            throw Unconfirmed();
+            throw Unconfirmed(body, settings);
         if (result.StartsWith("Hata", StringComparison.OrdinalIgnoreCase)
             || result.StartsWith("Error", StringComparison.OrdinalIgnoreCase)
             || result.StartsWith("ERR", StringComparison.OrdinalIgnoreCase)
             || result.Contains("Hata :", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("Hata:", StringComparison.OrdinalIgnoreCase))
+            || result.Contains("Hata:", StringComparison.OrdinalIgnoreCase)
+            || SearchQuery.Fold(result).Contains("mesaj iletilemedi", StringComparison.Ordinal))
             throw new InvalidDataException(IntegrationText.Format("EyfelSoftApiError", Redact(result, settings)));
         // A 200 response or arbitrary text is not a successful send acknowledgement.
         // The PHP endpoint's observed success text still does not contain a delivery receipt.
         if (!settings.IsAsmx && ReadMessageId(result).Length == 0
             && !SearchQuery.Fold(result).Contains("mesaj basari ile iletildi", StringComparison.Ordinal))
-            throw Unconfirmed();
+            throw Unconfirmed(result, settings);
         // The raw acknowledgement is not a delivery receipt.
         return Redact(result, settings);
     }
 
-    private static SmsSendUnconfirmedException Unconfirmed()
-        => new(IntegrationText.Get("SmsResponseUnconfirmed"));
+    private static SmsSendUnconfirmedException Unconfirmed(string response, EyfelSoftSettings settings)
+        => new(IntegrationText.Format("SmsResponseUnconfirmedDetail", IntegrationText.Get("SmsResponseUnconfirmed"),
+            Redact(response, settings)));
 
     internal static string ReadMessageId(string result)
         => Regex.Match(result.Trim(), @"\AID\s*:\s*([1-9][0-9]{0,31})\z",
@@ -99,7 +101,7 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
         else
         {
             query["mesaj"] = message.Trim();
-            if (!string.IsNullOrWhiteSpace(settings.Sender)) query["baslik"] = settings.Sender;
+            if (!settings.UsesEvDunyasiEndpoint && !string.IsNullOrWhiteSpace(settings.Sender)) query["baslik"] = settings.Sender;
         }
         builder.Query = EncodeQuery(query);
         return builder.Uri;

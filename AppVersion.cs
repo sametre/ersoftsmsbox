@@ -2,7 +2,7 @@
 
 internal static class AppVersion
 {
-    public const string Current = "1.0.13";
+    public const string Current = "1.0.14";
     public const string UpdateServerBase = "http://temasre.shop";
     public const string AppKey = "BUILD_TIME_APP_KEY";
 }

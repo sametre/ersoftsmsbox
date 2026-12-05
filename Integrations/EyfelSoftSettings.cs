@@ -11,7 +11,28 @@ public sealed record EyfelSoftSettings(bool IsActive = true, string ApiUrl = "",
     /// <summary>
     /// Gets the built-in Eyfelsoft SMS endpoint used whenever no address is saved.
     /// </summary>
-    public const string DefaultApiUrl = "https://www.eyfelsoft.com/api2/sms/developer/dost.send.php";
+    public const string DefaultApiUrl = "https://www.eyfelsoft.com/api2/sms/developer/evdunyasi.send.php";
+    public const string LegacyDostApiUrl = "https://www.eyfelsoft.com/api2/sms/developer/dost.send.php";
+    public const string AjansWebSmsApiUrl = "http://g.ajanswebsms.com/sms_soap/sms.asmx/send_sms";
+    public const string EvDunyasiApiUrl = "https://www.eyfelsoft.com/api2/sms/developer/evdunyasi.send.php";
+
+    public bool UsesEvDunyasiEndpoint => string.Equals(EffectiveApiUrl, EvDunyasiApiUrl, StringComparison.OrdinalIgnoreCase);
+    public string ServiceName => IntegrationText.Get(IsAsmx ? "AjansWebSms" : UsesEvDunyasiEndpoint ? "EyfelSoftEvDunyasi" : "EyfelSoft");
+
+    internal static string NormalizeServiceUrl(string? address)
+    {
+        if (Uri.TryCreate(address?.Trim(), UriKind.Absolute, out Uri? eyfelUri)
+            && eyfelUri.Scheme is "http" or "https" && eyfelUri.UserInfo.Length == 0
+            && eyfelUri.Host.Equals("www.eyfelsoft.com", StringComparison.OrdinalIgnoreCase)
+            && eyfelUri.AbsolutePath.Equals("/api2/sms/developer/evdunyasi.send.php", StringComparison.OrdinalIgnoreCase))
+            return EvDunyasiApiUrl;
+        if (Uri.TryCreate(address?.Trim(), UriKind.Absolute, out Uri? uri)
+            && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0
+            && (uri.AbsolutePath.EndsWith("/send_sms", StringComparison.OrdinalIgnoreCase)
+                || uri.AbsolutePath.EndsWith(".asmx", StringComparison.OrdinalIgnoreCase)))
+            return new UriBuilder(uri) { Query = "", Fragment = "" }.Uri.AbsoluteUri;
+        return DefaultApiUrl;
+    }
 
     /// <summary>
     /// Settings saved by v1.0.9 or later carry this version. Older files were written while the
@@ -32,7 +53,7 @@ public sealed record EyfelSoftSettings(bool IsActive = true, string ApiUrl = "",
     /// <summary>
     /// Gets whether the built-in Eyfelsoft endpoint is in use.
     /// </summary>
-    public bool UsesBuiltInEndpoint => string.Equals(EffectiveApiUrl, DefaultApiUrl, StringComparison.OrdinalIgnoreCase);
+    public bool UsesBuiltInEndpoint => UsesEvDunyasiEndpoint || string.Equals(EffectiveApiUrl, DefaultApiUrl, StringComparison.OrdinalIgnoreCase);
 
     public bool IsAsmx => Uri.TryCreate(EffectiveApiUrl, UriKind.Absolute, out Uri? uri)
         && (uri.AbsolutePath.EndsWith("/send_sms", StringComparison.OrdinalIgnoreCase)

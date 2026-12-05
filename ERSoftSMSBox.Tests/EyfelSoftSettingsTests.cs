@@ -9,6 +9,49 @@ namespace ERSoftSMSBox.Tests;
 public class EyfelSoftSettingsTests
 {
     [Test]
+    public async Task WhenAnInstalledDostProfileIsLoadedThenItMigratesToTheWorkingEvDunyasiEndpoint()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftDostMigrationTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        byte[] plain = Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new EyfelSoftSettings(
+            false, EyfelSoftSettings.LegacyDostApiUrl, SchemaVersion: EyfelSoftSettings.CurrentSchemaVersion)));
+        await File.WriteAllBytesAsync(Path.Combine(directory, "eyfelsoft.dat"),
+            ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
+        EyfelSoftSettings actual = await new EyfelSoftProvider(directory).LoadSettingsAsync();
+        Assert.That(actual.EffectiveApiUrl, Is.EqualTo(EyfelSoftSettings.EvDunyasiApiUrl));
+        Assert.That(actual.IsActive, Is.False);
+    }
+
+    [TestCase("http://www.eyfelsoft.com/api2/sms/developer/evdunyasi.send.php")]
+    [TestCase("https://www.eyfelsoft.com/api2/sms/developer/evdunyasi.send.php")]
+    public async Task WhenEvDunyasiIsConfiguredThenItsHttpsAddressIsPreserved(string address)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftEvTests", Guid.NewGuid().ToString("N"));
+        await new EyfelSoftProvider(directory).SaveSettingsAsync(new(true, address));
+        EyfelSoftSettings actual = await new EyfelSoftProvider(directory).LoadSettingsAsync();
+        Assert.That(actual.EffectiveApiUrl, Is.EqualTo(EyfelSoftSettings.EvDunyasiApiUrl));
+        Assert.That(actual.UsesEvDunyasiEndpoint, Is.True);
+        Assert.That(actual.IsAsmx, Is.False);
+    }
+
+    [Test]
+    public async Task WhenAjansWebSmsIsSelectedThenItsEndpointAndEncryptedCredentialsArePreserved()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftAjansTests", Guid.NewGuid().ToString("N"));
+        EyfelSoftSettings expected = new(true, EyfelSoftSettings.AjansWebSmsApiUrl, "TEST", "test-user", "test-password", "test-vendor");
+        await new EyfelSoftProvider(directory).SaveSettingsAsync(expected);
+        EyfelSoftSettings actual = await new EyfelSoftProvider(directory).LoadSettingsAsync();
+        Assert.That(actual.EffectiveApiUrl, Is.EqualTo(expected.ApiUrl));
+        Assert.That(actual.IsAsmx, Is.True);
+        Assert.That(actual.ServiceName, Is.EqualTo("AjansWebSMS"));
+        Assert.That(actual.Username, Is.EqualTo(expected.Username));
+        Assert.That(actual.Password, Is.EqualTo(expected.Password));
+        Assert.That(actual.Vendor, Is.EqualTo(expected.Vendor));
+        Assert.That(Encoding.UTF8.GetString(await File.ReadAllBytesAsync(Path.Combine(directory, "eyfelsoft.dat"))),
+            Does.Not.Contain("test-password").And.Not.Contain("test-user"));
+    }
+
+    [Test]
     public async Task WhenProviderIsRecreatedThenEnabledStatusAndAllCredentialsRemainEncrypted()
     {
         string directory = Path.Combine(Path.GetTempPath(), "ERSoftSmsSettingsTests", Guid.NewGuid().ToString("N"));

@@ -94,6 +94,7 @@ public partial class Form1 : RibbonForm
         {
             AddButton(ribbon, integrationsGroup, provider.Key, IntegrationsButtonClick);
         }
+        AddButton(ribbon, integrationsGroup, "AjansWebSms", AjansWebSmsButtonClick);
 
         homeButton.ItemShortcut = new BarShortcut(Keys.Control | Keys.Home);
         newSmsButton.ItemShortcut = new BarShortcut(Keys.Control | Keys.N);

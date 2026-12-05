@@ -23,6 +23,7 @@ public partial class Form1
     private readonly LabelControl integrationUsernameLabel = new();
     private readonly LabelControl integrationVendorLabel = new();
     private readonly ComboBoxEdit integrationSender = new();
+    private readonly LabelControl integrationSenderLabel = new();
     private readonly SimpleButton integrationSave = new();
     private readonly SimpleButton integrationTest = new();
     private readonly SimpleButton integrationCancel = new();
@@ -92,7 +93,7 @@ public partial class Form1
         integrationSender.EditValueChanged += IntegrationDraftChanged;
         AddIntegrationField(fields, activeProvider.TextKey("Identifier"), integrationIdentifier, 2, integrationIdentifierLabel);
         AddIntegrationField(fields, activeProvider.TextKey("Secret"), integrationSecret, 3, integrationSecretLabel);
-        AddIntegrationField(fields, "IntegrationSender", integrationSender, 4);
+        AddIntegrationField(fields, "IntegrationSender", integrationSender, 4, integrationSenderLabel);
         integrationUsername.Name = "integrationUsername";
         integrationVendor.Name = "integrationVendor";
         integrationUsername.EditValueChanged += IntegrationCredentialsChanged;
@@ -306,16 +307,18 @@ public partial class Form1
         integrationIdentifierLabel.Text = integrationIdentifier.AccessibleName = GetText(activeProvider.TextKey("Identifier"));
         integrationSecretLabel.Text = integrationSecret.AccessibleName = GetText(activeProvider.TextKey("Secret"));
         bool eyfel = activeProvider is EyfelSoftProvider;
+        bool ajans = eyfel && new EyfelSoftSettings(ApiUrl: integrationIdentifier.Text).IsAsmx;
         integrationIdentifier.Properties.UseSystemPasswordChar = !eyfel;
         integrationIdentifier.Properties.ReadOnly = eyfel;
-        integrationSecret.Visible = integrationSecretLabel.Visible = !eyfel;
-        integrationUsername.Visible = integrationUsernameLabel.Visible = false;
-        integrationVendor.Visible = integrationVendorLabel.Visible = false;
-        if (eyfel)
+        integrationSecret.Visible = integrationSecretLabel.Visible = !eyfel || ajans;
+        integrationUsername.Visible = integrationUsernameLabel.Visible = ajans;
+        integrationVendor.Visible = integrationVendorLabel.Visible = ajans;
+        integrationSender.Visible = integrationSenderLabel.Visible = !eyfel || ajans;
+        if (eyfel && !ajans)
         {
             bool populating = integrationPopulating;
             integrationPopulating = true;
-            try { integrationIdentifier.Text = EyfelSoftSettings.DefaultApiUrl; }
+            try { integrationIdentifier.Text = EyfelSoftSettings.NormalizeServiceUrl(integrationIdentifier.Text); }
             finally { integrationPopulating = populating; }
         }
         integrationResult.AccessibleName = activeProvider.Name;
@@ -323,7 +326,7 @@ public partial class Form1
 
     private SmsProviderDraft GetIntegrationDraft()
         => new(integrationEnabled.Checked, activeProvider is EyfelSoftProvider
-                ? EyfelSoftSettings.DefaultApiUrl : integrationIdentifier.Text.Trim(), integrationSecret.Text,
+                ? EyfelSoftSettings.NormalizeServiceUrl(integrationIdentifier.Text) : integrationIdentifier.Text.Trim(), integrationSecret.Text,
             integrationSender.Text.Trim(), integrationUsername.Text.Trim(), integrationVendor.Text.Trim());
 
     private async void IntegrationActionClickAsync(object? sender, EventArgs e)
@@ -364,6 +367,7 @@ public partial class Form1
                 {
                     integrationPopulating = false;
                 }
+                ApplyProviderTexts();
                 integrationResult.Text = GetText(settings.IsActive ? "IntegrationActive" : "IntegrationInactive");
             }
             else if (sender == integrationSave)

@@ -65,7 +65,8 @@ public sealed class SmsSendService
     /// </summary>
     public Func<DateTime> Clock { get; init; } = () => DateTime.Now;
 
-    internal string ProviderName => provider.Name;
+    private string? sendingProviderName;
+    internal string ProviderName => sendingProviderName ?? provider.Name;
 
     /// <summary>
     /// Splits <paramref name="messages"/> into those to send and those already sent successfully with identical text
@@ -113,6 +114,7 @@ public sealed class SmsSendService
         if (!settings.IsActive)
             throw new InvalidOperationException(IntegrationText.Get("SmsProviderInactive"));
         settings.Validate();
+        sendingProviderName = settings.ServiceName;
 
         string batchId = Clock().ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture)
             + "-" + Guid.NewGuid().ToString("N")[..6];
@@ -132,7 +134,7 @@ public sealed class SmsSendService
 
         foreach (SmsLogEntry entry in excluded)
         {
-            await Record(entry with { BatchId = batchId }).ConfigureAwait(false);
+            await Record(entry with { BatchId = batchId, Provider = settings.ServiceName }).ConfigureAwait(false);
         }
 
         EyfelSoftClient client = new(httpClient);

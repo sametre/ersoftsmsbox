@@ -12,6 +12,7 @@ public partial class Form1
 {
     private readonly PanelControl apiSettingsPanel = new();
     private readonly TextEdit apiUrl = new();
+    private readonly ComboBoxEdit apiService = new();
     private readonly TextEdit apiUsername = new();
     private readonly TextEdit apiPassword = new();
     private readonly TextEdit apiVendor = new();
@@ -60,6 +61,9 @@ public partial class Form1
         for (int row = 0; row < root.RowCount; row++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         apiEnabled.Text = GetText("IntegrationEnabled");
+        apiService.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+        apiService.Properties.Items.AddRange(new object[] { GetText("EyfelSoftEvDunyasi"), GetText("AjansWebSms") });
+        apiService.SelectedIndex = 0;
         apiPassword.Properties.UseSystemPasswordChar = true;
         apiUrl.Properties.MaxLength = 2000;
         apiUrl.Properties.ReadOnly = true;
@@ -68,15 +72,11 @@ public partial class Form1
         apiUrl.Properties.NullValuePrompt = GetText("ApiSettingsUrlPrompt");
         apiUsername.Properties.MaxLength = apiVendor.Properties.MaxLength = apiSender.Properties.MaxLength = 100;
         apiFields = CreateDatabaseFields(
-            ("EyfelSoftApiUrl", apiUrl), ("ApiSettingsState", apiEnabled),
-            ("EyfelSoftSender", apiSender), ("EyfelSoftUsername", apiUsername),
+            ("ApiServiceChoice", apiService), ("ApiSettingsState", apiEnabled),
+            ("EyfelSoftApiUrl", apiUrl), ("EyfelSoftSender", apiSender),
+            ("EyfelSoftUsername", apiUsername),
             ("EyfelSoftSecret", apiPassword), ("EyfelSoftVendor", apiVendor));
-        foreach (Control legacyField in new Control[] { apiUsername, apiPassword, apiVendor })
-        {
-            TableLayoutPanelCellPosition position = apiFields.GetPositionFromControl(legacyField);
-            apiFields.GetControlFromPosition(position.Column - 1, position.Row)!.Visible = false;
-            legacyField.Visible = false;
-        }
+        apiService.Name = "apiService";
         apiUrl.Name = "apiUrl";
         apiEnabled.Name = "apiEnabled";
         apiUsername.Name = "apiUsername";
@@ -84,6 +84,20 @@ public partial class Form1
         apiVendor.Name = "apiVendor";
         apiSender.Name = "apiSender";
         root.Controls.Add(apiFields, 0, 0);
+        UpdateApiServiceFields();
+        apiService.SelectedIndexChanged += (_, _) =>
+        {
+            if (apiSettingsPopulating) return;
+            apiUrl.Text = apiService.SelectedIndex switch
+            {
+                1 => EyfelSoftSettings.AjansWebSmsApiUrl,
+                _ => EyfelSoftSettings.DefaultApiUrl
+            };
+            UpdateApiServiceFields();
+            apiSettingsDirty = true;
+            apiResult.Text = GetText("IntegrationUnsaved");
+            UpdateApiSettingsControls();
+        };
 
         LabelControl help = new()
         {
@@ -156,17 +170,40 @@ public partial class Form1
         apiSettingsPanel.Visible = false;
     }
 
+    private async void AjansWebSmsButtonClick(object sender, DevExpress.XtraBars.ItemClickEventArgs e)
+    {
+        ShowApiSettings();
+        await ApiSettingsCompletion;
+        if (!IsDisposed && apiSettingsPanel.Visible) apiService.SelectedIndex = 1;
+    }
+
     private void InvalidateApiSettings() => apiSettingsLoaded = false;
 
-    private SmsProviderDraft ReadApiSettings() => new(apiEnabled.Checked, EyfelSoftSettings.DefaultApiUrl, apiPassword.Text,
+    private SmsProviderDraft ReadApiSettings() => new(apiEnabled.Checked,
+        apiService.SelectedIndex == 1 ? apiUrl.Text.Trim() : EyfelSoftSettings.DefaultApiUrl, apiPassword.Text,
         apiSender.Text.Trim(), apiUsername.Text.Trim(), apiVendor.Text.Trim());
+
+    private void UpdateApiServiceFields()
+    {
+        bool ajans = apiService.SelectedIndex == 1;
+        apiUrl.Properties.ReadOnly = !ajans;
+        foreach (Control field in new Control[] { apiUsername, apiPassword, apiVendor, apiSender })
+        {
+            TableLayoutPanelCellPosition position = apiFields!.GetPositionFromControl(field);
+            apiFields.GetControlFromPosition(position.Column - 1, position.Row)!.Visible = ajans;
+            field.Visible = ajans;
+        }
+    }
 
     private void PopulateApiSettings(SmsProviderDraft settings)
     {
         apiSettingsPopulating = true;
         try
         {
-            apiUrl.Text = EyfelSoftSettings.DefaultApiUrl;
+            EyfelSoftSettings service = new(ApiUrl: settings.Identifier);
+            apiService.SelectedIndex = service.IsAsmx ? 1 : 0;
+            apiUrl.Text = apiService.SelectedIndex == 0 ? EyfelSoftSettings.DefaultApiUrl : settings.Identifier;
+            UpdateApiServiceFields();
             apiUsername.Text = settings.Username;
             apiPassword.Text = settings.Secret;
             apiVendor.Text = settings.Vendor;
@@ -199,6 +236,13 @@ public partial class Form1
             }
 
             SmsProviderDraft settings = ReadApiSettings();
+            if (apiService.SelectedIndex == 1)
+            {
+                EyfelSoftSettings ajans = new(settings.IsActive, settings.Identifier, settings.Sender,
+                    settings.Username, settings.Secret, settings.Vendor);
+                ajans.Validate();
+                if (!ajans.IsAsmx) throw new ArgumentException(GetText("AjansWebSmsUrlRequired"));
+            }
             // Persist before checking; a failed connection must not discard valid account settings.
             await apiSettingsProvider.SaveAsync(settings, cancellation.Token);
             saved = true;
@@ -252,7 +296,15 @@ public partial class Form1
     {
         if (apiFields is not null) apiFields.Enabled = !apiSettingsBusy;
         apiSave.Enabled = !apiSettingsBusy;
-        apiSaveConnect.Enabled = !apiSettingsBusy && apiSettingsProvider.CanCheckAccount(ReadApiSettings());
+        SmsProviderDraft draft = ReadApiSettings();
+        bool canCheck = apiSettingsProvider.CanCheckAccount(draft);
+        if (apiService.SelectedIndex == 1)
+        {
+            EyfelSoftSettings ajans = new(draft.IsActive, draft.Identifier, draft.Sender, draft.Username, draft.Secret, draft.Vendor);
+            try { ajans.Validate(); canCheck = draft.IsActive && ajans.IsAsmx; }
+            catch (ArgumentException) { canCheck = false; }
+        }
+        apiSaveConnect.Enabled = !apiSettingsBusy && canCheck;
         apiCancel.Enabled = apiSettingsBusy;
         apiTestSend.Enabled = !apiSettingsBusy && !smsSending;
     }

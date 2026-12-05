@@ -118,7 +118,7 @@ public partial class Form1
         int parts = plan.ToSend.Sum(message => message.Text.Length <= 160 ? 1 : (message.Text.Length + 152) / 153);
         StringBuilder text = new();
         text.AppendLine(IntegrationText.Format("SmsConfirmCount", plan.ToSend.Count, parts,
-            apiSettingsProvider.Name, settings.EndpointHost));
+            settings.ServiceName, settings.EndpointHost));
         if (excluded > 0) text.AppendLine(IntegrationText.Format("SmsConfirmExcluded", excluded));
         if (plan.Duplicates.Count > 0) text.AppendLine(IntegrationText.Format("SmsConfirmDuplicates", plan.Duplicates.Count));
         SmsOutgoing first = plan.ToSend[0];
@@ -204,9 +204,9 @@ public partial class Form1
     {
         string provider = smsProviderSettings is null ? GetText(smsProviderLoadFailed ? "SmsServiceUnreadable" : "SmsServiceLoading")
             : smsProviderSettings.IsActive
-                ? IntegrationText.Format("SmsServiceActive", apiSettingsProvider.Name, smsProviderSettings.EndpointHost,
+                ? IntegrationText.Format("SmsServiceActive", smsProviderSettings.ServiceName, smsProviderSettings.EndpointHost,
                     GetText(smsProviderSettings.UsesBuiltInEndpoint ? "SmsServiceBuiltIn" : "SmsServiceCustom"))
-                : IntegrationText.Format("SmsServiceInactive", apiSettingsProvider.Name);
+                : IntegrationText.Format("SmsServiceInactive", smsProviderSettings.ServiceName);
         string data = connectedDatabase is null ? GetText("SmsDataDisconnected")
             : IntegrationText.Format("SmsDataConnected", connectedDatabase.Server, connectedDatabase.Database,
                 officeSummaries.Count.ToString("n0", CultureInfo.CurrentCulture));

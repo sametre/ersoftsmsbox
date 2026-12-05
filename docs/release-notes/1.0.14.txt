@@ -1,0 +1,10 @@
+ERSoftSMSBox 1.0.14
+
+- AjansWebSMS servis seçimi ve entegrasyon kısayolu eklendi.
+- Telefonda test edilen Eyfelsoft Ev Dünyası adresi varsayılan servis yapıldı; eski Dost adresindeki kayıtlar otomatik geçirilir.
+- ASMX servis adresi, kullanıcı adı, parola, vendor ve gönderen başlığı şifreli ayarlarda kalıcı saklanır.
+- Seçilen AjansWebSMS adresi Eyfelsoft adresiyle değiştirilmez. Gönderim, onay ve raporlar seçilen sağlayıcıyı gösterir.
+- AjansWebSMS gönderiminde message, gsm, charset=turkish, startdate ve exdate parametreleri kullanılır; XML kayıt numarası rapora yazılır.
+- Ev Dünyası isteğine AjansWebSMS hesap bilgileri veya gönderen başlığı eklenmez.
+- Sunucuya erişilemiyorsa başarısız bağlantı açıkça raporlanır; telefona teslim doğrulanmış sayılmaz.
+- Belirsiz yanıtların ayrıntısı hesap parolası gizlenerek kaydedilir; inceleme için servis yanıtı korunur.

@@ -197,6 +197,27 @@ public class Form1EditorTests
     }
 
     [Test]
+    public void WhenTheUsersTemplateFileCannotBeReadThenSavingDoesNotOverwriteIt()
+    {
+        const string own = """[{"Name":"Benim","Text":"Kendi metnim {AdSoyad}"}]""";
+        File.WriteAllText(CustomPath, own);
+        Form1 form;
+        using (new FileStream(CustomPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            form = Open("Templates");
+        }
+        using (form)
+        {
+            Find<SimpleButton>(form, "templateNew").PerformClick();
+            Find<SimpleButton>(form, "templateSave").PerformClick();
+            PumpUntil(() => Find<SimpleButton>(form, "templateSave").Enabled);
+
+            Assert.That(File.ReadAllText(CustomPath), Is.EqualTo(own));
+            Assert.That(Find<Control>(form, "statusTemplates").Text, Does.Contain("korunuyor"));
+        }
+    }
+
+    [Test]
     public void WhenAPresetIsSelectedThenItCanBeCopiedButNotEdited()
     {
         using Form1 form = Open("Templates");

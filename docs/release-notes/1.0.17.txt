@@ -1,0 +1,6 @@
+ERSoftSMSBox 1.0.17
+
+- Kullanıcının oluşturduğu ve düzenlediği şablonlar güncellemelerde silinmez ve bozulmaz. Programın bu sürümünün tanımadığı veya kullanamadığı kayıtlı şablonlar da kaydetme sırasında olduğu gibi korunur.
+- Şablon dosyası okunamazsa (örneğin başka bir program dosyayı kilitlediyse) kaydetme yapılmaz; kayıtlı şablonların üzerine varsayılan veya boş liste yazılmaz.
+- Bozuk bir şablon dosyası değiştirilmeden önce tarihli bir yedeğe kopyalanır. Her kayıtta dosyanın bir önceki hâli .bak olarak saklanır.
+- Yeni bir sürüm ilk açıldığında şablonlar ve ayarlar %LocalAppData%\ERSoftSMSBox\backups klasörüne yedeklenir. Son 10 yedek tutulur.

@@ -418,6 +418,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="TemplateReady" xml:space="preserve"><value>Soldan bir şablon seçin. Kategori şablonları Müşteriler ekranında otomatik kullanılır; Yeni ile kendi şablonlarınızı oluşturabilirsiniz. Değişiklikler Kaydet ile bu bilgisayarda saklanır.</value></data>
   <data name="TemplateSaved" xml:space="preserve"><value>Şablonlar kaydedildi.</value></data>
   <data name="TemplateLoadError" xml:space="preserve"><value>Kayıtlı şablonlar okunamadı; varsayılan şablonlar kullanılıyor.</value></data>
+  <data name="TemplateSaveBlocked" xml:space="preserve"><value>Kayıtlı şablon dosyası okunamadığı için kaydedilmedi; şablonlarınız korunuyor. Programı yeniden başlatıp tekrar deneyin.</value></data>
   <data name="TemplateDefaultDue" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamıza {Gun} günden beri ödeme yapılmamıştır. Toplam bakiyeniz {Borc} TL'dir. Lütfen 15 gün içinde gecikmiş borcunuzu ödeyiniz.</value></data>
   <data name="TemplateDefaultBirthday" xml:space="preserve"><value>Sayın {AdSoyad}, doğum gününüzü kutlar, sağlıklı ve mutlu bir yıl dileriz. {Ofis}</value></data>
   <data name="TemplateDefaultGeneral" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamızdaki kayıtlı bakiyeniz {Borc} TL'dir. Bilgi almak için mağazamızla iletişime geçebilirsiniz.</value></data>

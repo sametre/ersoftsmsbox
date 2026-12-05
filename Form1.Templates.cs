@@ -13,6 +13,9 @@ public partial class Form1
     private readonly List<CustomTemplate> customTemplates = [];
     private Task? templateLoading;
     private bool templatesLoaded;
+    // Set when a saved template file could not be read (locked or no access): the screen then shows defaults or an
+    // empty list, and saving that would overwrite the user's own templates.
+    private bool templateFilesUnreadable;
 
     private readonly ListBoxControl templateList = new();
     private readonly TextEdit templateName = new();
@@ -146,6 +149,8 @@ public partial class Form1
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
+            // A file that is not valid JSON is set aside by the store before it is replaced, so saving stays allowed.
+            templateFilesUnreadable |= exception is not JsonException;
             if (IsDisposed) return;
             foreach (MessageCategory category in MessageCategory.WithTemplates)
             {
@@ -162,6 +167,7 @@ public partial class Form1
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
+            templateFilesUnreadable |= exception is not JsonException;
             if (IsDisposed) return;
             tabStatus["Templates"].Text = GetText("TemplateLoadError");
         }
@@ -348,6 +354,11 @@ public partial class Form1
         templateSave.Enabled = false;
         try
         {
+            if (templateFilesUnreadable)
+            {
+                tabStatus["Templates"].Text = GetText("TemplateSaveBlocked");
+                return;
+            }
             CustomTemplateStore.Validate(customTemplates);
             await templateStore.SaveAsync(templates);
             await customTemplateStore.SaveAsync(customTemplates);
@@ -372,6 +383,10 @@ public partial class Form1
     private async Task<string> SaveCustomTemplateAsync(string name, string text)
     {
         await EnsureTemplatesLoadedAsync();
+        if (templateFilesUnreadable)
+        {
+            return GetText("TemplateSaveBlocked");
+        }
         int existing = customTemplates.FindIndex(template => CustomTemplateStore.SameName(template.Name, name));
         if (existing >= 0 && !ConfirmReplace(IntegrationText.Format("TemplateOverwrite", name), GetText("Templates")))
         {

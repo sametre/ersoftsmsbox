@@ -89,4 +89,59 @@ public class MessageTemplateStoreTests
             Assert.That(templates.ContainsKey("Unknown"), Is.False);
         });
     }
+
+    [Test]
+    public async Task WhenKeysFromAnotherVersionAreSavedOverThenTheyAreKeptUnchanged()
+    {
+        string path = Path.Combine(directory, "templates.json");
+        await File.WriteAllTextAsync(path, """{"Due10":"Özel {AdSoyad}","Due7":"Eski grup {AdSoyad}","Preset:Kaldırılan":"Metin"}""");
+        MessageTemplateStore store = new(path);
+
+        await store.SaveAsync(await store.LoadAsync());
+        Dictionary<string, string> saved = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(path))!;
+
+        Assert.That((await store.LoadAsync())["Due10"], Is.EqualTo("Özel {AdSoyad}"));
+        Assert.That(saved["Due7"], Is.EqualTo("Eski grup {AdSoyad}"));
+        Assert.That(saved["Preset:Kaldırılan"], Is.EqualTo("Metin"));
+    }
+
+    [Test]
+    public async Task WhenOneSavedValueCannotBeReadThenTheOthersStillLoad()
+    {
+        string path = Path.Combine(directory, "templates.json");
+        await File.WriteAllTextAsync(path, """{"Due10":"Özel {AdSoyad}","Due15":5}""");
+
+        IReadOnlyDictionary<string, string> templates = await new MessageTemplateStore(path).LoadAsync();
+
+        Assert.That(templates["Due10"], Is.EqualTo("Özel {AdSoyad}"));
+        Assert.That(templates["Due15"], Is.EqualTo(MessageTemplateStore.DefaultFor(MessageCategory.Find("Due15"))));
+    }
+
+    [Test]
+    public async Task WhenADeletedPresetIsRestoredThenItIsNotKeptDeleted()
+    {
+        string path = Path.Combine(directory, "templates.json");
+        string preset = MessageTemplateStore.PresetKey(SmsPresets.All[0].Name);
+        MessageTemplateStore store = new(path);
+        await store.SaveAsync(new Dictionary<string, string> { [preset] = "" });
+
+        Dictionary<string, string> restored = new(await store.LoadAsync());
+        restored.Remove(preset);
+        await store.SaveAsync(restored);
+
+        Assert.That((await store.LoadAsync()).ContainsKey(preset), Is.False);
+    }
+
+    [Test]
+    public async Task WhenTheFileIsUnreadableThenItIsSetAsideBeforeBeingReplaced()
+    {
+        string path = Path.Combine(directory, "templates.json");
+        await File.WriteAllTextAsync(path, "{\"Due10\":");
+        MessageTemplateStore store = new(path);
+
+        await store.SaveAsync(new Dictionary<string, string> { ["Due10"] = "Yeni {AdSoyad}" });
+
+        Assert.That(await File.ReadAllTextAsync(Directory.GetFiles(directory, "templates.json.unreadable-*.bak").Single()),
+            Is.EqualTo("{\"Due10\":"));
+    }
 }

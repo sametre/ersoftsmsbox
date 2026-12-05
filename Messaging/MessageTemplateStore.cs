@@ -48,23 +48,22 @@ public sealed class MessageTemplateStore
 
     /// <summary>
     /// Loads saved templates merged over the defaults for every category that carries a template.
+    /// A value this version cannot use is skipped without affecting the others.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, string>> LoadAsync(CancellationToken cancellationToken = default)
     {
         Dictionary<string, string> templates = MessageCategory.WithTemplates.ToDictionary(category => category.Key, DefaultFor, StringComparer.Ordinal);
-        if (!File.Exists(filePath))
+        if (await UserDataFile.ReadAsync(filePath, JsonValueKind.Object, cancellationToken).ConfigureAwait(false) is not { } saved)
         {
             return templates;
         }
-        await using FileStream stream = File.OpenRead(filePath);
-        Dictionary<string, string>? saved = await JsonSerializer.DeserializeAsync<Dictionary<string, string>>(stream,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        foreach ((string key, string template) in saved ?? [])
+        foreach (JsonProperty property in saved.EnumerateObject())
         {
-            if ((templates.ContainsKey(key) || IsPresetKey(key)) && template is not null
+            if (IsKnownKey(property.Name) && property.Value.ValueKind == JsonValueKind.String
+                && property.Value.GetString() is { } template
                 && (template.Length == 0 || !string.IsNullOrWhiteSpace(template) && template.Length <= 1000))
             {
-                templates[key] = template;
+                templates[property.Name] = template;
             }
         }
 
@@ -72,7 +71,14 @@ public sealed class MessageTemplateStore
     }
 
     /// <summary>
-    /// Validates and saves the templates atomically.
+    /// Whether this version shows the key on the template screen; other saved keys belong to another version.
+    /// </summary>
+    private static bool IsKnownKey(string key)
+        => MessageCategory.WithTemplates.Any(category => category.Key == key) || IsPresetKey(key);
+
+    /// <summary>
+    /// Validates and saves the templates atomically. Saved entries this version does not know, for example from
+    /// another version of the application, are written back unchanged so that they are never lost.
     /// </summary>
     public async Task SaveAsync(IReadOnlyDictionary<string, string> templates, CancellationToken cancellationToken = default)
     {
@@ -91,24 +97,26 @@ public sealed class MessageTemplateStore
             SmsDraftService.ValidateTemplate(template);
             valid[category.Key] = template;
         }
-        string directory = Path.GetDirectoryName(filePath) ?? throw new InvalidOperationException();
-        Directory.CreateDirectory(directory);
-        string temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-        try
+        JsonElement? existing = await UserDataFile.ReadBeforeReplaceAsync(filePath, JsonValueKind.Object, cancellationToken).ConfigureAwait(false);
+        await UserDataFile.WriteAsync(filePath, writer =>
         {
-            await using (FileStream stream = File.Create(temporary))
+            writer.WriteStartObject();
+            foreach ((string key, string template) in valid)
             {
-                await JsonSerializer.SerializeAsync(stream, valid, new JsonSerializerOptions { WriteIndented = true },
-                    cancellationToken).ConfigureAwait(false);
+                writer.WriteString(key, template);
             }
-            File.Move(temporary, filePath, true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
+            if (existing is { } previous)
             {
-                File.Delete(temporary);
+                foreach (JsonProperty property in previous.EnumerateObject())
+                {
+                    if (!IsKnownKey(property.Name) && !valid.ContainsKey(property.Name))
+                    {
+                        property.WriteTo(writer);
+                    }
+                }
             }
-        }
+            writer.WriteEndObject();
+            return Task.CompletedTask;
+        }, cancellationToken).ConfigureAwait(false);
     }
 }

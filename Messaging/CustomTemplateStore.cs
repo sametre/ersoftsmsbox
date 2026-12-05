@@ -49,52 +49,66 @@ public sealed class CustomTemplateStore
     /// </summary>
     public async Task<IReadOnlyList<CustomTemplate>> LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(filePath))
-        {
-            return [];
-        }
-        await using FileStream stream = File.OpenRead(filePath);
-        List<CustomTemplate>? saved = await JsonSerializer.DeserializeAsync<List<CustomTemplate>>(stream,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        List<CustomTemplate> valid = [];
-        foreach (CustomTemplate? template in saved ?? [])
-        {
-            if (template is null || valid.Count >= MaxTemplates) continue;
-            CustomTemplate trimmed = template with { Name = (template.Name ?? "").Trim() };
-            if (IsValid(trimmed) && !valid.Any(other => SameName(other.Name, trimmed.Name)))
-            {
-                valid.Add(trimmed);
-            }
-        }
-
-        return valid.AsReadOnly();
+        JsonElement? saved = await UserDataFile.ReadAsync(filePath, JsonValueKind.Array, cancellationToken).ConfigureAwait(false);
+        return saved is { } entries ? Split(entries).Shown.AsReadOnly() : [];
     }
 
     /// <summary>
-    /// Validates and saves the templates atomically.
+    /// Validates and saves the templates atomically. Saved entries this version cannot show, for example because another
+    /// version wrote them or a rule changed, are written back unchanged so that they are never lost.
     /// </summary>
     public async Task SaveAsync(IReadOnlyList<CustomTemplate> templates, CancellationToken cancellationToken = default)
     {
         Validate(templates);
-        string directory = Path.GetDirectoryName(filePath) ?? throw new InvalidOperationException();
-        Directory.CreateDirectory(directory);
-        string temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-        try
+        JsonElement? existing = await UserDataFile.ReadBeforeReplaceAsync(filePath, JsonValueKind.Array, cancellationToken).ConfigureAwait(false);
+        List<JsonElement> kept = existing is { } entries ? Split(entries).Kept : [];
+        await UserDataFile.WriteAsync(filePath, writer =>
         {
-            await using (FileStream stream = File.Create(temporary))
+            writer.WriteStartArray();
+            foreach (CustomTemplate template in templates)
             {
-                await JsonSerializer.SerializeAsync(stream, templates.Select(template => template with { Name = template.Name.Trim() }),
-                    new JsonSerializerOptions { WriteIndented = true }, cancellationToken).ConfigureAwait(false);
+                JsonSerializer.Serialize(writer, template with { Name = template.Name.Trim() });
             }
-            File.Move(temporary, filePath, true);
-        }
-        finally
+            foreach (JsonElement entry in kept)
+            {
+                entry.WriteTo(writer);
+            }
+            writer.WriteEndArray();
+            return Task.CompletedTask;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Separates the saved entries this version shows from those it cannot use and must keep untouched.
+    /// </summary>
+    private static (List<CustomTemplate> Shown, List<JsonElement> Kept) Split(JsonElement entries)
+    {
+        List<CustomTemplate> shown = [];
+        List<JsonElement> kept = [];
+        foreach (JsonElement entry in entries.EnumerateArray())
         {
-            if (File.Exists(temporary))
+            if (entry.ValueKind == JsonValueKind.Null) continue;
+            CustomTemplate? template = null;
+            try
             {
-                File.Delete(temporary);
+                template = entry.Deserialize<CustomTemplate>();
+            }
+            catch (JsonException)
+            {
+            }
+            CustomTemplate? trimmed = template is null ? null : template with { Name = (template.Name ?? "").Trim() };
+            if (trimmed is not null && shown.Count < MaxTemplates && IsValid(trimmed)
+                && !shown.Any(other => SameName(other.Name, trimmed.Name)))
+            {
+                shown.Add(trimmed);
+            }
+            else
+            {
+                kept.Add(entry);
             }
         }
+
+        return (shown, kept);
     }
 
     /// <summary>

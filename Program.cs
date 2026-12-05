@@ -17,6 +17,8 @@ namespace ERSoftSMSBox
             if (background && ContinuousRunSupport.IsUpdatePaused()) return;
             using Mutex instance = new(true, @"Local\ERSoftSMSBox-" + System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, out bool first);
             if (!first) return;
+            // Keep a copy of the user's templates and settings from before this version first ran.
+            Messaging.UserDataBackup.SnapshotOnVersionChange(Messaging.UserDataBackup.DefaultDirectory, AppVersion.Current, DateTime.Now);
             // To customize application configuration such as set high DPI settings or default font,
             // see https://aka.ms/applicationconfiguration.
             ApplicationConfiguration.Initialize();

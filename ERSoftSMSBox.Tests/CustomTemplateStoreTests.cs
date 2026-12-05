@@ -77,4 +77,61 @@ public class CustomTemplateStoreTests
 
         Assert.That(loaded.Select(template => template.Name), Is.EqualTo(new[] { "Tamam", "Son" }));
     }
+
+    [Test]
+    public async Task WhenEntriesThisVersionCannotShowAreSavedOverThenTheyAreKeptUnchanged()
+    {
+        string path = Path.Combine(directory, "t.json");
+        await File.WriteAllTextAsync(path, """
+            [{"Name":"Tamam","Text":"Merhaba {AdSoyad}"},{"Name":"Gelecek","Text":"{YeniAlan} merhaba"},
+             {"Name":5,"Text":"Başka biçim"}]
+            """);
+        CustomTemplateStore store = new(path);
+
+        List<CustomTemplate> shown = [.. await store.LoadAsync(), new CustomTemplate("Yeni", "Yeni metin")];
+        await store.SaveAsync(shown);
+        string saved = await File.ReadAllTextAsync(path);
+
+        Assert.That((await store.LoadAsync()).Select(template => template.Name), Is.EqualTo(new[] { "Tamam", "Yeni" }));
+        Assert.That(saved, Does.Contain("{YeniAlan} merhaba").And.Contain("\"Name\": 5"));
+    }
+
+    [Test]
+    public async Task WhenAShownTemplateIsDeletedThenItDoesNotComeBack()
+    {
+        string path = Path.Combine(directory, "t.json");
+        await File.WriteAllTextAsync(path, """[{"Name":"Sil","Text":"Bir"},{"Name":"Kalsın","Text":"İki"}]""");
+        CustomTemplateStore store = new(path);
+
+        await store.SaveAsync((await store.LoadAsync()).Where(template => template.Name != "Sil").ToList());
+
+        Assert.That((await store.LoadAsync()).Select(template => template.Name), Is.EqualTo(new[] { "Kalsın" }));
+    }
+
+    [Test]
+    public async Task WhenTheFileIsUnreadableThenItIsSetAsideBeforeBeingReplaced()
+    {
+        string path = Path.Combine(directory, "t.json");
+        await File.WriteAllTextAsync(path, "[{\"Name\":\"Yarım");
+        CustomTemplateStore store = new(path);
+
+        Assert.CatchAsync<System.Text.Json.JsonException>(() => store.LoadAsync());
+        await store.SaveAsync([new CustomTemplate("Yeni", "Metin")]);
+
+        string aside = Directory.GetFiles(directory, "t.json.unreadable-*.bak").Single();
+        Assert.That(await File.ReadAllTextAsync(aside), Is.EqualTo("[{\"Name\":\"Yarım"));
+        Assert.That((await store.LoadAsync()).Single().Name, Is.EqualTo("Yeni"));
+    }
+
+    [Test]
+    public async Task WhenTemplatesAreSavedAgainThenThePreviousFileIsKeptAsBackup()
+    {
+        string path = Path.Combine(directory, "t.json");
+        CustomTemplateStore store = new(path);
+        await store.SaveAsync([new CustomTemplate("Eski", "Eski metin")]);
+
+        await store.SaveAsync([new CustomTemplate("Yeni", "Yeni metin")]);
+
+        Assert.That((await new CustomTemplateStore(path + ".bak").LoadAsync()).Single().Name, Is.EqualTo("Eski"));
+    }
 }

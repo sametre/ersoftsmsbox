@@ -14,7 +14,7 @@ namespace ERSoftSMSBox.Tests;
 [SetUICulture("tr-TR")]
 public class Form1ApiSettingsTests
 {
-    private static readonly SmsProviderDraft Settings = new(true, "https://sms.example.test/sms.asmx/send_sms",
+    private static readonly SmsProviderDraft Settings = new(true, EyfelSoftSettings.DefaultApiUrl,
         "test-password", "TEST", "test-user", "test-vendor");
 
     [Test]
@@ -42,15 +42,13 @@ public class Form1ApiSettingsTests
         });
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void WhenSaveAndConnectIsClickedThenSavedConfigurationIsCheckedWithoutSendingSms(bool php)
+    [Test]
+    public void WhenSaveAndConnectIsClickedThenBuiltInEyfelsoftIsCheckedWithoutSendingSms()
     {
         EyfelSoftProvider provider = CreateProvider();
-        SmsProviderDraft expected = php ? new(true, "https://sms.example.test/account.send.php") : Settings;
+        SmsProviderDraft expected = Settings;
         using RecordingHandler handler = new()
         {
-            Body = php ? "\"Hata : GSM no eksik.\"" : RecordingHandler.Wsdl,
             BeforeRequest = () => Assert.That(provider.LoadAsync(CancellationToken.None).GetAwaiter().GetResult(), Is.EqualTo(expected))
         };
         using Form1 form = Open(provider, handler);
@@ -62,8 +60,7 @@ public class Form1ApiSettingsTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
-            Assert.That(handler.Requests[0].Query, php ? Is.Empty : Is.EqualTo("?WSDL"));
-            Assert.That(handler.Requests[0].AbsolutePath, Does.Not.EndWith("/send_sms"));
+            Assert.That(handler.Requests[0].AbsoluteUri, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
             Assert.That(Find<Control>(form, "apiResult").Text,
                 Does.Contain("ayarları kaydedildi").And.Contain("Servis erişilebilir"));
             Assert.That(form.Controls.Find("databasePanel", true).Single().Visible, Is.False);
@@ -128,7 +125,7 @@ public class Form1ApiSettingsTests
     }
 
     [Test]
-    public void WhenApiAddressIsInvalidThenNoConnectionIsAttemptedAndNoSettingsAreOverwritten()
+    public void WhenOldAddressTextIsInvalidThenSavingUsesVisibleFixedEyfelsoftWithoutAUrlWarning()
     {
         EyfelSoftProvider provider = CreateProvider();
         provider.SaveAsync(Settings, CancellationToken.None).GetAwaiter().GetResult();
@@ -139,9 +136,32 @@ public class Form1ApiSettingsTests
         Find<SimpleButton>(form, "apiSave").PerformClick();
         WaitForApi(form);
 
-        Assert.That(Find<SimpleButton>(form, "apiSaveConnect").Enabled, Is.False);
+        Assert.That(Find<SimpleButton>(form, "apiSaveConnect").Enabled, Is.True);
+        Assert.That(Find<TextEdit>(form, "apiUrl").Text, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
+        Assert.That(Find<TextEdit>(form, "apiUrl").Properties.ReadOnly, Is.True);
+        Assert.That(Find<TextEdit>(form, "apiUrl").Properties.UseSystemPasswordChar, Is.False);
+        Assert.That(Find<Control>(form, "apiResult").Text, Does.Contain("kaydedildi").And.Not.Contain("geçerli"));
         Assert.That(handler.Requests, Is.Empty);
         Assert.That(provider.LoadAsync(CancellationToken.None).GetAwaiter().GetResult(), Is.EqualTo(Settings));
+    }
+
+    [Test]
+    public void WhenEyfelsoftIntegrationOpensThenItsAddressIsVisibleAndOtherProviderSecretsStayMasked()
+    {
+        using Form1 form = Open(CreateProvider(), new RecordingHandler());
+        Assert.That(Find<TextEdit>(form, "apiUsername").Visible, Is.False);
+        Assert.That(Find<TextEdit>(form, "apiPassword").Visible, Is.False);
+        Assert.That(Find<TextEdit>(form, "apiVendor").Visible, Is.False);
+        form.Ribbon.Items["EyfelSoft"].PerformClick();
+        UiTestPump.DoEvents();
+        TextEdit address = Find<TextEdit>(form, "integrationIdentifier");
+        Assert.That(address.Text, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
+        Assert.That(address.Properties.ReadOnly, Is.True);
+        Assert.That(address.Properties.UseSystemPasswordChar, Is.False);
+        form.Ribbon.Items["NetGsm"].PerformClick();
+        UiTestPump.DoEvents();
+        Assert.That(address.Properties.ReadOnly, Is.False);
+        Assert.That(address.Properties.UseSystemPasswordChar, Is.True);
     }
 
     private static EyfelSoftProvider CreateProvider() => new(Path.Combine(Path.GetTempPath(),
@@ -193,8 +213,7 @@ public class Form1ApiSettingsTests
 
     private sealed class RecordingHandler : HttpMessageHandler
     {
-        internal const string Wsdl = "<definitions xmlns=\"http://schemas.xmlsoap.org/wsdl/\"><operation name=\"send_sms\"/></definitions>";
-        internal string Body { get; init; } = Wsdl;
+        internal string Body { get; init; } = "\"Hata : GSM no eksik.\"";
         internal HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
         internal Action? BeforeRequest { get; init; }
         internal List<Uri> Requests { get; } = [];

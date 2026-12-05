@@ -69,7 +69,7 @@ public class EyfelSoftBuiltInTests
         Assert.Multiple(() =>
         {
             Assert.That(migrated.IsActive, Is.True);
-            Assert.That(migrated.Identifier, Is.EqualTo("https://sms.example.test/account.send.php"));
+            Assert.That(migrated.Identifier, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
             Assert.That(reloaded.IsActive, Is.False);
         });
     }
@@ -77,10 +77,36 @@ public class EyfelSoftBuiltInTests
     [TestCase("not a url")]
     [TestCase("ftp://sms.example.test/send")]
     [TestCase("https://user:pass@sms.example.test/send.php")]
-    public void WhenAnAddressIsTypedButMalformedThenItIsStillRejected(string url)
+    [TestCase("http://http")]
+    public async Task WhenAnOldAddressIsMalformedThenTheProviderUsesEyfelsoftWithoutAUrlError(string url)
     {
         EyfelSoftProvider provider = new(NewDirectory());
-        Assert.Throws<ArgumentException>(() => provider.ValidateDraft(new SmsProviderDraft(true, url)));
+        SmsProviderDraft draft = new(true, url);
+        Assert.DoesNotThrow(() => provider.ValidateDraft(draft));
+        await provider.SaveAsync(draft, CancellationToken.None);
+        EyfelSoftSettings saved = await provider.LoadSettingsAsync();
+        Assert.That(saved.ApiUrl, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
+        Assert.That(saved.IsAsmx, Is.False);
+    }
+
+    [TestCase("not a url")]
+    [TestCase("http://http")]
+    [TestCase("https://sms.example.test/sms.asmx/send_sms")]
+    public async Task WhenAnExistingCurrentSettingsFileHasAnotherAddressThenItIsRepairedPermanently(string url)
+    {
+        string directory = NewDirectory();
+        Directory.CreateDirectory(directory);
+        byte[] plain = Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(
+            new EyfelSoftSettings(true, url, "TEST", SchemaVersion: EyfelSoftSettings.CurrentSchemaVersion)));
+        await File.WriteAllBytesAsync(Path.Combine(directory, "eyfelsoft.dat"),
+            ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
+        EyfelSoftSettings loaded = await new EyfelSoftProvider(directory).LoadSettingsAsync();
+        byte[] repaired = ProtectedData.Unprotect(await File.ReadAllBytesAsync(Path.Combine(directory, "eyfelsoft.dat")),
+            null, DataProtectionScope.CurrentUser);
+        EyfelSoftSettings saved = System.Text.Json.JsonSerializer.Deserialize<EyfelSoftSettings>(repaired)!;
+        Assert.That(loaded.ApiUrl, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
+        Assert.That(saved.ApiUrl, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
+        Assert.That(saved.Sender, Is.EqualTo("TEST"));
     }
 
     [Test]

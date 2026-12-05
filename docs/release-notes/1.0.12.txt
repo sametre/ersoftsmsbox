@@ -1,0 +1,6 @@
+ERSoftSMSBox 1.0.12
+
+- Eyfelsoft SMS servisi doğrudan kullanılır; API adresi girmeniz gerekmez.
+- Servis adresi SMS API ve entegrasyon ekranlarında görünür ve sabittir.
+- Eski veya hatalı API adresleri otomatik olarak yerleşik Eyfelsoft adresiyle değiştirilir; adres doğrulama uyarısı gönderimi engellemez.
+- Eyfelsoft için gerekmeyen ASMX kullanıcı adı, parola ve vendor alanları ekrandan kaldırıldı.

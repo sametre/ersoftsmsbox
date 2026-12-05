@@ -13,7 +13,7 @@ public class EyfelSoftSettingsTests
     {
         string directory = Path.Combine(Path.GetTempPath(), "ERSoftSmsSettingsTests", Guid.NewGuid().ToString("N"));
         EyfelSoftProvider provider = new(directory);
-        SmsProviderDraft expected = new(true, "https://sms.example.test/sms.asmx", "private-password", "TEST",
+        SmsProviderDraft expected = new(true, EyfelSoftSettings.DefaultApiUrl, "private-password", "TEST",
             "private-user", "vendor-code");
         await provider.SaveAsync(expected, CancellationToken.None);
 

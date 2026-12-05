@@ -176,7 +176,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="ImportContactsHint" xml:space="preserve"><value>Rehber içe aktarma çalışma alanını açar.</value></data>
   <data name="SentMessagesHint" xml:space="preserve"><value>Gönderilen mesajların çalışma alanını açar.</value></data>
   <data name="DeliveryReportsHint" xml:space="preserve"><value>Hangi SMS&apos;lerin gittiğini, hangilerinin gitmediğini ve nedenini gösterir.</value></data>
-  <data name="ConnectionSettingsHint" xml:space="preserve"><value>Yerleşik Eyfelsoft SMS servisini açıp kapatın, gerekirse farklı adres veya hesap tanımlayın ve test SMS&apos;i gönderin.</value></data>
+  <data name="ConnectionSettingsHint" xml:space="preserve"><value>Hazır Eyfelsoft SMS servisini kullanın, bağlantıyı kontrol edin ve test SMS&apos;i gönderin.</value></data>
   <data name="ApplicationSettingsHint" xml:space="preserve"><value>Uygulama tercihlerinin çalışma alanını açar.</value></data>
   <data name="ExitHint" xml:space="preserve"><value>Pencereyi sistem tepsisine gizler; uygulama açık kalır.</value></data>
   <data name="SelectThemeHint" xml:space="preserve"><value>DevExpress tema galerisinden uygulamanın görünümünü değiştirir.</value></data>
@@ -203,8 +203,8 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="NetGsmApiError" xml:space="preserve"><value>NetGSM isteği reddetti. HTTP {0}, hata kodu: {1}</value></data>
   <data name="EyfelSoft" xml:space="preserve"><value>Eyfelsoft</value></data>
   <data name="EyfelSoftHint" xml:space="preserve"><value>Eyfelsoft SMS API bağlantısını yapılandırın.</value></data>
-  <data name="EyfelSoftDescription" xml:space="preserve"><value>Eyfelsoft uygulamanın yerleşik SMS servisidir ve varsayılan olarak aktiftir. Adres alanını boş bırakırsanız yerleşik Eyfelsoft adresi kullanılır. AjansWebSMS ASMX için kullanıcı adı, parola, vendor ve başlık gerekir. Ayarlar bu Windows kullanıcısına özel şifreli saklanır.</value></data>
-  <data name="EyfelSoftIdentifier" xml:space="preserve"><value>API URL (boş = yerleşik)</value></data>
+  <data name="EyfelSoftDescription" xml:space="preserve"><value>Eyfelsoft SMS servisi doğrudan kullanılır. Servis adresi aşağıda açık olarak gösterilir; adres, kullanıcı adı veya parola girmeniz gerekmez.</value></data>
+  <data name="EyfelSoftIdentifier" xml:space="preserve"><value>Eyfelsoft servis adresi</value></data>
   <data name="EyfelSoftSecret" xml:space="preserve"><value>SMS parolası (ASMX)</value></data>
   <data name="EyfelSoftUsername" xml:space="preserve"><value>SMS kullanıcı adı (ASMX)</value></data>
   <data name="EyfelSoftVendor" xml:space="preserve"><value>Vendor kodu (ASMX)</value></data>
@@ -482,7 +482,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseDebtors" xml:space="preserve"><value>Borçlu</value></data>
   <data name="ApiSettingsUrlPrompt" xml:space="preserve"><value>Boş bırakılırsa yerleşik Eyfelsoft servisi kullanılır</value></data>
   <data name="ApiSettingsState" xml:space="preserve"><value>SMS bağlantısı</value></data>
-  <data name="ApiSettingsHelp" xml:space="preserve"><value>Eyfelsoft SMS servisi uygulamaya gömülüdür; adres alanını boş bırakmanız yeterlidir. Farklı bir Eyfelsoft adresi veya AjansWebSMS (ASMX) kullanacaksanız adresi ve gerekiyorsa kullanıcı adı, parola, vendor ve başlığı girin. Bilgiler bu Windows kullanıcısına özel şifreli saklanır. Bağlantı kontrolü SMS göndermez; gerçek deneme için aşağıdan test SMS&apos;i gönderin.</value></data>
+  <data name="ApiSettingsHelp" xml:space="preserve"><value>Eyfelsoft SMS servisi hazırdır ve yukarıdaki adres doğrudan kullanılır. API adresi, kullanıcı adı veya parola girmeniz gerekmez. Bağlantı kontrolü SMS göndermez; aşağıdan test SMS&apos;i gönderebilirsiniz.</value></data>
   <data name="ApiSettingsSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="ApiSettingsSaveConnect" xml:space="preserve"><value>Kaydet ve Bağlantıyı Kontrol Et</value></data>
   <data name="ApiSettingsIdle" xml:space="preserve"><value>Eyfelsoft SMS servisi uygulamaya gömülüdür ve aktiftir. Bir ayarı değiştirirseniz Ayarları Kaydet&apos;e basın.</value></data>

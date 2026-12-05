@@ -62,12 +62,21 @@ public partial class Form1
         apiEnabled.Text = GetText("IntegrationEnabled");
         apiPassword.Properties.UseSystemPasswordChar = true;
         apiUrl.Properties.MaxLength = 2000;
+        apiUrl.Properties.ReadOnly = true;
+        apiUrl.Properties.UseSystemPasswordChar = false;
+        apiUrl.Text = EyfelSoftSettings.DefaultApiUrl;
         apiUrl.Properties.NullValuePrompt = GetText("ApiSettingsUrlPrompt");
         apiUsername.Properties.MaxLength = apiVendor.Properties.MaxLength = apiSender.Properties.MaxLength = 100;
         apiFields = CreateDatabaseFields(
             ("EyfelSoftApiUrl", apiUrl), ("ApiSettingsState", apiEnabled),
-            ("EyfelSoftUsername", apiUsername), ("EyfelSoftSecret", apiPassword),
-            ("EyfelSoftVendor", apiVendor), ("EyfelSoftSender", apiSender));
+            ("EyfelSoftSender", apiSender), ("EyfelSoftUsername", apiUsername),
+            ("EyfelSoftSecret", apiPassword), ("EyfelSoftVendor", apiVendor));
+        foreach (Control legacyField in new Control[] { apiUsername, apiPassword, apiVendor })
+        {
+            TableLayoutPanelCellPosition position = apiFields.GetPositionFromControl(legacyField);
+            apiFields.GetControlFromPosition(position.Column - 1, position.Row)!.Visible = false;
+            legacyField.Visible = false;
+        }
         apiUrl.Name = "apiUrl";
         apiEnabled.Name = "apiEnabled";
         apiUsername.Name = "apiUsername";
@@ -149,7 +158,7 @@ public partial class Form1
 
     private void InvalidateApiSettings() => apiSettingsLoaded = false;
 
-    private SmsProviderDraft ReadApiSettings() => new(apiEnabled.Checked, apiUrl.Text.Trim(), apiPassword.Text,
+    private SmsProviderDraft ReadApiSettings() => new(apiEnabled.Checked, EyfelSoftSettings.DefaultApiUrl, apiPassword.Text,
         apiSender.Text.Trim(), apiUsername.Text.Trim(), apiVendor.Text.Trim());
 
     private void PopulateApiSettings(SmsProviderDraft settings)
@@ -157,7 +166,7 @@ public partial class Form1
         apiSettingsPopulating = true;
         try
         {
-            apiUrl.Text = settings.Identifier;
+            apiUrl.Text = EyfelSoftSettings.DefaultApiUrl;
             apiUsername.Text = settings.Username;
             apiPassword.Text = settings.Secret;
             apiVendor.Text = settings.Vendor;
@@ -194,8 +203,7 @@ public partial class Form1
             await apiSettingsProvider.SaveAsync(settings, cancellation.Token);
             saved = true;
             if (IsDisposed || Disposing) return;
-            apiSettingsLoaded = true;
-            apiSettingsDirty = false;
+            PopulateApiSettings(settings);
             if (activeProvider is EyfelSoftProvider) integrationLoaded = false;
             apiResult.Text = GetText("ApiSettingsSaved");
             _ = RefreshSmsProviderStatusAsync();

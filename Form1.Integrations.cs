@@ -306,13 +306,24 @@ public partial class Form1
         integrationIdentifierLabel.Text = integrationIdentifier.AccessibleName = GetText(activeProvider.TextKey("Identifier"));
         integrationSecretLabel.Text = integrationSecret.AccessibleName = GetText(activeProvider.TextKey("Secret"));
         bool eyfel = activeProvider is EyfelSoftProvider;
-        integrationUsername.Visible = integrationUsernameLabel.Visible = eyfel;
-        integrationVendor.Visible = integrationVendorLabel.Visible = eyfel;
+        integrationIdentifier.Properties.UseSystemPasswordChar = !eyfel;
+        integrationIdentifier.Properties.ReadOnly = eyfel;
+        integrationSecret.Visible = integrationSecretLabel.Visible = !eyfel;
+        integrationUsername.Visible = integrationUsernameLabel.Visible = false;
+        integrationVendor.Visible = integrationVendorLabel.Visible = false;
+        if (eyfel)
+        {
+            bool populating = integrationPopulating;
+            integrationPopulating = true;
+            try { integrationIdentifier.Text = EyfelSoftSettings.DefaultApiUrl; }
+            finally { integrationPopulating = populating; }
+        }
         integrationResult.AccessibleName = activeProvider.Name;
     }
 
     private SmsProviderDraft GetIntegrationDraft()
-        => new(integrationEnabled.Checked, integrationIdentifier.Text.Trim(), integrationSecret.Text,
+        => new(integrationEnabled.Checked, activeProvider is EyfelSoftProvider
+                ? EyfelSoftSettings.DefaultApiUrl : integrationIdentifier.Text.Trim(), integrationSecret.Text,
             integrationSender.Text.Trim(), integrationUsername.Text.Trim(), integrationVendor.Text.Trim());
 
     private async void IntegrationActionClickAsync(object? sender, EventArgs e)

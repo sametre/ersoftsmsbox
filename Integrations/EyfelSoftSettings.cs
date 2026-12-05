@@ -32,7 +32,7 @@ public sealed record EyfelSoftSettings(bool IsActive = true, string ApiUrl = "",
     /// <summary>
     /// Gets whether the built-in Eyfelsoft endpoint is in use.
     /// </summary>
-    public bool UsesBuiltInEndpoint => string.IsNullOrWhiteSpace(ApiUrl);
+    public bool UsesBuiltInEndpoint => string.Equals(EffectiveApiUrl, DefaultApiUrl, StringComparison.OrdinalIgnoreCase);
 
     public bool IsAsmx => Uri.TryCreate(EffectiveApiUrl, UriKind.Absolute, out Uri? uri)
         && (uri.AbsolutePath.EndsWith("/send_sms", StringComparison.OrdinalIgnoreCase)

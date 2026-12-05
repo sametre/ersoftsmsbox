@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using DevExpress.Data;
 using DevExpress.Data.Filtering;
 using DevExpress.Utils;
@@ -25,13 +24,9 @@ public partial class Form1
     private string? activeOfficePageKey;
     private readonly Dictionary<string, LabelControl> tabStatus = [];
     private readonly Dictionary<string, bool> tabLoaded = [];
-    private readonly MessageTemplateStore templateStore = new();
-    private readonly Dictionary<string, string> templates = [];
     private CancellationTokenSource? officeOperation;
     private Task officeOperationCompletion = Task.CompletedTask;
-    private Task? templateLoading;
     private bool officeBusy;
-    private bool templatesLoaded;
 
     private readonly GridControl officeGrid = new();
     private readonly GridView officeView = new();
@@ -48,6 +43,7 @@ public partial class Form1
     private readonly GridView customerView = new();
     private readonly MemoEdit customerTemplate = new();
     private readonly MemoEdit customerPreview = new();
+    private SmsMessageEditor customerTemplateEditor = null!;
     private bool customerTemplateEdited;
 
     private readonly ComboBoxEdit phoneOffice = new();
@@ -67,12 +63,6 @@ public partial class Form1
     private readonly GridView sentSummaryView = new();
     private readonly GridControl sentDetailGrid = new();
     private readonly GridView sentDetailView = new();
-
-    private readonly ListBoxControl templateList = new();
-    private readonly MemoEdit templateEditor = new();
-    private readonly SimpleButton templateSave = new();
-    private readonly SimpleButton templateReset = new();
-    private bool templatePopulating;
 
     private PanelControl CreateOfficesPanel()
     {
@@ -172,6 +162,7 @@ public partial class Form1
         view.OptionsView.ShowAutoFilterRow = true;
         view.OptionsView.ShowFooter = true;
         view.OptionsView.ShowGroupPanel = allowGroup;
+        view.GroupPanelText = IntegrationText.Get("GridGroupPanel");
         view.OptionsView.ColumnAutoWidth = false;
         view.OptionsCustomization.AllowGroup = allowGroup;
         view.OptionsFind.AlwaysVisible = true;
@@ -248,9 +239,8 @@ public partial class Form1
         customerCategory.Properties.Items.AddRange(MessageCategory.All.ToArray());
         customerCategory.SelectedIndex = 0;
         customerCategory.SelectedIndexChanged += CustomerCategoryChanged;
-        customerSearch.Properties.MaxLength = 100;
-        customerSearch.Properties.NullValuePrompt = GetText("DatabaseSearch");
         customerRequirePhone.Text = GetText("CustomerRequirePhone");
+        customerRequirePhone.Properties.AutoWidth = true;
         customerRequirePhone.Checked = true;
         customerRequirePhone.Margin = new Padding(3, 7, 12, 3);
         ConfigureToolbarButton(customerList, "customerList", "DatabaseRead", "Contacts");
@@ -276,44 +266,96 @@ public partial class Form1
         AddColumn(customerView, nameof(SmsRecipient.DaysToBirthday), "CustomerDaysToBirthday", "n0").Width = 90;
         AddColumn(customerView, nameof(SmsRecipient.OfficeCode), "DatabaseOfficeCode").Visible = false;
         customerView.RowStyle += CustomerRowStyle;
-        customerView.SelectionChanged += (_, _) => { customerPreview.Text = ""; UpdateOfficeControls(); };
+        Control search = Labeled("DatabaseSearch", customerSearch, 240);
+        customerSearch.Name = "customerSearch";
+        AttachGridSearch("Customers", customerSearch, customerView, MatchesCustomer, LoadCustomersAsync,
+            () => { customerPreview.Text = ""; UpdateCustomerSample(); UpdateOfficeControls(); });
+        customerOffice.SelectedIndexChanged += (_, _) => ResetOfficeList("Customers", customerGrid);
+        customerCategory.SelectedIndexChanged += (_, _) => ResetOfficeList("Customers", customerGrid);
+        customerRequirePhone.CheckedChanged += (_, _) => ResetOfficeList("Customers", customerGrid);
 
-        SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 320, MinimumSize = new Size(0, 420) };
-        split.Panel1.Controls.Add(customerGrid);
-        TableLayoutPanel draft = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
-        draft.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        draft.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        draft.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        draft.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        LabelControl templateLabel = new() { Text = GetText("DatabaseTemplate"), Margin = new Padding(3, 6, 3, 3) };
-        templateLabel.ToolTip = GetText("DatabaseTemplateHelp");
-        LabelControl previewLabel = new() { Text = GetText("DatabasePreview"), Margin = new Padding(3, 6, 3, 3) };
         customerTemplate.Name = "customerTemplate";
-        customerTemplate.Dock = DockStyle.Fill;
         customerTemplate.Properties.MaxLength = 1000;
         customerTemplate.ToolTip = GetText("DatabaseTemplateHelp");
         customerTemplate.AccessibleName = GetText("DatabaseTemplate");
-        customerTemplate.EditValueChanged += (_, _) => { if (!templatePopulating) { customerTemplateEdited = true; customerPreview.Text = ""; } };
+        customerTemplate.EditValueChanged += (_, _) =>
+        {
+            if (!templatePopulating) { customerTemplateEdited = true; customerPreview.Text = ""; }
+            UpdateCustomerSample();
+        };
+        customerTemplateEditor = new SmsMessageEditor(customerTemplate, "customer") { Dock = DockStyle.Fill };
+        customerTemplateEditor.Report = text => tabStatus["Customers"].Text = text;
         customerPreview.Name = "customerPreview";
-        customerPreview.Dock = DockStyle.Fill;
         customerPreview.Properties.ReadOnly = true;
+        customerPreview.Properties.ScrollBars = ScrollBars.Vertical;
         customerPreview.AccessibleName = GetText("DatabasePreview");
-        draft.Controls.Add(templateLabel, 0, 0);
-        draft.Controls.Add(previewLabel, 1, 0);
-        draft.Controls.Add(customerTemplate, 0, 1);
-        draft.Controls.Add(customerPreview, 1, 1);
-        split.Panel2.Controls.Add(draft);
+
+        // As in the SMS screens: the list uses the full height, the message panel keeps a fixed width on the right.
+        customerPrepare.Margin = new Padding(3, 2, 3, 4);
+        TableLayoutPanel draft = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(4, 0, 0, 0) };
+        draft.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        draft.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+        draft.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+        draft.Controls.Add(Section("customerTemplateSection", "DatabaseTemplate", [customerTemplateEditor]), 0, 0);
+        draft.Controls.Add(Section("customerPreviewSection", "DatabasePreview", [customerPrepare, customerPreview]), 0, 1);
+        Panel draftHost = new() { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(0, 400) };
+        draftHost.Controls.Add(draft);
+        SplitContainerControl split = new()
+        {
+            Dock = DockStyle.Fill, Horizontal = true, FixedPanel = SplitFixedPanel.Panel2, SplitterPosition = 480,
+            MinimumSize = new Size(0, 300), Name = "customerSplit"
+        };
+        split.Panel1.Controls.Add(customerGrid);
+        split.Panel2.Controls.Add(draftHost);
 
         return CreateTabLayout("Customers",
-            CreateToolbar(Labeled("DatabaseOffice", customerOffice, 240), Labeled("CustomerCategory", customerCategory, 220),
-                Labeled("DatabaseSearch", customerSearch, 180), customerRequirePhone, customerList, customerPrepare),
+            CreateToolbar(search, Labeled("DatabaseOffice", customerOffice, 200), Labeled("CustomerCategory", customerCategory, 200),
+                customerRequirePhone, customerList),
             split);
+    }
+
+    /// <summary>
+    /// Shows the template filled in for the first checked customer, or for a sample customer.
+    /// </summary>
+    private void UpdateCustomerSample()
+    {
+        if (customerTemplateEditor is null) return;
+        string template = customerTemplate.Text ?? "";
+        if (template.Trim().Length == 0)
+        {
+            customerTemplateEditor.ShowSample("");
+            return;
+        }
+        SmsRecipient? first = gridSearches.TryGetValue("Customers", out GridSearch? search)
+            ? SelectedRows<SmsRecipient>(search).FirstOrDefault() : null;
+        try
+        {
+            string sample = SmsDraftService.Render(first ?? SampleRecipient, template);
+            customerTemplateEditor.ShowSample(first is null ? IntegrationText.Format("SmsSampleWithExample", sample) : sample);
+        }
+        catch (ArgumentException)
+        {
+            customerTemplateEditor.ShowSample(GetText("SmsTemplateInvalid"), warning: true);
+        }
+    }
+
+    /// <summary>
+    /// A filter above the list changed: the rows on screen no longer apply, so they are read again shortly.
+    /// </summary>
+    private void ResetOfficeList(string key, GridControl grid)
+    {
+        if (!gridSearches.TryGetValue(key, out GridSearch? search)) return;
+        grid.DataSource = null;
+        tabLoaded[key] = false;
+        ResetSearchLoaded(search);
+        search.Timer.Stop();
+        if (connectedDatabase is not null) search.Timer.Start();
+        UpdateOfficeControls();
     }
 
     private Control CreatePhoneBookTab()
     {
         phoneOffice.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-        phoneSearch.Properties.MaxLength = 100;
         ConfigureToolbarButton(phoneList, "phoneList", "DatabaseRead", "Contacts");
         ConfigureToolbarButton(phoneExport, "phoneExport", "PhoneExport", "ImportContacts");
         phoneList.Click += async (_, _) => await LoadPhonesAsync();
@@ -327,9 +369,13 @@ public partial class Form1
         AddColumn(phoneView, nameof(PhoneEntry.Phone), "DatabasePhone", summary: SummaryItemType.Count);
         phoneView.GroupSummary.Add(SummaryItemType.Count, nameof(PhoneEntry.Phone), null, GetText("PhoneGroupCount"));
         phoneView.OptionsBehavior.AutoExpandAllGroups = true;
+        Control search = Labeled("DatabaseSearch", phoneSearch, 280);
+        phoneSearch.Name = "phoneSearch";
+        AttachGridSearch("PhoneBook", phoneSearch, phoneView, MatchesPhone, LoadPhonesAsync, UpdateOfficeControls);
+        phoneOffice.SelectedIndexChanged += (_, _) => ResetOfficeList("PhoneBook", phoneGrid);
 
         return CreateTabLayout("PhoneBook",
-            CreateToolbar(Labeled("DatabaseOffice", phoneOffice, 240), Labeled("DatabaseSearch", phoneSearch, 180), phoneList, phoneExport),
+            CreateToolbar(search, Labeled("DatabaseOffice", phoneOffice, 220), phoneList, phoneExport),
             phoneGrid);
     }
 
@@ -366,6 +412,9 @@ public partial class Form1
         AddColumn(sentDetailView, nameof(SentMessage.Category), "CustomerCategory").Width = 150;
         AddColumn(sentDetailView, nameof(SentMessage.SentId), "SentId").Width = 140;
         AddColumn(sentDetailView, nameof(SentMessage.OfficeCode), "DatabaseOfficeCode").Visible = false;
+        AttachGridSearch("SentSms", sentSearch, sentDetailView,
+            (row, query) => row is SentMessage message && query.Matches(
+                $"{message.CustomerCode} {message.FullName} {message.OfficeDescription}", message.Phone), LoadSentMessagesAsync);
 
         SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 180, MinimumSize = new Size(0, 420) };
         split.Panel1.Controls.Add(sentSummaryGrid);
@@ -375,37 +424,6 @@ public partial class Form1
             CreateToolbar(Labeled("DatabaseOffice", sentOffice, 240), Labeled("SentFrom", sentFrom, 120), Labeled("SentTo", sentTo, 120),
                 Labeled("DatabaseSearch", sentSearch, 180), sentList, sentClearFilter),
             split);
-    }
-
-    private Control CreateTemplatesTab()
-    {
-        templateList.Name = "templateList";
-        templateList.Dock = DockStyle.Fill;
-        templateList.Items.AddRange(MessageCategory.WithTemplates.ToArray());
-        templateList.SelectedIndexChanged += TemplateSelectionChanged;
-        templateEditor.Name = "templateEditor";
-        templateEditor.Dock = DockStyle.Fill;
-        templateEditor.Properties.MaxLength = 1000;
-        templateEditor.AccessibleName = GetText("DatabaseTemplate");
-        templateEditor.EditValueChanged += TemplateTextChanged;
-        ConfigureToolbarButton(templateSave, "templateSave", "TemplateSave", "Ready");
-        ConfigureToolbarButton(templateReset, "templateReset", "TemplateReset", "Templates");
-        templateSave.Click += async (_, _) => await SaveTemplatesAsync();
-        templateReset.Click += ResetTemplate;
-        LabelControl help = new()
-        {
-            Text = IntegrationText.Format("TemplateHelp", string.Join(", ", SmsDraftService.Placeholders)),
-            AutoSizeMode = LabelAutoSizeMode.Vertical, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 6, 3, 6)
-        };
-
-        SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 260, MinimumSize = new Size(0, 300) };
-        split.Panel1.Controls.Add(templateList);
-        split.Panel2.Controls.Add(templateEditor);
-
-        Control layout = CreateTabLayout("Templates", help, CreateToolbar(templateSave, templateReset), split);
-        tabStatus["Templates"].Text = GetText("TemplateReady");
-
-        return layout;
     }
 
     private void OfficesButtonClick(object sender, ItemClickEventArgs e)
@@ -546,46 +564,6 @@ public partial class Form1
         UpdateOfficeControls();
     }
 
-    private Task EnsureTemplatesLoadedAsync() => templateLoading ??= LoadTemplatesAsync();
-
-    private async Task LoadTemplatesAsync()
-    {
-        if (templatesLoaded)
-        {
-            return;
-        }
-        try
-        {
-            IReadOnlyDictionary<string, string> loaded = await templateStore.LoadAsync();
-            if (IsDisposed) return;
-            foreach ((string key, string template) in loaded)
-            {
-                templates[key] = template;
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            if (IsDisposed) return;
-            foreach (MessageCategory category in MessageCategory.WithTemplates)
-            {
-                templates[category.Key] = MessageTemplateStore.DefaultFor(category);
-            }
-            tabStatus["Templates"].Text = GetText("TemplateLoadError");
-        }
-        templatesLoaded = true;
-        if (templateList.SelectedIndex < 0 && templateList.ItemCount > 0)
-        {
-            templateList.SelectedIndex = 0;
-        }
-        else
-        {
-            TemplateSelectionChanged(null, EventArgs.Empty);
-        }
-        CustomerCategoryChanged(null, EventArgs.Empty);
-        UpdateComposerControls(singleSms);
-        UpdateComposerControls(bulkSms);
-    }
-
     private async Task<bool> RunOfficeOperationAsync(string tabKey, Func<CancellationToken, Task> work)
     {
         if (officeBusy || IsDisposed)
@@ -601,6 +579,8 @@ public partial class Form1
         TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         officeOperationCompletion = completion.Task;
         officeOperation = cancellation;
+        officeOperationKey = tabKey;
+        officeOperationSuperseded = false;
         officeBusy = true;
         UpdateOfficeControls();
         tabStatus[tabKey].Text = GetText("IntegrationBusy");
@@ -622,7 +602,14 @@ public partial class Form1
         catch (CryptographicException) { tabStatus[tabKey].Text = GetText("IntegrationDecryptError"); }
         finally
         {
-            if (officeOperation == cancellation) officeOperation = null;
+            if (officeOperation == cancellation)
+            {
+                officeOperation = null;
+                officeOperationKey = null;
+                // Stopped because the search text changed: a new search follows, so do not show "cancelled".
+                if (officeOperationSuperseded && !IsDisposed) tabStatus[tabKey].Text = GetText("IntegrationBusy");
+                officeOperationSuperseded = false;
+            }
             officeBusy = false;
             try
             {
@@ -689,22 +676,22 @@ public partial class Form1
     private async Task LoadCustomersAsync()
     {
         DatabaseSettings? settings = connectedDatabase;
-        await RunOfficeOperationAsync("Customers", async token =>
+        GridSearch search = gridSearches["Customers"];
+        await RunSearchLoadAsync(search, async (query, token) =>
         {
             MessageCategory category = customerCategory.SelectedItem as MessageCategory ?? MessageCategory.All[0];
-            CustomerFilter filter = new(SelectedOfficeCode(customerOffice), customerSearch.Text, category, customerRequirePhone.Checked,
+            CustomerFilter filter = new(SelectedOfficeCode(customerOffice), query.Text, category, customerRequirePhone.Checked,
                 screenSettings?.NebimDatabase ?? "");
-            customerGrid.DataSource = null;
             customerPreview.Text = "";
             Page<SmsRecipient> page = await repository.ReadCustomersAsync(settings!, filter, token);
-            if (IsDisposed || connectedDatabase != settings) return;
+            if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
             customerGrid.DataSource = page.Items.ToList();
             customerView.Columns[nameof(SmsRecipient.BirthDate)].Visible = category.Kind == MessageCategoryKind.Birthday;
             customerView.Columns[nameof(SmsRecipient.DaysToBirthday)].Visible = category.Kind == MessageCategoryKind.Birthday;
             customerView.BestFitColumns();
             tabLoaded["Customers"] = true;
-            tabStatus["Customers"].Text = IntegrationText.Format(page.HasMore ? "DatabaseResultsLimited" : "DatabaseResults", page.Items.Count,
-                category.Name, page.Items.Sum(customer => customer.Debt));
+            MarkSearchLoaded(search, query, !page.HasMore, IntegrationText.Format(page.HasMore ? "DatabaseResultsLimited" : "DatabaseResults",
+                page.Items.Count, category.Name, page.Items.Sum(customer => customer.Debt)));
         });
     }
 
@@ -732,8 +719,7 @@ public partial class Form1
     {
         try
         {
-            SmsRecipient[] selected = customerView.GetSelectedRows().Where(handle => handle >= 0)
-                .Select(handle => customerView.GetRow(handle)).OfType<SmsRecipient>().ToArray();
+            SmsRecipient[] selected = [.. SelectedRows<SmsRecipient>(gridSearches["Customers"])];
             SmsDraftBatch batch = SmsDraftService.Prepare(selected, customerTemplate.Text);
             customerPreview.Text = string.Join(Environment.NewLine + Environment.NewLine,
                 batch.Messages.Select(message => $"{message.Phone}: {message.Text}"));
@@ -746,22 +732,24 @@ public partial class Form1
     private async Task LoadPhonesAsync()
     {
         DatabaseSettings? settings = connectedDatabase;
-        await RunOfficeOperationAsync("PhoneBook", async token =>
+        GridSearch search = gridSearches["PhoneBook"];
+        await RunSearchLoadAsync(search, async (query, token) =>
         {
-            phoneGrid.DataSource = null;
-            Page<PhoneEntry> page = await repository.ReadPhonesAsync(settings!, SelectedOfficeCode(phoneOffice), phoneSearch.Text, token);
-            if (IsDisposed || connectedDatabase != settings) return;
+            Page<PhoneEntry> page = await repository.ReadPhonesAsync(settings!, SelectedOfficeCode(phoneOffice), query.Text, token);
+            if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
             phoneGrid.DataSource = page.Items.ToList();
             phoneView.BestFitColumns();
             tabLoaded["PhoneBook"] = true;
-            tabStatus["PhoneBook"].Text = IntegrationText.Format(page.HasMore ? "PhoneResultsLimited" : "PhoneResults", page.Items.Count,
-                page.Items.Select(phone => phone.CustomerCode).Distinct(StringComparer.Ordinal).Count());
+            MarkSearchLoaded(search, query, !page.HasMore, IntegrationText.Format(page.HasMore ? "PhoneResultsLimited" : "PhoneResults",
+                page.Items.Count, page.Items.Select(phone => phone.CustomerCode).Distinct(StringComparer.Ordinal).Count()));
         });
     }
 
     private void ExportPhones(object? sender, EventArgs e)
     {
-        if (phoneGrid.DataSource is not List<PhoneEntry> phones || phones.Count == 0)
+        List<PhoneEntry> phones = Enumerable.Range(0, phoneView.DataRowCount)
+            .Select(handle => phoneView.GetRow(handle)).OfType<PhoneEntry>().ToList();
+        if (phones.Count == 0)
         {
             tabStatus["PhoneBook"].Text = GetText("PhoneExportEmpty");
             return;
@@ -807,9 +795,10 @@ public partial class Form1
     private async Task LoadSentMessagesAsync()
     {
         DatabaseSettings? settings = connectedDatabase;
-        await RunOfficeOperationAsync("SentSms", async token =>
+        GridSearch search = gridSearches["SentSms"];
+        await RunSearchLoadAsync(search, async (query, token) =>
         {
-            SentMessageFilter filter = new(SelectedOfficeCode(sentOffice), sentSearch.Text,
+            SentMessageFilter filter = new(SelectedOfficeCode(sentOffice), query.Text,
                 sentFrom.EditValue is DateTime from ? from : null, sentTo.EditValue is DateTime to ? to : null);
             sentSummaryGrid.DataSource = null;
             sentDetailGrid.DataSource = null;
@@ -822,8 +811,9 @@ public partial class Form1
             sentSummaryView.BestFitColumns();
             sentDetailView.BestFitColumns();
             tabLoaded["SentSms"] = true;
-            tabStatus["SentSms"].Text = IntegrationText.Format(page.HasMore ? "SentResultsLimited" : "SentResults", page.Items.Count,
-                summary.Sum(row => row.Count), summary.Count);
+            MarkSearchLoaded(search, query, !page.HasMore,
+                IntegrationText.Format(page.HasMore ? "SentResultsLimited" : "SentResults", page.Items.Count,
+                    summary.Sum(row => row.Count), summary.Count));
         });
     }
 
@@ -840,71 +830,16 @@ public partial class Form1
         tabStatus["SentSms"].Text = IntegrationText.Format("SentDetailCount", sentDetailView.RowCount);
     }
 
-    private void TemplateSelectionChanged(object? sender, EventArgs e)
-    {
-        if (templateList.SelectedItem is not MessageCategory category)
-        {
-            return;
-        }
-        templatePopulating = true;
-        try
-        {
-            templateEditor.Text = templates.TryGetValue(category.Key, out string? template) ? template : MessageTemplateStore.DefaultFor(category);
-        }
-        finally
-        {
-            templatePopulating = false;
-        }
-    }
-
-    private void TemplateTextChanged(object? sender, EventArgs e)
-    {
-        if (templatePopulating || templateList.SelectedItem is not MessageCategory category)
-        {
-            return;
-        }
-        templates[category.Key] = templateEditor.Text;
-        tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
-        if (customerCategory.SelectedItem is MessageCategory current && current.Key == category.Key && !customerTemplateEdited)
-        {
-            templatePopulating = true;
-            try { customerTemplate.Text = templateEditor.Text; }
-            finally { templatePopulating = false; }
-        }
-    }
-
-    private void ResetTemplate(object? sender, EventArgs e)
-    {
-        if (templateList.SelectedItem is MessageCategory category)
-        {
-            templateEditor.Text = MessageTemplateStore.DefaultFor(category);
-        }
-    }
-
-    private async Task SaveTemplatesAsync()
-    {
-        try
-        {
-            await templateStore.SaveAsync(templates);
-            tabStatus["Templates"].Text = GetText("TemplateSaved");
-            customerTemplateEdited = false;
-            CustomerCategoryChanged(null, EventArgs.Empty);
-        }
-        catch (ArgumentException exception) { tabStatus["Templates"].Text = exception.Message; }
-        catch (IOException) { tabStatus["Templates"].Text = GetText("DatabaseStorageError"); }
-        catch (UnauthorizedAccessException) { tabStatus["Templates"].Text = GetText("DatabaseStorageError"); }
-    }
-
     private void UpdateOfficeControls()
     {
         bool ready = !officeBusy && connectedDatabase is not null;
         officeRefresh.Enabled = customerList.Enabled = phoneList.Enabled = sentList.Enabled = ready;
         officeShowCustomers.Enabled = ready && officeView.GetFocusedRow() is OfficeSummary;
-        customerPrepare.Enabled = !officeBusy && customerView.SelectedRowsCount > 0;
-        phoneExport.Enabled = !officeBusy && phoneGrid.DataSource is List<PhoneEntry> { Count: > 0 };
+        customerPrepare.Enabled = !officeBusy && gridSearches.TryGetValue("Customers", out GridSearch? customers) && customers.Selection is { Count: > 0 };
+        phoneExport.Enabled = !officeBusy && phoneView.DataRowCount > 0;
         sentClearFilter.Enabled = !officeBusy && sentDetailGrid.DataSource is not null;
-        templateSave.Enabled = templateReset.Enabled = !officeBusy;
-        foreach (Control control in new Control[] { customerOffice, customerCategory, customerSearch, customerRequirePhone, phoneOffice, phoneSearch, sentOffice, sentFrom, sentTo, sentSearch })
+        // The search boxes stay usable while a list loads, so typing is never interrupted.
+        foreach (Control control in new Control[] { customerOffice, customerCategory, customerRequirePhone, phoneOffice, sentOffice, sentFrom, sentTo })
         {
             control.Enabled = !officeBusy;
         }

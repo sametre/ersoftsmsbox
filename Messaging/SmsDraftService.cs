@@ -136,16 +136,7 @@ public static class SmsDraftService
                 continue;
             }
             SmsRecipient recipient = group.Single().Recipient;
-            string message = Placeholder.Replace(template, match => match.Value switch
-            {
-                "{AdSoyad}" => recipient.FullName,
-                "{CariKodu}" => recipient.CustomerCode,
-                "{Ofis}" => recipient.OfficeDescription,
-                "{Borc}" => recipient.Debt.ToString("N2", TurkishCulture),
-                "{Gun}" => (recipient.DaysOverdue ?? 0).ToString(TurkishCulture),
-                "{DogumGunu}" => recipient.BirthDate?.ToString("dd MMMM", TurkishCulture) ?? "",
-                _ => throw new ArgumentException(IntegrationText.Get("SmsTemplateInvalid"), nameof(template))
-            });
+            string message = Fill(recipient, template);
             if (message.Length > 1000)
             {
                 throw new ArgumentException(IntegrationText.Get("SmsDraftTooLong"), nameof(template));
@@ -155,6 +146,28 @@ public static class SmsDraftService
 
         return new SmsDraftBatch(messages.AsReadOnly(), invalid, conflicts) { Skipped = skipped.AsReadOnly() };
     }
+
+    /// <summary>
+    /// Personalizes one message for display, for example the live sample in the editor. Does not check the phone.
+    /// </summary>
+    public static string Render(SmsRecipient recipient, string template)
+    {
+        ArgumentNullException.ThrowIfNull(recipient);
+        ValidateTemplate(template);
+
+        return Fill(recipient, template);
+    }
+
+    private static string Fill(SmsRecipient recipient, string template) => Placeholder.Replace(template, match => match.Value switch
+    {
+        "{AdSoyad}" => recipient.FullName,
+        "{CariKodu}" => recipient.CustomerCode,
+        "{Ofis}" => recipient.OfficeDescription,
+        "{Borc}" => recipient.Debt.ToString("N2", TurkishCulture),
+        "{Gun}" => (recipient.DaysOverdue ?? 0).ToString(TurkishCulture),
+        "{DogumGunu}" => recipient.BirthDate?.ToString("dd MMMM", TurkishCulture) ?? "",
+        _ => throw new ArgumentException(IntegrationText.Get("SmsTemplateInvalid"), nameof(template))
+    });
 
     /// <summary>
     /// Rejects empty, oversized or unknown-placeholder templates.

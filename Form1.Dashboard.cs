@@ -4,6 +4,7 @@ using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using ERSoftSMSBox.Data;
+using ERSoftSMSBox.Messaging;
 
 namespace ERSoftSMSBox;
 
@@ -17,6 +18,8 @@ public partial class Form1
     private readonly LabelControl dashboardStatusLabel = new();
     private readonly SimpleButton dashboardRefreshButton = new();
     private ChartControl? dashboardChart;
+    private ChartControl? dashboardDeliveryChart;
+    private readonly LabelControl dashboardDeliverySummary = new();
     private GridControl? topOfficesGrid;
     private GridView? topOfficesView;
     private bool dashboardBusy;
@@ -30,6 +33,7 @@ public partial class Form1
         dashboardPanel.AutoScroll = true;
         dashboardPanel.Visible = false;
 
+
         // ── Outer root ──────────────────────────────────────────
         TableLayoutPanel root = new()
         {
@@ -37,7 +41,7 @@ public partial class Form1
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5,
             BackColor = Color.Transparent
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -45,6 +49,7 @@ public partial class Form1
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // KPI tiles
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // status label
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 320)); // chart + offices
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 285));
 
         // ── Toolbar row ──────────────────────────────────────────
         FlowLayoutPanel toolbar = new()
@@ -142,6 +147,20 @@ public partial class Form1
         dataRow.Controls.Add(officesGroup, 1, 0);
 
         root.Controls.Add(dataRow, 0, 3);
+        GroupControl deliveryGroup = new()
+        {
+            Text = GetText("DashboardDeliveryTitle"), Dock = DockStyle.Fill,
+            Margin = new Padding(0, 12, 0, 0)
+        };
+        dashboardDeliveryChart = new ChartControl { Name = "dashboardDeliveryChart", Dock = DockStyle.Fill };
+        dashboardDeliverySummary.Name = "dashboardDeliverySummary";
+        dashboardDeliverySummary.Dock = DockStyle.Top;
+        dashboardDeliverySummary.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        dashboardDeliverySummary.Padding = new Padding(10, 6, 10, 6);
+        deliveryGroup.Controls.Add(dashboardDeliveryChart);
+        deliveryGroup.Controls.Add(dashboardDeliverySummary);
+        root.Controls.Add(deliveryGroup, 0, 4);
+        BuildDeliveryChart([]);
         dashboardPanel.Controls.Add(root);
         return dashboardPanel;
     }
@@ -194,7 +213,7 @@ public partial class Form1
     {
         dashboardPanel.Visible = true;
         dashboardPanel.BringToFront();
-        if (connectedDatabase is not null && !dashboardLoaded && !dashboardBusy)
+        if (!dashboardLoaded && !dashboardBusy)
             _ = LoadDashboardAsync();
     }
 
@@ -205,18 +224,26 @@ public partial class Form1
 
     private async Task LoadDashboardAsync()
     {
-        if (dashboardBusy || connectedDatabase is null) return;
+        if (dashboardBusy) return;
         dashboardBusy = true;
         dashboardRefreshButton.Enabled = false;
         dashboardStatusLabel.Text = GetText("DashboardLoading");
         try
         {
-            DatabaseSettings settings = connectedDatabase;
+            DatabaseSettings? settings = connectedDatabase;
             DateTime today = DateTime.Today;
-            DateTime monthStart = new(today.Year, today.Month, 1);
             DateTime thirtyDaysAgo = today.AddDays(-29);
 
             using CancellationTokenSource cts = new(TimeSpan.FromSeconds(30));
+            SmsLogReadResult log = await smsLogStore.ReadAsync(thirtyDaysAgo, today, cts.Token);
+            if (IsDisposed) return;
+            BuildDeliveryChart(log.Entries);
+            if (settings is null)
+            {
+                dashboardStatusLabel.Text = GetText("DashboardNoData");
+                dashboardLoaded = true;
+                return;
+            }
 
             IReadOnlyList<SentMessageSummary> monthlySummary =
                 await repository.ReadSentSummaryAsync(settings,
@@ -276,6 +303,9 @@ public partial class Form1
         Series series = new(GetText("DashboardKpiMonthSms"), ViewType.Bar);
         series.ArgumentScaleType = ScaleType.DateTime;
         series.ValueScaleType = ScaleType.Numerical;
+        series.LabelsVisibility = DevExpress.Utils.DefaultBoolean.True;
+        series.Label.TextPattern = "{V:n0} mesaj";
+        series.CrosshairLabelPattern = "{A:dd.MM.yyyy}: {V:n0} mesaj";
         foreach (KeyValuePair<DateTime, int> kv in byDay.OrderBy(k => k.Key))
             series.Points.Add(new SeriesPoint(kv.Key, kv.Value));
 
@@ -293,6 +323,9 @@ public partial class Form1
             diagram.AxisX.Label.TextPattern = "{A:dd.MM}";
             diagram.AxisY.Label.TextPattern = "{V:n0}";
             diagram.AxisY.WholeRange.AlwaysShowZeroLevel = true;
+            diagram.AxisX.Title.Text = GetText("SentDate");
+            diagram.AxisY.Title.Text = GetText("DashboardMessageCount");
+            diagram.AxisX.Title.Visibility = diagram.AxisY.Title.Visibility = DevExpress.Utils.DefaultBoolean.True;
         }
 
         dashboardChart.Legend.Visibility = DevExpress.Utils.DefaultBoolean.False;
@@ -324,6 +357,43 @@ public partial class Form1
         topOfficesGrid.DataSource = top;
         topOfficesView.BestFitColumns();
         topOfficesView.OptionsView.ColumnAutoWidth = true;
+    }
+
+    internal void BuildDeliveryChart(IReadOnlyList<SmsLogEntry> entries)
+    {
+        if (dashboardDeliveryChart is null) return;
+        dashboardDeliveryChart.Series.Clear();
+        (SmsLogStatus Status, string Caption, Color Color)[] categories =
+        [
+            (SmsLogStatus.Sent, GetText("DeliveryTileSent"), SentFore),
+            (SmsLogStatus.Failed, GetText("DeliveryTileFailed"), FailedFore),
+            (SmsLogStatus.NotSent, GetText("DeliveryTileNotSent"), NotSentFore),
+            (SmsLogStatus.Unknown, GetText("DeliveryTileUnknown"), UnknownFore)
+        ];
+        Series series = new(GetText("DashboardMessageCount"), ViewType.Bar)
+        {
+            ArgumentScaleType = ScaleType.Qualitative,
+            LabelsVisibility = DevExpress.Utils.DefaultBoolean.True,
+            CrosshairLabelPattern = "{A}: {V:n0} mesaj"
+        };
+        series.Label.TextPattern = "{A}: {V:n0} mesaj";
+        foreach (var category in categories)
+        {
+            int count = entries.Count(entry => entry.Status == category.Status);
+            series.Points.Add(new SeriesPoint(category.Caption, count) { Color = category.Color });
+        }
+        dashboardDeliveryChart.Series.Add(series);
+        dashboardDeliveryChart.Legend.Visibility = DevExpress.Utils.DefaultBoolean.False;
+        if (dashboardDeliveryChart.Diagram is XYDiagram diagram)
+        {
+            diagram.AxisY.WholeRange.AlwaysShowZeroLevel = true;
+            diagram.AxisY.Label.TextPattern = "{V:n0}";
+            diagram.AxisY.Title.Text = GetText("DashboardMessageCount");
+            diagram.AxisY.Title.Visibility = DevExpress.Utils.DefaultBoolean.True;
+        }
+        dashboardDeliverySummary.Text = string.Join("  •  ", categories.Select(category =>
+            $"{category.Caption}: {entries.Count(entry => entry.Status == category.Status):n0} mesaj"))
+            + Environment.NewLine + GetText("DeliveryNote");
     }
 
     private void AddTopOfficesColumn(string fieldName, string caption, int width)

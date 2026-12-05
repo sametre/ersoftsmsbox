@@ -32,6 +32,7 @@ public partial class Form1 : RibbonForm
         ArgumentNullException.ThrowIfNull(apiSettingsProvider);
         ArgumentNullException.ThrowIfNull(apiSettingsHttpClient);
         this.apiSettingsProvider = apiSettingsProvider;
+        activeProvider = apiSettingsProvider;
         this.apiSettingsHttpClient = apiSettingsHttpClient;
         smsLogStore = smsLog ?? new SmsLogStore();
         smsSendService = new SmsSendService(apiSettingsProvider, apiSettingsHttpClient, smsLogStore);
@@ -399,11 +400,28 @@ public partial class Form1 : RibbonForm
         if (page != deliveryPanel) HideDeliveryReports();
         if (page != dashboardPanel) HideDashboard();
         quickActions.Visible = false;
+        UseCompactHeader(page == officesPanel || page == deliveryPanel);
         if (page is not null)
         {
             page.Visible = true;
             page.BringToFront();
         }
+    }
+
+    /// <summary>
+    /// List screens get a smaller title so the table and the message editor have room on laptop screens.
+    /// </summary>
+    private void UseCompactHeader(bool compact)
+    {
+        if (sectionTitle.Parent?.Parent is not Control workspace) return;
+        workspace.SuspendLayout();
+        workspace.Padding = compact ? new Padding(16, 8, 16, 6) : new Padding(32);
+        sectionTitle.Appearance.FontSizeDelta = compact ? 7 : 12;
+        sectionTitle.Margin = compact ? new Padding(0, 0, 0, 2) : new Padding(0, 8, 0, 20);
+        sectionDescription.Appearance.FontSizeDelta = compact ? 0 : 2;
+        sectionDescription.Appearance.ForeColor = compact ? Color.DimGray : Color.Empty;
+        sectionDescription.Margin = compact ? new Padding(0, 0, 0, 4) : new Padding(0, 0, 0, 16);
+        workspace.ResumeLayout(true);
     }
 
     private string GetText(string key) => resources.GetString(key) ?? key;

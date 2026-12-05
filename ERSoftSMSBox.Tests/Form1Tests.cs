@@ -5,6 +5,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraEditors;
 using ERSoftSMSBox.Data;
 using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
 using NUnit.Framework;
 
 namespace ERSoftSMSBox.Tests;
@@ -157,6 +158,18 @@ public class Form1Tests
             "deliveryReportsPanel"];
         string[] visible = panels.Where(name => form.Controls.Find(name, true).Single().Visible).ToArray();
         Assert.That(visible, Is.EqualTo(panel is null ? Array.Empty<string>() : new[] { panel }), context);
+    }
+
+    [Test]
+    public void WhenDashboardHasUnsentMessagesThenTheirMeaningAndCountAreShownWithoutSql()
+    {
+        using Form1 form = new();
+        List<SmsLogEntry> rows = Enumerable.Range(0, 115).Select(_ => new SmsLogEntry(Guid.NewGuid(), DateTime.Now,
+            "batch", "EyfelSoft", "", "Test", "", "", "905321234567", "Test", SmsLogStatus.NotSent, "Skipped")).ToList();
+        form.BuildDeliveryChart(rows);
+        string summary = form.Controls.Find("dashboardDeliverySummary", true).Single().Text;
+        Assert.That(summary, Does.Contain("Gönderilmeyenler: 115 mesaj").And.Contain("Gönderilenler: 0 mesaj")
+            .And.Contain("Başarısız gönderimler: 0 mesaj"));
     }
 
     [Test]

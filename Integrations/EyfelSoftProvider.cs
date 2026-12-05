@@ -18,7 +18,7 @@ public sealed class EyfelSoftProvider : SmsProvider
     public override async Task<SmsProviderDraft> LoadAsync(CancellationToken cancellationToken)
     {
         EyfelSoftSettings settings = await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
-        return new SmsProviderDraft(settings.IsActive, settings.ApiUrl, settings.Password, settings.Sender,
+        return new SmsProviderDraft(settings.IsActive, settings.EffectiveApiUrl, settings.Password, settings.Sender,
             settings.Username, settings.Vendor);
     }
 
@@ -34,7 +34,13 @@ public sealed class EyfelSoftProvider : SmsProvider
     }
 
     public async Task<EyfelSoftSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
-        => (await store.LoadAsync(cancellationToken).ConfigureAwait(false)).Migrate();
+    {
+        EyfelSoftSettings saved = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        EyfelSoftSettings migrated = saved.Migrate();
+        if (migrated != saved)
+            await store.SaveAsync(migrated, cancellationToken).ConfigureAwait(false);
+        return migrated;
+    }
 
     public Task SaveSettingsAsync(EyfelSoftSettings settings, CancellationToken cancellationToken = default)
     {

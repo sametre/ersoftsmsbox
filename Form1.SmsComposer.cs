@@ -20,7 +20,7 @@ public partial class Form1
         internal ComboBoxEdit Office { get; } = new();
         internal ComboBoxEdit Category { get; } = new();
         internal ComboBoxEdit Template { get; } = new();
-        internal ComboBoxEdit PresetTemplate { get; } = new();
+        internal SimpleButton SaveTemplate { get; } = new();
         internal TextEdit Search { get; } = new();
         internal TextEdit ManualPhone { get; } = new();
         internal TextEdit ManualName { get; } = new();
@@ -35,30 +35,45 @@ public partial class Form1
         internal SimpleButton Prepare { get; } = new();
         internal SimpleButton Send { get; } = new();
         internal SimpleButton Stop { get; } = new();
-        internal SimpleButton ApplyTemplate { get; } = new();
+        internal SimpleButton Clear { get; } = new();
         internal SimpleButton SelectAll { get; } = new();
         internal SimpleButton DeselectAll { get; } = new();
-        internal System.Windows.Forms.Timer SearchTimer { get; } = new() { Interval = 400 };
+        internal SmsMessageEditor Editor { get; set; } = null!;
+        internal bool TemplatePopulating { get; set; }
     }
+
+    /// <summary>A template the composer picker offers: a category template, one of the user's own, or a preset.</summary>
+    private sealed record TemplateChoice(string Display, string Text)
+    {
+        public override string ToString() => Display;
+    }
+
+    /// <summary>Test hook: answers "replace the current message?" without a dialog.</summary>
+    internal Func<string, bool>? ConfirmReplaceOverride { get; set; }
+
+    /// <summary>Test hook: returns the template name instead of showing the name prompt.</summary>
+    internal Func<string, string?>? TemplateNamePromptOverride { get; set; }
+
+    /// <summary>Customer shown in the live sample before a recipient is chosen.</summary>
+    private static SmsRecipient SampleRecipient { get; } = new("C0001", IntegrationText.Get("SmsSampleName"), "01",
+        IntegrationText.Get("SmsSampleOffice"), "05321234567", 1250m, null, 15, BirthDate: new DateTime(1990, 6, 20));
 
     private Control CreateSmsComposer(SmsComposer composer)
     {
         string prefix = composer.Key;
 
-        // Filter bar
+        // Filters: one search box first, then office, category (bulk) and the list buttons.
         composer.Office.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
         composer.Category.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
         composer.Category.Properties.Items.AddRange(MessageCategory.All.ToArray());
         composer.Category.SelectedIndex = 0;
-        composer.Search.Properties.MaxLength = 100;
         ConfigureToolbarButton(composer.List, prefix + "List", "DatabaseRead", "Contacts");
         composer.List.Click += async (_, _) => await LoadComposerCustomersAsync(composer);
-
+        Control search = Labeled("DatabaseSearch", composer.Search, 300);
         Control office = Labeled("DatabaseOffice", composer.Office, 220);
-        Control search = Labeled("DatabaseSearch", composer.Search, 180);
         Control category = Labeled("CustomerCategory", composer.Category, 200);
-        composer.Office.Name = prefix + "Office";
         composer.Search.Name = prefix + "Search";
+        composer.Office.Name = prefix + "Office";
         composer.Category.Name = prefix + "Category";
         category.Visible = composer.Multiple;
 
@@ -67,37 +82,41 @@ public partial class Form1
         {
             ConfigureToolbarButton(composer.SelectAll, prefix + "SelectAll", "BulkSelectAll", "Contacts");
             ConfigureToolbarButton(composer.DeselectAll, prefix + "DeselectAll", "BulkDeselectAll", "Ready");
+            // Select all checks the rows shown (the search result); clear unchecks every row, also hidden ones.
             composer.SelectAll.Click += (_, _) => { composer.View.SelectAll(); InvalidateComposerPreview(composer); };
-            composer.DeselectAll.Click += (_, _) => { composer.View.ClearSelection(); InvalidateComposerPreview(composer); };
-            filters = CreateToolbar(office, category, search, composer.List, composer.SelectAll, composer.DeselectAll);
+            composer.DeselectAll.Click += (_, _) => { ClearGridSelection(gridSearches[composer.Key]); InvalidateComposerPreview(composer); };
+            filters = CreateToolbar(search, office, category, composer.List);
         }
         else
         {
-            filters = CreateToolbar(office, search, composer.List);
+            filters = CreateToolbar(search, office, composer.List);
         }
 
-        // Grid
+        // Grid: takes every pixel the editor panel does not need.
         ConfigureGrid(composer.Grid, composer.View, prefix + "Grid", checkBoxSelect: composer.Multiple, allowGroup: false);
         composer.Grid.AccessibleName = GetText("Customers");
         composer.Grid.AccessibleDescription = GetText(prefix + "Description");
-        AddColumn(composer.View, nameof(SmsRecipient.FullName), "DatabaseFullName").Width = 180;
+        AddColumn(composer.View, nameof(SmsRecipient.FullName), "DatabaseFullName").Width = 200;
+        AddColumn(composer.View, nameof(SmsRecipient.Phone), "DatabasePhone").Width = 120;
         AddColumn(composer.View, nameof(SmsRecipient.CustomerCode), "DatabaseCustomerCode");
-        AddColumn(composer.View, nameof(SmsRecipient.Phone), "DatabasePhone");
-        AddColumn(composer.View, nameof(SmsRecipient.OfficeDescription), "DatabaseOffice");
+        AddColumn(composer.View, nameof(SmsRecipient.OfficeDescription), "DatabaseOffice").Width = 150;
         AddColumn(composer.View, nameof(SmsRecipient.Debt), "DatabaseDebt", "n2");
         AddColumn(composer.View, nameof(SmsRecipient.DaysOverdue), "CustomerDaysOverdue", "n0");
         AddColumn(composer.View, nameof(SmsRecipient.Stage), "CustomerStage");
         AddCustomerDateColumns(composer.View);
         composer.View.FocusedRowChanged += (_, _) => InvalidateComposerPreview(composer);
-        composer.View.SelectionChanged += (_, _) => InvalidateComposerPreview(composer);
+        AttachGridSearch(composer.Key, composer.Search, composer.View, MatchesCustomer,
+            () => LoadComposerCustomersAsync(composer), () => InvalidateComposerPreview(composer));
 
         // Service line: which SMS provider and which Nebim/BBSoft database this screen uses.
         composer.ServiceStatus.Name = prefix + "ServiceStatus";
         composer.ServiceStatus.AutoSizeMode = LabelAutoSizeMode.Vertical;
         composer.ServiceStatus.Appearance.FontStyleDelta = FontStyle.Bold;
         composer.ServiceStatus.Text = GetText("SmsServiceLoading");
+        composer.ServiceStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        composer.ServiceStatus.Margin = new Padding(3, 2, 3, 6);
 
-        // Manual number: send to anyone without a database connection (single SMS only).
+        // Recipient section: a typed number (single SMS only) and who will get the message.
         composer.ManualPhone.Name = prefix + "ManualPhone";
         composer.ManualPhone.Properties.MaxLength = 20;
         composer.ManualPhone.Properties.NullValuePrompt = GetText("SmsManualPhonePrompt");
@@ -114,170 +133,143 @@ public partial class Form1
         LabelControl manualNameLabel = new() { Text = GetText("SmsManualName"), Margin = new Padding(12, 9, 6, 3) };
         FlowLayoutPanel manualRow = CreateToolbar(manualLabel, composer.ManualPhone, manualNameLabel, composer.ManualName);
         manualRow.Visible = !composer.Multiple;
+        composer.Recipient.Name = prefix + "Recipient";
+        composer.Recipient.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        composer.Recipient.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        composer.Recipient.Appearance.FontStyleDelta = FontStyle.Bold;
+        GroupControl recipientGroup = Section(prefix + "RecipientSection", "SmsSectionRecipient",
+            composer.Multiple ? [composer.Recipient] : [manualRow, composer.Recipient]);
 
-        // Template row: category templates + apply + preset picker
+        // Message section: one template picker (categories, own templates, presets) and the text editor.
         composer.Template.Name = prefix + "Template";
         composer.Template.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-        composer.Template.Properties.Items.AddRange(MessageCategory.WithTemplates.ToArray());
-        composer.Template.SelectedIndex = 0;
+        composer.Template.Width = 300;
         composer.Template.AccessibleName = GetText("Templates");
         composer.Template.AccessibleDescription = GetText("SmsComposerTemplate");
-        composer.Template.Width = 200;
-        ConfigureToolbarButton(composer.ApplyTemplate, prefix + "ApplyTemplate", "SmsComposerTemplate", "Templates");
-        composer.ApplyTemplate.Click += (_, _) => ApplyComposerTemplate(composer);
-
-        composer.PresetTemplate.Name = prefix + "PresetTemplate";
-        composer.PresetTemplate.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-        composer.PresetTemplate.Properties.Items.Add(GetText("SmsComposerPresetsPlaceholder"));
-        foreach (SmsPreset preset in SmsPresets.All)
-        {
-            composer.PresetTemplate.Properties.Items.Add(preset);
-        }
-        composer.PresetTemplate.SelectedIndex = 0;
-        composer.PresetTemplate.AccessibleName = GetText("SmsComposerPresets");
-        composer.PresetTemplate.Width = 220;
-
-        LabelControl presetLabel = new() { Text = GetText("SmsComposerPresets"), Margin = new Padding(20, 9, 6, 3) };
-        FlowLayoutPanel templateRow = CreateToolbar(composer.Template, composer.ApplyTemplate, presetLabel, composer.PresetTemplate);
-
-        // Quick placeholder insert buttons (one per placeholder)
-        SimpleButton btnName = new();
-        SimpleButton btnCode = new();
-        SimpleButton btnDebt = new();
-        SimpleButton btnDays = new();
-        SimpleButton btnOffice = new();
-        SimpleButton btnBday = new();
-        ConfigureToolbarButton(btnName,   prefix + "InsertName",   "SmsComposerInsertName",      "Contacts");
-        ConfigureToolbarButton(btnCode,   prefix + "InsertCode",   "SmsComposerInsertCariKodu",  "Contacts");
-        ConfigureToolbarButton(btnDebt,   prefix + "InsertDebt",   "SmsComposerInsertBorc",      "Contacts");
-        ConfigureToolbarButton(btnDays,   prefix + "InsertDays",   "SmsComposerInsertGun",       "Contacts");
-        ConfigureToolbarButton(btnOffice, prefix + "InsertOffice", "SmsComposerInsertOfis",      "Contacts");
-        ConfigureToolbarButton(btnBday,   prefix + "InsertBday",   "SmsComposerInsertDogumGunu", "Contacts");
-        btnName.Click   += (_, _) => composer.Message.SelectedText = "{AdSoyad}";
-        btnCode.Click   += (_, _) => composer.Message.SelectedText = "{CariKodu}";
-        btnDebt.Click   += (_, _) => composer.Message.SelectedText = "{Borc}";
-        btnDays.Click   += (_, _) => composer.Message.SelectedText = "{Gun}";
-        btnOffice.Click += (_, _) => composer.Message.SelectedText = "{Ofis}";
-        btnBday.Click   += (_, _) => composer.Message.SelectedText = "{DogumGunu}";
-        LabelControl insertLabel = new() { Text = GetText("SmsComposerInsert"), Margin = new Padding(3, 9, 8, 3) };
-        FlowLayoutPanel insertRow = CreateToolbar(insertLabel, btnName, btnCode, btnDebt, btnDays, btnOffice, btnBday);
-        foreach (SimpleButton insert in new[] { btnName, btnCode, btnDebt, btnDays, btnOffice, btnBday })
-        {
-            // Compact placeholder buttons keep the message box tall enough on 1280x800 screens.
-            insert.MinimumSize = new Size(0, 26);
-            insert.Margin = new Padding(2, 3, 4, 2);
-            insert.ImageOptions.SvgImage = null;
-        }
-
-        // Message area
-        SimpleButton clear = new();
-        ConfigureToolbarButton(clear, prefix + "Clear", "SmsComposerClear", "Ready");
-        clear.Click += (_, _) => ClearComposerMessage(composer);
-        ConfigureToolbarButton(composer.Prepare, prefix + "Prepare", "SmsComposerPreview", "Templates");
-        composer.Prepare.Click += (_, _) => PrepareComposerDraft(composer);
-        ConfigureToolbarButton(composer.Send, prefix + "Send", "SmsSend", "NewSms");
-        composer.Send.Appearance.FontStyleDelta = FontStyle.Bold;
-        composer.Send.Click += async (_, _) => await SendComposerAsync(composer);
-        ConfigureToolbarButton(composer.Stop, prefix + "Stop", "SmsStop", "Exit");
-        composer.Stop.Click += (_, _) => smsSendOperation?.Cancel();
+        composer.Template.SelectedIndexChanged += (_, _) => ApplyTemplateChoice(composer);
+        ConfigureToolbarButton(composer.SaveTemplate, prefix + "SaveTemplate", "TemplateSaveAs", "Templates");
+        composer.SaveTemplate.MinimumSize = new Size(0, 28);
+        composer.SaveTemplate.Click += async (_, _) => await SaveComposerAsTemplateAsync(composer);
+        LabelControl templateLabel = new() { Text = GetText("SmsComposerTemplate"), Margin = new Padding(3, 9, 6, 3) };
+        FlowLayoutPanel templateRow = CreateToolbar(templateLabel, composer.Template, composer.SaveTemplate);
 
         composer.Message.Name = prefix + "Message";
         composer.Message.Properties.MaxLength = 1000;
         composer.Message.AccessibleName = GetText("SmsComposerMessage");
         composer.Message.AccessibleDescription = GetText("DatabaseTemplateHelp");
         composer.Message.EditValueChanged += (_, _) => InvalidateComposerPreview(composer);
+        composer.Editor = new SmsMessageEditor(composer.Message, prefix) { Dock = DockStyle.Fill };
+        composer.Editor.Report = text => tabStatus[composer.Key].Text = text;
+        GroupControl messageGroup = Section(prefix + "MessageSection", "SmsSectionMessage", [templateRow, composer.Editor]);
+
+        // Preview section: the full batch exactly as it will be sent.
         composer.Preview.Name = prefix + "Preview";
         composer.Preview.Properties.ReadOnly = true;
         composer.Preview.AccessibleName = GetText("DatabasePreview");
         composer.Preview.AccessibleDescription = GetText("SmsComposerUnavailable");
-        composer.Recipient.Name = prefix + "Recipient";
-        composer.Recipient.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        composer.Counter.Name = prefix + "Counter";
-        composer.Counter.AutoSizeMode = LabelAutoSizeMode.Default;
-        composer.Counter.Margin = new Padding(12, 10, 3, 3);
+        composer.Preview.MinimumSize = new Size(0, 70);
         LabelControl notice = new() { Text = GetText("SmsComposerUnavailable"), AutoSizeMode = LabelAutoSizeMode.Vertical };
+        notice.Appearance.ForeColor = Color.DimGray;
+        GroupControl previewGroup = Section(prefix + "PreviewSection", "SmsSectionPreview", [composer.Preview, notice]);
 
-        TableLayoutPanel editor = new() { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(8) };
+        TableLayoutPanel editor = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(4, 0, 0, 0) };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        Control[] rows =
-        [
-            manualRow,                                                       // elle numara (tekli SMS)
-            composer.Recipient,                                              // alıcı bilgisi
-            templateRow,                                                     // şablon + hazır şablon
-            insertRow,                                                       // hızlı ekle butonları
-            new LabelControl { Text = GetText("SmsComposerMessage") },      // "Mesaj metni" başlığı
-            composer.Message,                                                // mesaj alanı (stretch)
-            new LabelControl { Text = GetText("DatabasePreview") },         // "Önizleme / sonuç" başlığı
-            composer.Preview,                                                // önizleme alanı (stretch)
-            notice                                                           // bilgi notu
-        ];
-        editor.RowCount = rows.Length;
-        for (int index = 0; index < rows.Length; index++)
-        {
-            bool stretch = rows[index] == composer.Message || rows[index] == composer.Preview;
-            editor.RowStyles.Add(new RowStyle(stretch ? SizeType.Percent : SizeType.AutoSize, stretch ? 50 : 0));
-            rows[index].Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            rows[index].Margin = new Padding(3, 4, 3, 4);
-            rows[index].TabIndex = index;
-            editor.Controls.Add(rows[index], 0, index);
-        }
+        editor.RowStyles.Add(new RowStyle(SizeType.Absolute, composer.Multiple ? 64 : 100));
+        editor.RowStyles.Add(new RowStyle(SizeType.Percent, 64));
+        editor.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
+        editor.Controls.Add(recipientGroup, 0, 0);
+        editor.Controls.Add(messageGroup, 0, 1);
+        editor.Controls.Add(previewGroup, 0, 2);
 
-        SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 480, MinimumSize = new Size(0, 360) };
+        // The editor panel keeps a fixed, comfortable width; the grid grows with the window.
+        SplitContainerControl split = new()
+        {
+            Dock = DockStyle.Fill, Horizontal = true, FixedPanel = SplitFixedPanel.Panel2, SplitterPosition = 560,
+            MinimumSize = new Size(0, 300), Name = prefix + "Split"
+        };
         split.Panel1.Controls.Add(composer.Grid);
-        // The editor scrolls instead of squeezing the message and preview boxes on small screens.
-        Panel editorHost = new() { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(0, 470) };
+        // The editor scrolls instead of squeezing the message box on small screens.
+        Panel editorHost = new() { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(0, 500) };
         editorHost.Controls.Add(editor);
         split.Panel2.Controls.Add(editorHost);
-        composer.Grid.TabIndex = 0;
-        editor.TabIndex = 1;
-        filters.TabIndex = 0;
-        split.TabIndex = 1;
-        composer.ServiceStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        composer.ServiceStatus.Margin = new Padding(3, 2, 3, 6);
-        // Send / preview stay visible above the split so no scrolling is needed to send.
-        FlowLayoutPanel actions = CreateToolbar(composer.Send, composer.Prepare, clear, composer.Stop, composer.Counter);
+
+        // Actions stay visible above the split so no scrolling is needed to send.
+        ConfigureToolbarButton(composer.Send, prefix + "Send", "SmsSend", "NewSms");
+        composer.Send.Appearance.FontStyleDelta = FontStyle.Bold;
+        composer.Send.Appearance.BackColor = Color.FromArgb(0, 120, 212);
+        composer.Send.Appearance.ForeColor = Color.White;
+        composer.Send.Appearance.Options.UseBackColor = true;
+        composer.Send.Appearance.Options.UseForeColor = true;
+        composer.Send.MinimumSize = new Size(150, 32);
+        composer.Send.Click += async (_, _) => await SendComposerAsync(composer);
+        ConfigureToolbarButton(composer.Prepare, prefix + "Prepare", "SmsComposerPreview", "Templates");
+        composer.Prepare.Click += (_, _) => PrepareComposerDraft(composer);
+        ConfigureToolbarButton(composer.Clear, prefix + "Clear", "SmsComposerClear", "Ready");
+        composer.Clear.Click += (_, _) => ClearComposerMessage(composer);
+        ConfigureToolbarButton(composer.Stop, prefix + "Stop", "SmsStop", "Exit");
+        composer.Stop.Click += (_, _) => smsSendOperation?.Cancel();
+        composer.Counter.Name = prefix + "Counter";
+        composer.Counter.AutoSizeMode = LabelAutoSizeMode.Default;
+        composer.Counter.Margin = new Padding(12, 11, 3, 3);
+        composer.Counter.Appearance.FontStyleDelta = FontStyle.Bold;
+        FlowLayoutPanel actions = composer.Multiple
+            ? CreateToolbar(composer.Send, composer.Prepare, composer.Clear, composer.Stop, composer.SelectAll, composer.DeselectAll, composer.Counter)
+            : CreateToolbar(composer.Send, composer.Prepare, composer.Clear, composer.Stop, composer.Counter);
         actions.Name = prefix + "Actions";
         actions.Margin = new Padding(0, 0, 0, 4);
+        filters.TabIndex = 0;
+        split.TabIndex = 1;
         Control layout = CreateTabLayout(prefix, filters, composer.ServiceStatus, actions, split);
 
-        // Events
-        composer.Office.EditValueChanged += (_, _) =>
-        {
-            composer.SearchTimer.Stop();
-            ClearComposerCustomers(composer);
-            if (connectedDatabase is not null) composer.SearchTimer.Start();
-        };
-        composer.SearchTimer.Tick += async (_, _) =>
-        {
-            composer.SearchTimer.Stop();
-            await LoadComposerCustomersAsync(composer);
-        };
-        composer.Search.EditValueChanged += (_, _) =>
-        {
-            composer.SearchTimer.Stop();
-            ClearComposerCustomers(composer);
-            if (connectedDatabase is not null) composer.SearchTimer.Start();
-        };
+        // A new office or category needs a new list; typing in the search box is handled by the grid search.
+        composer.Office.EditValueChanged += (_, _) => ResetComposerList(composer);
         if (composer.Multiple)
         {
-            composer.Category.SelectedIndexChanged += (_, _) =>
-            {
-                composer.SearchTimer.Stop();
-                ClearComposerCustomers(composer);
-                if (connectedDatabase is not null) composer.SearchTimer.Start();
-            };
+            composer.Category.SelectedIndexChanged += (_, _) => ResetComposerList(composer);
         }
-        composer.Template.SelectedIndexChanged += (_, _) => ApplyComposerTemplate(composer, confirm: false);
-        composer.PresetTemplate.SelectedIndexChanged += (_, _) => ApplyPresetTemplate(composer);
+        RefreshTemplatePicker(composer);
+        composer.Message.Text = MessageTemplateStore.DefaultFor(MessageCategory.WithTemplates.First());
         InvalidateComposerPreview(composer);
 
         return layout;
+    }
+
+    /// <summary>
+    /// A titled box that stacks its rows; the last row fills the remaining height.
+    /// </summary>
+    private static GroupControl Section(string name, string titleKey, Control[] rows)
+    {
+        GroupControl group = new() { Name = name, Text = IntegrationText.Get(titleKey), Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 6) };
+        group.AppearanceCaption.FontStyleDelta = FontStyle.Bold;
+        TableLayoutPanel body = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = rows.Length, Padding = new Padding(4) };
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int index = 0; index < rows.Length; index++)
+        {
+            bool fill = index == rows.Length - 1 && rows[index] is not LabelControl || rows[index] is MemoEdit;
+            body.RowStyles.Add(new RowStyle(fill ? SizeType.Percent : SizeType.AutoSize, fill ? 100 : 0));
+            rows[index].Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            if (fill) rows[index].Dock = DockStyle.Fill;
+            body.Controls.Add(rows[index], 0, index);
+        }
+        group.Controls.Add(body);
+
+        return group;
+    }
+
+    private void ResetComposerList(SmsComposer composer)
+    {
+        ClearComposerCustomers(composer);
+        GridSearch search = gridSearches[composer.Key];
+        ResetSearchLoaded(search);
+        search.Timer.Stop();
+        if (connectedDatabase is not null) search.Timer.Start();
     }
 
     private void ClearComposerCustomers(SmsComposer composer)
     {
         composer.Grid.DataSource = null;
         tabLoaded[composer.Key] = false;
+        if (gridSearches.TryGetValue(composer.Key, out GridSearch? search)) ResetSearchLoaded(search);
         InvalidateComposerPreview(composer);
     }
 
@@ -298,8 +290,7 @@ public partial class Form1
             return composer.View.GetFocusedRow() is SmsRecipient recipient ? [recipient] : [];
         }
 
-        return composer.View.GetSelectedRows().Where(handle => handle >= 0)
-            .Select(handle => composer.View.GetRow(handle)).OfType<SmsRecipient>().ToArray();
+        return [.. SelectedRows<SmsRecipient>(gridSearches[composer.Key])];
     }
 
     private bool CanPrepareComposer(SmsComposer composer, SmsRecipient[] recipients)
@@ -311,10 +302,32 @@ public partial class Form1
     {
         if (!smsSending) composer.Preview.Text = "";
         SmsRecipient[] recipients = GetComposerRecipients(composer);
-        int chars = composer.Message.Text?.Length ?? 0;
-        int parts = chars == 0 ? 0 : chars <= 160 ? 1 : (chars + 152) / 153;
-        string smsInfo = chars > 0 ? $" · {parts} SMS parçası" : "";
-        composer.Counter.Text = $"{chars}/1000 karakter{smsInfo} · {recipients.Length} alıcı seçili";
+        string template = composer.Message.Text ?? "";
+
+        // Live sample: the message personalized for the first recipient, or for a sample customer.
+        SmsTextInfo info = SmsTextInfo.Analyze(template);
+        if (composer.Editor is not null)
+        {
+            if (template.Trim().Length == 0)
+            {
+                composer.Editor.ShowSample("");
+            }
+            else
+            {
+                try
+                {
+                    string sample = SmsDraftService.Render(recipients.FirstOrDefault() ?? SampleRecipient, template);
+                    info = SmsTextInfo.Analyze(sample);
+                    composer.Editor.ShowSample(recipients.Length > 0 ? sample : IntegrationText.Format("SmsSampleWithExample", sample));
+                }
+                catch (ArgumentException)
+                {
+                    composer.Editor.ShowSample(GetText("SmsTemplateInvalid"), warning: true);
+                }
+            }
+        }
+        composer.Counter.Text = IntegrationText.Format("SmsComposerCounter", recipients.Length, info.Parts, info.Parts * recipients.Length);
+
         if (HasManualRecipient(composer))
         {
             string? phone = SmsDraftService.NormalizePhone(composer.ManualPhone.Text);
@@ -326,7 +339,10 @@ public partial class Form1
         {
             composer.Recipient.Text = !composer.Multiple && recipients.Length == 1
                 ? IntegrationText.Format("SmsComposerRecipient", recipients[0].FullName, recipients[0].CustomerCode, recipients[0].Phone)
-                : recipients.Length > 0 ? IntegrationText.Format("SmsComposerSelection", recipients.Length, chars) : GetText(composer.Multiple ? "SmsComposerNoRecipientBulk" : "SmsComposerNoRecipient");
+                : recipients.Length > 0 && composer.Multiple && HiddenSelectionCount(gridSearches[composer.Key]) is > 0 and int hidden
+                    ? IntegrationText.Format("SmsComposerSelectionHidden", recipients.Length, info.Characters, hidden)
+                : recipients.Length > 0 ? IntegrationText.Format("SmsComposerSelection", recipients.Length, info.Characters)
+                : GetText(composer.Multiple ? "SmsComposerNoRecipientBulk" : "SmsComposerNoRecipient");
         }
         bool ready = CanPrepareComposer(composer, recipients);
         composer.Prepare.Enabled = ready;
@@ -336,48 +352,109 @@ public partial class Form1
     private async Task LoadComposerCustomersAsync(SmsComposer composer)
     {
         DatabaseSettings? settings = connectedDatabase;
-        await RunOfficeOperationAsync(composer.Key, async token =>
+        GridSearch search = gridSearches[composer.Key];
+        await RunSearchLoadAsync(search, async (query, token) =>
         {
             if (settings is null) return;
             MessageCategory category = composer.Multiple && composer.Category.SelectedItem is MessageCategory selected
                 ? selected : MessageCategory.All[0];
-            CustomerFilter filter = new(SelectedOfficeCode(composer.Office), composer.Search.Text, category, true,
+            CustomerFilter filter = new(SelectedOfficeCode(composer.Office), query.Text, category, true,
                 screenSettings?.NebimDatabase ?? "");
-            ClearComposerCustomers(composer);
             Page<SmsRecipient> page = await repository.ReadCustomersAsync(settings, filter, token);
             if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
             composer.Grid.DataSource = page.Items.ToList();
-            composer.View.ClearSelection();
+            composer.View.BestFitColumns();
             tabLoaded[composer.Key] = true;
-            tabStatus[composer.Key].Text = IntegrationText.Format(page.HasMore ? "SmsComposerResultsLimited" : "SmsComposerResults", page.Items.Count);
+            MarkSearchLoaded(search, query, !page.HasMore,
+                IntegrationText.Format(page.HasMore ? "SmsComposerResultsLimited" : "SmsComposerResults", page.Items.Count));
             InvalidateComposerPreview(composer);
         });
     }
 
-    private void ApplyComposerTemplate(SmsComposer composer, bool confirm = true)
+    /// <summary>
+    /// Category templates, the user's own templates and the presets, in that order.
+    /// </summary>
+    private List<TemplateChoice> BuildTemplateChoices()
     {
-        if (composer.Template.SelectedItem is not MessageCategory category) return;
-        string text = templates.TryGetValue(category.Key, out string? template) ? template : MessageTemplateStore.DefaultFor(category);
-        if (confirm && !string.IsNullOrWhiteSpace(composer.Message.Text) && composer.Message.Text != text
-            && XtraMessageBox.Show(this, GetText("SmsComposerReplace"), GetText(composer.Key),
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        composer.Message.Text = text;
+        List<TemplateChoice> choices = [];
+        foreach (MessageCategory category in MessageCategory.WithTemplates)
+        {
+            string text = templates.TryGetValue(category.Key, out string? saved) ? saved : MessageTemplateStore.DefaultFor(category);
+            choices.Add(new TemplateChoice(IntegrationText.Format("TemplateChoiceCategory", category.Name), text));
+        }
+        choices.AddRange(customTemplates.Select(template => new TemplateChoice(IntegrationText.Format("TemplateChoiceCustom", template.Name), template.Text)));
+        choices.AddRange(SmsPresets.All.Select(preset => new TemplateChoice(IntegrationText.Format("TemplateChoicePreset", preset.Name), preset.Text)));
+
+        return choices;
     }
 
-    private void ApplyPresetTemplate(SmsComposer composer)
+    private void RefreshTemplatePicker(SmsComposer composer)
     {
-        if (composer.PresetTemplate.SelectedItem is not SmsPreset preset) return;
-        if (!string.IsNullOrWhiteSpace(composer.Message.Text) && composer.Message.Text != preset.Text
-            && XtraMessageBox.Show(this, GetText("SmsComposerReplace"), GetText(composer.Key),
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        composer.Message.Text = preset.Text;
+        string? selected = (composer.Template.SelectedItem as TemplateChoice)?.Display;
+        composer.TemplatePopulating = true;
+        try
+        {
+            composer.Template.Properties.Items.Clear();
+            composer.Template.Properties.Items.Add(GetText("SmsComposerPresetsPlaceholder"));
+            List<TemplateChoice> choices = BuildTemplateChoices();
+            composer.Template.Properties.Items.AddRange(choices.ToArray());
+            int index = selected is null ? -1 : choices.FindIndex(choice => choice.Display == selected);
+            composer.Template.SelectedIndex = index < 0 ? 0 : index + 1;
+        }
+        finally
+        {
+            composer.TemplatePopulating = false;
+        }
+    }
+
+    private void RefreshTemplatePickers()
+    {
+        RefreshTemplatePicker(singleSms);
+        RefreshTemplatePicker(bulkSms);
+    }
+
+    private void ApplyTemplateChoice(SmsComposer composer)
+    {
+        if (composer.TemplatePopulating || composer.Template.SelectedItem is not TemplateChoice choice) return;
+        if (!string.IsNullOrWhiteSpace(composer.Message.Text) && composer.Message.Text != choice.Text
+            && !ConfirmReplace(GetText("SmsComposerReplace"), GetText(composer.Key)))
+        {
+            composer.TemplatePopulating = true;
+            try { composer.Template.SelectedIndex = 0; }
+            finally { composer.TemplatePopulating = false; }
+            return;
+        }
+        composer.Message.Text = choice.Text;
+    }
+
+    private bool ConfirmReplace(string question, string caption)
+        => ConfirmReplaceOverride?.Invoke(question) ?? XtraMessageBox.Show(this, question, caption,
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+    private async Task SaveComposerAsTemplateAsync(SmsComposer composer)
+    {
+        string text = composer.Message.Text ?? "";
+        try
+        {
+            SmsDraftService.ValidateTemplate(text);
+        }
+        catch (ArgumentException exception)
+        {
+            tabStatus[composer.Key].Text = exception.Message;
+            return;
+        }
+        string suggested = composer.Template.SelectedItem is TemplateChoice choice && choice.Text == text
+            ? "" : IntegrationText.Format("TemplateNameSuggestion", DateTime.Now);
+        string? name = TemplateNamePromptOverride is { } prompt ? prompt(suggested)
+            : XtraInputBox.Show(this, GetText("TemplateNamePrompt"), GetText("TemplateSaveAs"), suggested);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        tabStatus[composer.Key].Text = await SaveCustomTemplateAsync(name.Trim(), text);
     }
 
     private void ClearComposerMessage(SmsComposer composer)
     {
         if (composer.Message.Text.Length == 0) return;
-        if (XtraMessageBox.Show(this, GetText("SmsComposerClearConfirm"), GetText(composer.Key),
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+        if (ConfirmReplace(GetText("SmsComposerClearConfirm"), GetText(composer.Key)))
         {
             composer.Message.Text = "";
         }
@@ -407,7 +484,8 @@ public partial class Form1
     private void UpdateComposerControls(SmsComposer composer)
     {
         composer.List.Enabled = !officeBusy && connectedDatabase is not null;
-        composer.Office.Enabled = composer.Search.Enabled = composer.Grid.Enabled = !officeBusy;
+        // The search box and the grid stay usable while a list loads, so typing is never interrupted.
+        composer.Office.Enabled = !officeBusy;
         if (composer.Multiple)
         {
             composer.Category.Enabled = !officeBusy;
@@ -415,8 +493,10 @@ public partial class Form1
             composer.DeselectAll.Enabled = !officeBusy;
         }
         composer.ManualPhone.Enabled = composer.ManualName.Enabled = !smsSending;
-        composer.Message.Properties.ReadOnly = smsSending;
-        composer.ApplyTemplate.Enabled = templatesLoaded && !smsSending;
+        composer.Editor?.SetReadOnly(smsSending);
+        composer.Template.Enabled = !smsSending;
+        composer.SaveTemplate.Enabled = !smsSending;
+        composer.Clear.Enabled = !smsSending;
         bool ready = CanPrepareComposer(composer, GetComposerRecipients(composer));
         composer.Prepare.Enabled = ready;
         composer.Send.Enabled = ready;

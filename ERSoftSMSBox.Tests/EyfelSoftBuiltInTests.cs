@@ -28,6 +28,7 @@ public class EyfelSoftBuiltInTests
             Assert.That(settings.EffectiveApiUrl, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
             Assert.That(settings.EndpointHost, Is.EqualTo("www.eyfelsoft.com"));
             Assert.That(draft.IsActive, Is.True);
+            Assert.That(draft.Identifier, Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
             Assert.DoesNotThrow(() => provider.ValidateDraft(draft));
             Assert.That(provider.CanCheckAccount(draft), Is.True);
         });
@@ -59,6 +60,9 @@ public class EyfelSoftBuiltInTests
         EyfelSoftProvider provider = new(directory);
 
         SmsProviderDraft migrated = await provider.LoadAsync(CancellationToken.None);
+        byte[] migratedPlain = ProtectedData.Unprotect(await File.ReadAllBytesAsync(Path.Combine(directory, "eyfelsoft.dat")),
+            null, DataProtectionScope.CurrentUser);
+        Assert.That(Encoding.UTF8.GetString(migratedPlain), Does.Contain("\"SchemaVersion\":2").And.Contain("\"IsActive\":true"));
         await provider.SaveAsync(migrated with { IsActive = false }, CancellationToken.None);
         SmsProviderDraft reloaded = await new EyfelSoftProvider(directory).LoadAsync(CancellationToken.None);
 

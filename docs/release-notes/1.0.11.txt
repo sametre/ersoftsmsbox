@@ -1,0 +1,6 @@
+ERSoftSMSBox 1.0.11
+
+- Müşteri, telefon, tekli/toplu SMS ve gönderilen mesaj listelerinde yazarken ad, soyad, cari kod ve telefon araması; Türkçe karakter ve büyük/küçük harf desteği.
+- Teslimat raporunda aynı ad ve telefon arama kuralları.
+- EyfelSoft yerleşik adresi ayarlarda görünür; eski kapalı servis ayarı bir kez aktifleştirilip kalıcı kaydedilir. API ayarları ve entegrasyon ekranı aynı servisi kullanır.
+- Son 30 gün gönderilen, başarısız, gönderilmeyen ve sonucu belirsiz mesajların açıklamalı grafiği ve mesaj sayıları. BBSoft geçmişi ayrı başlıklarla gösterilir.

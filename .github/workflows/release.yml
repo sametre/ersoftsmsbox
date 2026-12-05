@@ -84,7 +84,7 @@ jobs:
       - name: Setup EXE oluştur (Inno Setup)
         shell: pwsh
         run: |
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          $iscc = if ($env:ERSOFT_ISCC) { $env:ERSOFT_ISCC } else { "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
           if (-not (Test-Path $iscc)) {
             Write-Warning "Inno Setup bulunamadı, setup.exe atlanıyor"
           } else {
@@ -192,15 +192,7 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: "ERSoftSMSBox ${{ github.ref_name }}"
-          body: |
-            ## ERSoftSMSBox ${{ github.ref_name }}
-
-            ### Kurulum
-            - **ERSoftSMSBox-Setup-v*.exe** → Yeni kurulum için setup dosyası
-            - **ERSoftSMSBox.zip** → Otomatik güncelleme paketi (uygulama içinden kullanılır)
-
-            ### Gereksinimler
-            - Windows 10/11 x64
+          body_path: docs/release-notes/${{ steps.version.outputs.VERSION }}.txt
           files: |
             installer_output/ERSoftSMSBox-Setup-v${{ steps.version.outputs.VERSION }}.exe
             ERSoftSMSBox.zip
@@ -213,4 +205,11 @@ jobs:
         run: |
           # Self-hosted makinede AppKey yazılmış kaynak dosyalar ve çıktılar bırakılmasın.
           git checkout -- AppVersion.cs setup.iss
-          Remove-Item publish_output, installer_output, ERSoftSMSBox.zip, bin, obj -Recurse -Force -ErrorAction SilentlyContinue
+          $workspaceRoot = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\') + '\'
+          foreach ($relativePath in @('publish_output', 'installer_output', 'ERSoftSMSBox.zip', 'bin', 'obj')) {
+            $targetPath = [IO.Path]::GetFullPath((Join-Path $env:GITHUB_WORKSPACE $relativePath))
+            if (-not $targetPath.StartsWith($workspaceRoot, [StringComparison]::OrdinalIgnoreCase)) {
+              throw "Temizlik hedefi çalışma alanı dışında."
+            }
+            Remove-Item -LiteralPath $targetPath -Recurse -Force -ErrorAction SilentlyContinue
+          }

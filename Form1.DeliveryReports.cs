@@ -283,16 +283,9 @@ public partial class Form1
     {
         SmsLogStatus[] statuses = (deliveryStatus.SelectedItem as DeliveryStatusFilter)?.Statuses
             ?? [SmsLogStatus.Sent, SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent];
-        string search = deliverySearch.Text.Trim();
-        string digits = new(search.Where(char.IsAsciiDigit).ToArray());
+        SearchQuery search = SearchQuery.Parse(deliverySearch.Text);
         List<DeliveryReportRow> visible = deliveryRows.Where(row => statuses.Contains(row.Status)
-            && (search.Length == 0
-                || row.FullName.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                || row.CustomerCode.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                || row.Message.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                || row.OfficeDescription.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                || digits.Length >= 3 && (row.Entry.Phone.Contains(digits, StringComparison.Ordinal)
-                    || row.Entry.Phone.Contains(digits.TrimStart('0'), StringComparison.Ordinal)))).ToList();
+            && search.Matches($"{row.FullName} {row.CustomerCode} {row.Message} {row.OfficeDescription}", row.Entry.Phone)).ToList();
         deliveryGrid.DataSource = visible;
         deliveryView.ClearSelection();
         UpdateDeliveryTiles(deliveryRows);
@@ -306,10 +299,10 @@ public partial class Form1
     {
         static string Tile(string caption, int count) => caption + Environment.NewLine + count.ToString("n0", CultureInfo.CurrentCulture);
         deliveryTotalTile.Text = Tile(GetText("DeliveryTileTotal"), rows.Count);
-        deliverySentTile.Text = Tile(GetText("SmsStatusSent"), rows.Count(row => row.Status == SmsLogStatus.Sent));
-        deliveryFailedTile.Text = Tile(GetText("SmsStatusFailed"), rows.Count(row => row.Status == SmsLogStatus.Failed));
-        deliveryUnknownTile.Text = Tile(GetText("SmsStatusUnknown"), rows.Count(row => row.Status == SmsLogStatus.Unknown));
-        deliveryNotSentTile.Text = Tile(GetText("SmsStatusNotSent"), rows.Count(row => row.Status == SmsLogStatus.NotSent));
+        deliverySentTile.Text = Tile(GetText("DeliveryTileSent"), rows.Count(row => row.Status == SmsLogStatus.Sent));
+        deliveryFailedTile.Text = Tile(GetText("DeliveryTileFailed"), rows.Count(row => row.Status == SmsLogStatus.Failed));
+        deliveryUnknownTile.Text = Tile(GetText("DeliveryTileUnknown"), rows.Count(row => row.Status == SmsLogStatus.Unknown));
+        deliveryNotSentTile.Text = Tile(GetText("DeliveryTileNotSent"), rows.Count(row => row.Status == SmsLogStatus.NotSent));
     }
 
     private void DeliveryRowCellStyle(object sender, RowCellStyleEventArgs e)

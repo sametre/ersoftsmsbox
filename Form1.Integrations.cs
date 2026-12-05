@@ -196,6 +196,7 @@ public partial class Form1
 
     private void ShowIntegrations(SmsProvider? provider = null)
     {
+        if (provider is EyfelSoftProvider) provider = apiSettingsProvider;
         if (provider is not null && !TrySwitchProvider(provider))
         {
             return;
@@ -225,6 +226,7 @@ public partial class Form1
             return;
         }
         SmsProvider provider = SmsProvider.All[integrationProvider.SelectedIndex];
+        if (provider is EyfelSoftProvider) provider = apiSettingsProvider;
         if (provider == activeProvider)
         {
             return;
@@ -291,7 +293,7 @@ public partial class Form1
         integrationPopulating = true;
         try
         {
-            integrationProvider.SelectedIndex = SmsProvider.All.ToList().IndexOf(provider);
+            integrationProvider.SelectedIndex = SmsProvider.All.ToList().FindIndex(item => item.Key == provider.Key);
         }
         finally
         {
@@ -364,7 +366,10 @@ public partial class Form1
                 }
                 await provider.SaveAsync(settings, cancellation.Token);
                 if (provider is EyfelSoftProvider && !IsDisposed && !Disposing)
+                {
                     InvalidateApiSettings();
+                    _ = RefreshSmsProviderStatusAsync();
+                }
                 if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested && provider == activeProvider)
                 {
                     integrationLoaded = true;

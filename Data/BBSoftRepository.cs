@@ -208,7 +208,7 @@ internal sealed class BBSoftRepository
             BuildCustomerQuery(useNebimBirthday ? filter.NebimDatabase : "", useBBSoftBirthday));
         command.Parameters.Add("@Take", SqlDbType.Int).Value = PageSize + 1;
         command.Parameters.Add("@Office", SqlDbType.NVarChar, 50).Value = filter.OfficeCode;
-        command.Parameters.Add("@Search", SqlDbType.NVarChar, 100).Value = filter.Search.Trim();
+        AddSearchParameters(command, filter.Search);
         command.Parameters.Add("@RequirePhone", SqlDbType.Bit).Value = filter.RequirePhone || birthday
             || filter.Category.Kind == MessageCategoryKind.DueRange;
         command.Parameters.Add("@MissingPhone", SqlDbType.Bit).Value = filter.Category.Kind == MessageCategoryKind.MissingPhone;
@@ -244,7 +244,7 @@ internal sealed class BBSoftRepository
         using SqlCommand command = CreateCommand(connection, PhoneQuery);
         command.Parameters.Add("@Take", SqlDbType.Int).Value = PageSize + 1;
         command.Parameters.Add("@Office", SqlDbType.NVarChar, 50).Value = officeCode;
-        command.Parameters.Add("@Search", SqlDbType.NVarChar, 100).Value = search.Trim();
+        AddSearchParameters(command, search);
         await using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         List<PhoneEntry> phones = [];
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -494,10 +494,47 @@ internal sealed class BBSoftRepository
         return rows.AsReadOnly();
     }
 
+    /// <summary>
+    /// Binds the words and phone digits of the search box; see <see cref="SearchCondition"/>.
+    /// </summary>
+    internal static void AddSearchParameters(SqlCommand command, string? search)
+    {
+        SearchQuery query = SearchQuery.Parse(search);
+        for (int index = 0; index < SearchQuery.MaxSqlWords; index++)
+        {
+            command.Parameters.Add($"@W{index + 1}", SqlDbType.NVarChar, 100).Value = index < query.Words.Count ? query.Words[index] : "";
+        }
+        command.Parameters.Add("@PhoneDigits", SqlDbType.NVarChar, 100).Value = query.PhoneDigits;
+    }
+
+    /// <summary>
+    /// Builds the search predicate: every word (@W1..@W4) occurs in the folded text, or the typed phone digits occur in
+    /// the phone with its punctuation removed. Folding mirrors <see cref="SearchQuery.Fold"/>, so "ayse" finds "AYŞE".
+    /// The text is converted to nvarchar before the binary collation so no code page conversion loses Turkish letters.
+    /// </summary>
+    internal static string SearchCondition(string textExpression, string phoneExpression)
+    {
+        string folded = $"CAST({textExpression} AS nvarchar(400)) COLLATE Latin1_General_100_BIN2";
+        foreach ((char from, char to) in SearchQuery.FoldMap)
+        {
+            folded = $"REPLACE({folded}, N'{from}', N'{to}')";
+        }
+        folded = $"LOWER({folded})";
+        string digits = $"CAST({phoneExpression} AS nvarchar(60))";
+        foreach (string symbol in new[] { " ", "-", "(", ")", "+", ".", "/" })
+        {
+            digits = $"REPLACE({digits}, N'{symbol}', N'')";
+        }
+        string words = string.Join(" AND ", Enumerable.Range(1, SearchQuery.MaxSqlWords)
+            .Select(index => $"(@W{index} = N'' OR CHARINDEX(@W{index}, {folded}) > 0)"));
+
+        return $"(@W1 = N'' OR ({words}) OR (@PhoneDigits <> N'' AND CHARINDEX(@PhoneDigits, {digits}) > 0))";
+    }
+
     private static void AddSentParameters(SqlCommand command, SentMessageFilter filter)
     {
         command.Parameters.Add("@Office", SqlDbType.NVarChar, 50).Value = filter.OfficeCode;
-        command.Parameters.Add("@Search", SqlDbType.NVarChar, 100).Value = filter.Search.Trim();
+        AddSearchParameters(command, filter.Search);
         command.Parameters.Add("@From", SqlDbType.DateTime).Value = (object?)filter.FromDate?.Date ?? DBNull.Value;
         command.Parameters.Add("@To", SqlDbType.DateTime).Value = (object?)filter.ToDate?.Date.AddDays(1) ?? DBNull.Value;
     }
@@ -751,7 +788,7 @@ internal sealed class BBSoftRepository
                    LastPaymentDate, DueDate, RecordedPaymentDate{finalBirthdayColumns}
             FROM FinalData
             WHERE (@Office = N'' OR OfficeCode = @Office)
-              AND (@Search = N'' OR CHARINDEX(@Search, CustomerCode) > 0 OR CHARINDEX(@Search, FullName) > 0 OR CHARINDEX(@Search, Phone) > 0)
+              AND {SearchCondition("CONCAT(CustomerCode, N' ', FullName, N' ', OfficeDescription)", "Phone")}
               AND (@RequirePhone = 0 OR Phone <> N'')
               AND (@MissingPhone = 0 OR Phone = N'')
               AND (@IncludeLegal = 1 OR LegalFollowUp = 0)
@@ -764,51 +801,51 @@ internal sealed class BBSoftRepository
             """;
     }
 
-    private const string PhoneQuery = """
+    private static readonly string PhoneQuery = $"""
         SELECT TOP (@Take) COALESCE(a.OfficeCode, N''), COALESCE(a.OfficeDescription, N''), a.CurrAccCode,
                COALESCE(a.FirstLastName, N''), COALESCE(t.Description, N''), t.TelefonNo
         FROM dbo.MusteriTelefonNo AS t
         INNER JOIN dbo.MusteriAdSoyad AS a ON a.CurrAccCode = t.CurrAccCode
         WHERE t.TelefonNo IS NOT NULL
           AND (@Office = N'' OR a.OfficeCode = @Office)
-          AND (@Search = N'' OR CHARINDEX(@Search, a.CurrAccCode) > 0 OR CHARINDEX(@Search, a.FirstLastName) > 0 OR CHARINDEX(@Search, t.TelefonNo) > 0)
+          AND {SearchCondition("CONCAT(a.CurrAccCode, N' ', a.FirstLastName, N' ', t.Description)", "t.TelefonNo")}
         ORDER BY a.OfficeCode, a.FirstLastName, a.CurrAccCode, t.TelefonNo
         OPTION (RECOMPILE);
         """;
 
-    private const string SentSummaryQuery = """
+    private static readonly string SentSummaryQuery = $"""
         SELECT OfficeCode, MAX(COALESCE(OfficeDescription, N'')) AS OfficeDescription, SentDate, COUNT(*) AS SentCount
         FROM dbo.GonderilenSSMler
         WHERE (@Office = N'' OR OfficeCode = @Office)
           AND (@From IS NULL OR SentDate >= @From) AND (@To IS NULL OR SentDate < @To)
-          AND (@Search = N'' OR CHARINDEX(@Search, CurrAccCode) > 0 OR CHARINDEX(@Search, FirstLastName) > 0 OR CHARINDEX(@Search, TelefonNo) > 0)
+          AND {SearchCondition("CONCAT(CurrAccCode, N' ', FirstLastName)", "TelefonNo")}
         GROUP BY OfficeCode, SentDate
         ORDER BY SentDate DESC, OfficeCode;
         """;
 
-    private const string SentDetailQuery = """
+    private static readonly string SentDetailQuery = $"""
         SELECT TOP (@Take) CurrAccCode, COALESCE(FirstLastName, N''), COALESCE(OfficeCode, N''), COALESCE(OfficeDescription, N''),
                COALESCE(TelefonNo, N''), COALESCE(Description, N''), COALESCE(Debit, 0), QuitPaymentDate, SentDate,
                COALESCE(CAST(SentTime AS nvarchar(30)), N''), COALESCE(CAST(SentID AS nvarchar(100)), N'')
         FROM dbo.GonderilenSSMler
         WHERE (@Office = N'' OR OfficeCode = @Office)
           AND (@From IS NULL OR SentDate >= @From) AND (@To IS NULL OR SentDate < @To)
-          AND (@Search = N'' OR CHARINDEX(@Search, CurrAccCode) > 0 OR CHARINDEX(@Search, FirstLastName) > 0 OR CHARINDEX(@Search, TelefonNo) > 0)
+          AND {SearchCondition("CONCAT(CurrAccCode, N' ', FirstLastName)", "TelefonNo")}
         ORDER BY SentDate DESC, OfficeCode, FirstLastName
         OPTION (RECOMPILE);
         """;
 
-    private const string SentDtSummaryQuery = """
+    private static readonly string SentDtSummaryQuery = $"""
         SELECT OfficeCode, MAX(COALESCE(OfficeDescription, N'')) AS OfficeDescription, SentDate, COUNT(*) AS SentCount
         FROM dbo.GonderilenDTler
         WHERE (@Office = N'' OR OfficeCode = @Office)
           AND (@From IS NULL OR SentDate >= @From) AND (@To IS NULL OR SentDate < @To)
-          AND (@Search = N'' OR CHARINDEX(@Search, CurrAccCode) > 0 OR CHARINDEX(@Search, FirstLastName) > 0 OR CHARINDEX(@Search, TelefonNo) > 0)
+          AND {SearchCondition("CONCAT(CurrAccCode, N' ', FirstLastName)", "TelefonNo")}
         GROUP BY OfficeCode, SentDate
         ORDER BY SentDate DESC, OfficeCode;
         """;
 
-    private const string SentDtDetailQuery = """
+    private static readonly string SentDtDetailQuery = $"""
         SELECT TOP (@Take) CurrAccCode, COALESCE(FirstLastName, N''), COALESCE(OfficeCode, N''), COALESCE(OfficeDescription, N''),
                COALESCE(TelefonNo, N''), COALESCE(Description, N''), COALESCE(Debit, 0), QuitPaymentDate, SentDate,
                COALESCE(CAST(SentTime AS nvarchar(30)), N''), COALESCE(CAST(SentID AS nvarchar(100)), N''),
@@ -816,7 +853,7 @@ internal sealed class BBSoftRepository
         FROM dbo.GonderilenDTler
         WHERE (@Office = N'' OR OfficeCode = @Office)
           AND (@From IS NULL OR SentDate >= @From) AND (@To IS NULL OR SentDate < @To)
-          AND (@Search = N'' OR CHARINDEX(@Search, CurrAccCode) > 0 OR CHARINDEX(@Search, FirstLastName) > 0 OR CHARINDEX(@Search, TelefonNo) > 0)
+          AND {SearchCondition("CONCAT(CurrAccCode, N' ', FirstLastName)", "TelefonNo")}
         ORDER BY SentDate DESC, OfficeCode, FirstLastName
         OPTION (RECOMPILE);
         """;
@@ -837,7 +874,7 @@ internal sealed class BBSoftRepository
         ORDER BY KampanyaTarih DESC;
         """;
 
-    private const string CampaignSmsQuery = """
+    private static readonly string CampaignSmsQuery = $"""
         SELECT TOP (@Take) CurrAccCode, COALESCE(FirstLastName, N''), COALESCE(OfficeCode, N''), COALESCE(OfficeDescription, N''),
                COALESCE(TelefonNo, N''), COALESCE(Description, N''), SentDate,
                COALESCE(CAST(SentTime AS nvarchar(30)), N''), COALESCE(CAST(SentID AS nvarchar(100)), N''),
@@ -846,7 +883,7 @@ internal sealed class BBSoftRepository
         FROM dbo.KampanyaSSMler
         WHERE (@Office = N'' OR OfficeCode = @Office)
           AND (@From IS NULL OR SentDate >= @From) AND (@To IS NULL OR SentDate < @To)
-          AND (@Search = N'' OR CHARINDEX(@Search, CurrAccCode) > 0 OR CHARINDEX(@Search, FirstLastName) > 0 OR CHARINDEX(@Search, TelefonNo) > 0)
+          AND {SearchCondition("CONCAT(CurrAccCode, N' ', FirstLastName)", "TelefonNo")}
         ORDER BY SentDate DESC, OfficeCode, FirstLastName
         OPTION (RECOMPILE);
         """;

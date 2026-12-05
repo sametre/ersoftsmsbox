@@ -38,6 +38,8 @@ param(
     [string]$AppKey = $env:ERSOFT_APP_KEY,
     [string]$SignPassword = $env:ERSOFT_SIGN_PASS,
     [string]$OutputZip = "",
+    [string]$PublishOutput = "",
+    [switch]$WorkingTree,
     [switch]$SkipUpload,
     [switch]$Force
 )
@@ -79,11 +81,13 @@ if (-not $Notes) {
     $Notes = if (Test-Path $notesPath) { [IO.File]::ReadAllText($notesPath, $Utf8NoBom).Trim() } else { "ERSoftSMSBox $Version" }
 }
 
-$sourceRef = "v$Version"
-& git -C $ProjectDir rev-parse -q --verify "refs/tags/$sourceRef" *> $null
-if ($LASTEXITCODE -ne 0) {
-    Write-Warning "v$Version etiketi yok; HEAD derlenecek."
-    $sourceRef = "HEAD"
+$sourceRef = if ($WorkingTree) { "working-tree" } else { "v$Version" }
+if (-not $WorkingTree) {
+    & git -C $ProjectDir rev-parse -q --verify "refs/tags/$sourceRef" *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "v$Version etiketi yok; HEAD derlenecek. Son yerel değişiklikler için -WorkingTree kullanın."
+        $sourceRef = "HEAD"
+    }
 }
 
 $WorkDir = Join-Path $env:TEMP "ERSoftDeploy_$(Get-Date -Format 'yyyyMMddHHmmss')"
@@ -104,9 +108,21 @@ try {
     # 1) Kaynak: etiketlenmiş kod, CI'daki checkout ile aynı
     Write-Host "[1/5] Kaynak hazırlanıyor..." -ForegroundColor Yellow
     $sourceZip = Join-Path $WorkDir "source.zip"
-    & git -C $ProjectDir archive --format=zip -o $sourceZip $sourceRef
-    if ($LASTEXITCODE -ne 0) { Stop-Deploy "git archive başarısız." }
-    Expand-Archive -LiteralPath $sourceZip -DestinationPath $SourceDir -Force
+    if ($WorkingTree) {
+        $sourceFiles = & git -C $ProjectDir ls-files --cached --others --exclude-standard
+        if ($LASTEXITCODE -ne 0) { Stop-Deploy "Kaynak dosya listesi alınamadı." }
+        foreach ($relative in $sourceFiles) {
+            $original = Join-Path $ProjectDir $relative
+            if (-not (Test-Path -LiteralPath $original -PathType Leaf)) { continue }
+            $target = Join-Path $SourceDir $relative
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent)
+            Copy-Item -LiteralPath $original -Destination $target
+        }
+    } else {
+        & git -C $ProjectDir archive --format=zip -o $sourceZip $sourceRef
+        if ($LASTEXITCODE -ne 0) { Stop-Deploy "git archive başarısız." }
+        Expand-Archive -LiteralPath $sourceZip -DestinationPath $SourceDir -Force
+    }
 
     $versionFile = Join-Path $SourceDir "AppVersion.cs"
     $content = [IO.File]::ReadAllText($versionFile)
@@ -117,6 +133,13 @@ try {
         Write-Warning "AppKey verilmedi: bu paket yalnızca deneme içindir, sunucuya yüklenmemeli."
     }
     [IO.File]::WriteAllText($versionFile, $content, $Utf8NoBom)
+    $projectFile = Join-Path $SourceDir "ERSoftSMSBox.csproj"
+    $projectContent = [IO.File]::ReadAllText($projectFile)
+    $projectContent = [regex]::Replace($projectContent, '<(AssemblyVersion|FileVersion)>[^<]+</\1>', {
+        param($match)
+        "<$($match.Groups[1].Value)>$Version.0</$($match.Groups[1].Value)>"
+    })
+    [IO.File]::WriteAllText($projectFile, $projectContent, $Utf8NoBom)
     Write-Host "      Tamam." -ForegroundColor Green
 
     # 2) Derleme (CI ile aynı: self-contained win-x64)
@@ -145,6 +168,12 @@ try {
     Compress-Archive -Path $files -DestinationPath $ZipPath -CompressionLevel Optimal
     $sizeMB = [math]::Round((Get-Item $ZipPath).Length / 1MB, 1)
     Write-Host "      Tamam. ($sizeMB MB)" -ForegroundColor Green
+
+    if ($PublishOutput) {
+        $null = New-Item -ItemType Directory -Force -Path $PublishOutput
+        Copy-Item -Path (Join-Path $PublishDir '*') -Destination $PublishOutput -Recurse -Force
+        Write-Host "      Uygulama dosyaları: $PublishOutput" -ForegroundColor Green
+    }
 
     if ($SkipUpload) {
         $kept = if ($OutputZip) { $OutputZip } else { Join-Path $ProjectDir "ERSoftSMSBox.zip" }
@@ -190,5 +219,10 @@ try {
         Write-Warning "Yükleme kabul edildi ama /version henüz v$Version döndürmüyor. APP_KEY değerini kontrol edin."
     }
 } finally {
-    Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    $resolvedWorkDir = [IO.Path]::GetFullPath($WorkDir)
+    $tempRoot = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
+    if ($resolvedWorkDir.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
+        [IO.Path]::GetFileName($resolvedWorkDir).StartsWith('ERSoftDeploy_', [StringComparison]::Ordinal)) {
+        Remove-Item -LiteralPath $resolvedWorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

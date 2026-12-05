@@ -84,6 +84,7 @@ public partial class Form1
             SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, progress, cancellation.Token);
             finished = true;
             deliveryLoaded = false;
+            InvalidateDashboard();
             if (!IsDisposed)
             {
                 string done = IntegrationText.Format("SmsSendDone", summary.Sent, summary.Failed, summary.Unknown, summary.NotSent);

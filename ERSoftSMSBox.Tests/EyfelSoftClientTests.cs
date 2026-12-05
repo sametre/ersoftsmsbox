@@ -17,7 +17,7 @@ public class EyfelSoftClientTests
         await new EyfelSoftClient(http).SendAsync(new(true, EyfelSoftSettings.EvDunyasiApiUrl,
             "OTHER-HEADER", "test-user", "test-password", "test-vendor"), "05321234567", "Test");
         var query = HttpUtility.ParseQueryString(handler.Uri!.Query);
-        Assert.That(query["gsm"], Is.EqualTo("905321234567"));
+        Assert.That(query["gsm"], Is.EqualTo("05321234567"));
         Assert.That(query["mesaj"], Is.EqualTo("Test"));
         Assert.That(query["username"], Is.Null);
         Assert.That(query["password"], Is.Null);
@@ -27,6 +27,19 @@ public class EyfelSoftClientTests
 
     private static readonly EyfelSoftSettings Asmx = new(true, "https://sms.example.test/sms.asmx/send_sms",
         "TEST", "test-user", "test-password", "test-vendor");
+
+    [TestCase("05321234567")]
+    [TestCase("+90 (532) 123 45 67")]
+    [TestCase("905321234567")]
+    [TestCase("00905321234567")]
+    [TestCase("5321234567")]
+    public async Task EvDunyasiAlwaysReceivesDomesticPhoneFormat(string phone)
+    {
+        using RecordingHandler handler = new("Mesaj basari ile iletildi.");
+        using HttpClient http = new(handler);
+        await new EyfelSoftClient(http).SendAsync(new(true), phone, "Test");
+        Assert.That(HttpUtility.ParseQueryString(handler.Uri!.Query)["gsm"], Is.EqualTo("05321234567"));
+    }
 
     [Test]
     public async Task WhenAsmxSmsIsSentThenAllLegacyParametersAndTurkishCharactersAreEncodedOnce()

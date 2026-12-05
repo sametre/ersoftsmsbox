@@ -66,7 +66,7 @@ public class SmsSendServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(2));
-            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("905321234567"));
+            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("05321234567"));
             Assert.That(summary.Sent, Is.EqualTo(2));
             Assert.That(stored.Entries, Has.Count.EqualTo(2));
             Assert.That(stored.Entries.All(entry => entry.Status == SmsLogStatus.Sent), Is.True);

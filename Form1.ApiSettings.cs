@@ -33,6 +33,8 @@ public partial class Form1
     private bool apiSettingsDirty;
     private bool apiSettingsPopulating;
     private bool apiReloadOnReturn;
+    private bool apiTestInProgress;
+    private CancellationTokenSource? apiTestOperation;
 
     internal Task ApiSettingsCompletion { get; private set; } = Task.CompletedTask;
 
@@ -49,6 +51,7 @@ public partial class Form1
         Disposed += (_, _) =>
         {
             apiSettingsOperation?.Cancel();
+            apiTestOperation?.Cancel();
             apiSettingsHttpClient.Dispose();
         };
 
@@ -110,7 +113,7 @@ public partial class Form1
         ConfigureIntegrationButton(apiCancel, "apiCancel", "IntegrationCancel", "Exit", 2);
         apiSave.Click += (_, _) => ApiSettingsCompletion = RunApiSettingsOperationAsync(ApiSettingsAction.Save);
         apiSaveConnect.Click += (_, _) => ApiSettingsCompletion = RunApiSettingsOperationAsync(ApiSettingsAction.SaveConnect);
-        apiCancel.Click += (_, _) => apiSettingsOperation?.Cancel();
+        apiCancel.Click += (_, _) => { apiSettingsOperation?.Cancel(); apiTestOperation?.Cancel(); };
         root.Controls.Add(CreateToolbar(apiSave, apiSaveConnect, apiCancel), 0, 2);
 
         apiResult.Name = "apiResult";
@@ -166,6 +169,7 @@ public partial class Form1
     private void HideApiSettings()
     {
         apiSettingsOperation?.Cancel();
+        apiTestOperation?.Cancel();
         apiReloadOnReturn = false;
         apiSettingsPanel.Visible = false;
     }
@@ -294,8 +298,8 @@ public partial class Form1
 
     private void UpdateApiSettingsControls()
     {
-        if (apiFields is not null) apiFields.Enabled = !apiSettingsBusy;
-        apiSave.Enabled = !apiSettingsBusy;
+        if (apiFields is not null) apiFields.Enabled = !apiSettingsBusy && !apiTestInProgress;
+        apiSave.Enabled = !apiSettingsBusy && !apiTestInProgress;
         SmsProviderDraft draft = ReadApiSettings();
         bool canCheck = apiSettingsProvider.CanCheckAccount(draft);
         if (apiService.SelectedIndex == 1)
@@ -304,9 +308,11 @@ public partial class Form1
             try { ajans.Validate(); canCheck = draft.IsActive && ajans.IsAsmx; }
             catch (ArgumentException) { canCheck = false; }
         }
-        apiSaveConnect.Enabled = !apiSettingsBusy && canCheck;
-        apiCancel.Enabled = apiSettingsBusy;
-        apiTestSend.Enabled = !apiSettingsBusy && !smsSending;
+        apiSaveConnect.Enabled = !apiSettingsBusy && !apiTestInProgress && canCheck;
+        apiCancel.Enabled = apiSettingsBusy || apiTestInProgress;
+        apiTestSend.Enabled = !apiTestInProgress;
+        apiTestSend.Text = GetText(apiTestInProgress ? "ApiTestSending" : "ApiTestSend");
+        apiTestPhone.Enabled = !apiTestInProgress;
     }
 
     /// <summary>
@@ -314,32 +320,56 @@ public partial class Form1
     /// </summary>
     private async Task SendApiTestSmsAsync()
     {
-        if (apiSettingsBusy || smsSending || IsDisposed) return;
-        if (apiSettingsDirty)
-        {
-            apiResult.Text = GetText("ApiTestSaveFirst");
-            return;
-        }
+        if (apiTestInProgress || IsDisposed) return;
         string? phone = SmsDraftService.NormalizePhone(apiTestPhone.Text);
         if (phone is null)
         {
             apiResult.Text = GetText("EyfelSoftInvalidPhone");
             return;
         }
-        SmsOutgoing message = new("", GetText("ApiTestRecipient"), "", "", phone, IntegrationText.Format("ApiTestMessage",
-            DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.CurrentCulture)));
-        SmsSendSummary? summary = await RunSmsSendAsync([message], [], GetText("ApiTestTitle"),
-            text => { if (!IsDisposed) apiResult.Text = text; });
-        if (summary?.Entries.LastOrDefault() is SmsLogEntry entry && !IsDisposed)
+        Task pendingSettings = ApiSettingsCompletion;
+        apiTestInProgress = true;
+        using CancellationTokenSource cancellation = new(TimeSpan.FromMinutes(3));
+        apiTestOperation = cancellation;
+        UpdateApiSettingsControls();
+        try
         {
-            string resultKey = entry.Status switch
+            if (apiSettingsBusy) await pendingSettings.WaitAsync(cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (IsDisposed || Disposing) return;
+            if (!apiSettingsLoaded && !apiSettingsDirty)
+                await RunApiSettingsOperationAsync(ApiSettingsAction.Load);
+            if (!apiSettingsLoaded && !apiSettingsDirty) return;
+            if (apiSettingsDirty)
             {
-                SmsLogStatus.Sent => "ApiTestSent",
-                SmsLogStatus.Unknown => "ApiTestUnknown",
-                _ => "ApiTestFailed"
-            };
-            apiResult.Text = IntegrationText.Format(resultKey,
-                DeliveryReportRow.FormatPhone(phone), entry.StatusText, entry.Detail);
+                await RunApiSettingsOperationAsync(ApiSettingsAction.Save);
+                if (IsDisposed || Disposing || apiSettingsDirty) return;
+            }
+            if (smsSending) apiResult.Text = GetText("ApiTestWaiting");
+            while (smsSending) await Task.Delay(100, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            SmsOutgoing message = new("", GetText("ApiTestRecipient"), "", "", phone, IntegrationText.Format("ApiTestMessage",
+                DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss.fff", CultureInfo.CurrentCulture) + " #" + Guid.NewGuid().ToString("N")[..6]), Source: "Test");
+            SmsSendSummary? summary = await RunSmsSendAsync([message], [], GetText("ApiTestTitle"),
+                text => { if (!IsDisposed) apiResult.Text = text; }, requireConfirmation: false, cancellationToken: cancellation.Token);
+            if (summary?.Entries.LastOrDefault() is SmsLogEntry entry && !IsDisposed)
+            {
+                string resultKey = entry.Status switch
+                {
+                    SmsLogStatus.Sent => "ApiTestSent",
+                    SmsLogStatus.Unknown => "ApiTestUnknown",
+                    _ => "ApiTestFailed"
+                };
+                apiResult.Text = IntegrationText.Format(resultKey,
+                    DeliveryReportRow.FormatPhone(phone), entry.StatusText, entry.Detail);
+            }
+        }
+        catch (OperationCanceledException) { if (!IsDisposed) apiResult.Text = GetText("IntegrationCancelled"); }
+        finally
+        {
+            apiTestOperation = null;
+            apiTestInProgress = false;
+            if (!IsDisposed) UpdateApiSettingsControls();
         }
     }
 }

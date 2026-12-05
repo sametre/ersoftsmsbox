@@ -225,6 +225,8 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="EyfelSoftApiSection" xml:space="preserve"><value>Eyfelsoft SMS API</value></data>
   <data name="EyfelSoftApiUrl" xml:space="preserve"><value>API adresi (URL)</value></data>
   <data name="BulkSelectAll" xml:space="preserve"><value>Tümünü Seç</value></data>
+  <data name="BulkSelectPage" xml:space="preserve"><value>Sayfayı Seç</value></data>
+  <data name="BulkSelectPageTip" xml:space="preserve"><value>Yalnızca açık sayfada görünen alıcıları seçer. Diğer sayfalardaki seçimler korunur.</value></data>
   <data name="BulkDeselectAll" xml:space="preserve"><value>Seçimi Kaldır</value></data>
   <data name="SmsComposerPresets" xml:space="preserve"><value>Hazır Şablonlar</value></data>
   <data name="SmsComposerPresetsPlaceholder" xml:space="preserve"><value>— şablon seçin —</value></data>
@@ -680,4 +682,28 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DashboardUnsentTitle" xml:space="preserve"><value>Gönderilmeyen / hatalı SMS (30 gün)</value></data>
   <data name="DashboardAutomaticTitle" xml:space="preserve"><value>Otomatik gönderilen SMS (30 gün)</value></data>
   <data name="DashboardUnknownTitle" xml:space="preserve"><value>Sonucu belirsiz SMS (30 gün)</value></data>
+  <data name="DeliveryTest" xml:space="preserve"><value>Test SMS</value></data>
+  <data name="ApiTestWaiting" xml:space="preserve"><value>Test SMS sıraya alındı. Devam eden istek tamamlanınca test gönderilecek; otomatik gönderim test için bekletiliyor.</value></data>
+  <data name="DeliveryAutomaticPayment" xml:space="preserve"><value>Otomatik ödeme/bakiye bildirimi</value></data>
+  <data name="AutomaticPausedForTest" xml:space="preserve"><value>Test SMS'e öncelik verildi. Bu otomatik mesaj sonraki kontrolde değerlendirilecek.</value></data>
+  <data name="ApiTestSending" xml:space="preserve"><value>Test SMS bekliyor / gönderiliyor…</value></data>
+  <data name="AccountMovements" xml:space="preserve"><value>Cari Hareketler</value></data>
+  <data name="AccountMovementsHint" xml:space="preserve"><value>Nebim cari borç/alacak hareketlerini, ödeme fişlerini ve teşekkür SMS durumunu gösterir.</value></data>
+  <data name="AccountMovementsDescription" xml:space="preserve"><value>Nebim veritabanından cari hareketleri ve ödeme fişlerini görüntüleyin. Yeni tamamlanan tahsilatlar için otomatik teşekkür planı oluşturabilirsiniz.</value></data>
+  <data name="FinanceDatabase" xml:space="preserve"><value>Nebim veritabanı</value></data>
+  <data name="FinanceCustomer" xml:space="preserve"><value>Cari kodu</value></data>
+  <data name="FinanceKind" xml:space="preserve"><value>Kayıt türü</value></data>
+  <data name="FinanceTime" xml:space="preserve"><value>İşlem tarihi / saati</value></data>
+  <data name="FinanceCurrency" xml:space="preserve"><value>Para birimi</value></data>
+  <data name="FinanceDebit" xml:space="preserve"><value>Borç</value></data>
+  <data name="FinanceCredit" xml:space="preserve"><value>Alacak</value></data>
+  <data name="FinanceDifference" xml:space="preserve"><value>Hareket farkı</value></data>
+  <data name="FinanceState" xml:space="preserve"><value>Fiş / tutar kontrolü</value></data>
+  <data name="FinanceSmsState" xml:space="preserve"><value>Teşekkür SMS durumu</value></data>
+  <data name="FinanceTransactionId" xml:space="preserve"><value>İşlem kimliği</value></data>
+  <data name="ReceiptDocument" xml:space="preserve"><value>Ödeme belge no</value></data>
+  <data name="ReceiptAmount" xml:space="preserve"><value>Ödeme tutarı</value></data>
+  <data name="ReceiptPlanButton" xml:space="preserve"><value>Otomatik Teşekkür Planı</value></data>
+  <data name="DeliveryReceiptThanks" xml:space="preserve"><value>Ödeme fişine teşekkür</value></data>
+  <data name="FinanceNote" xml:space="preserve"><value>Borç/alacak hareketi ile gerçek tahsilat ayrı gösterilir. Ödeme fişinde tamamlanma, iade bağlantısı, ödeme türü ve belge dövizi kontrol edilir. Geçmiş fişleri listelemek SMS göndermez; teşekkür planı kaydedildikten sonraki yeni ödemeleri izler.</value></data>
 </root>

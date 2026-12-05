@@ -33,7 +33,7 @@
 param(
     [string]$Version = "",
     [string]$Notes = "",
-    [string]$ServerUrl = "http://temasre.shop",
+    [string]$ServerUrl = "https://temasre.shop",
     [string]$UploadSecret = $env:ERSOFT_UPLOAD_SECRET,
     [string]$AppKey = $env:ERSOFT_APP_KEY,
     [string]$SignPassword = $env:ERSOFT_SIGN_PASS,

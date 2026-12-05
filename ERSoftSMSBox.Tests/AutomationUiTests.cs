@@ -60,7 +60,7 @@ public class AutomationUiTests
     }
 
     [Test]
-    public void CustomPlanDialogSavesTwoOfficesZeroBalanceTemplateAndHoursAndCanDelete()
+    public void CustomPlanDialogDefaultsToAllBalancesAndSavesTwoOfficesTemplateAndHoursAndCanDelete()
     {
         string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationUi", Guid.NewGuid().ToString("N"));
         AutomaticSmsPlanStore store = new(Path.Combine(directory, "plans.json"));
@@ -69,7 +69,7 @@ public class AutomationUiTests
             "Merhaba {AdSoyad}, {Ofis} mağazamızdaki bakiyeniz {Borc} TL.", "", "AllCustomers");
         dialog.Show();
         Wait(() => Find<Button>(dialog, "automaticPlanSave").Enabled);
-        Assert.That(Find<System.Windows.Forms.ComboBox>(dialog, "automaticPlanBalance").SelectedIndex, Is.Zero);
+        Assert.That(Find<System.Windows.Forms.ComboBox>(dialog, "automaticPlanBalance").SelectedIndex, Is.EqualTo(2));
         Find<TextBox>(dialog, "automaticPlanName").Text = "İki mağaza";
         Find<CheckBox>(dialog, "automaticAllOffices").Checked = false;
         CheckedListBox offices = Find<CheckedListBox>(dialog, "automaticPlanOffices");
@@ -83,7 +83,7 @@ public class AutomationUiTests
         AutomaticSmsPlan plan = store.LoadAsync().GetAwaiter().GetResult().Single();
         Assert.That(plan.OfficeCodes, Is.EqualTo(new[] { "01", "02" }));
         Assert.That(plan.AllOffices, Is.False);
-        Assert.That(plan.Balance, Is.EqualTo(SmsBalanceFilter.Zero));
+        Assert.That(plan.Balance, Is.EqualTo(SmsBalanceFilter.Any));
         Assert.That(plan.StartTime, Is.EqualTo(new TimeOnly(11, 30)));
         Assert.That(plan.EndTime, Is.EqualTo(new TimeOnly(17, 45)));
         Assert.That(settings.LoadAsync().GetAwaiter().GetResult().Enabled, Is.True);

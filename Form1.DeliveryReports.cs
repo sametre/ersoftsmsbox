@@ -38,7 +38,10 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public string Provider => Entry.Provider;
     public int Attempt => Entry.Attempt;
     public string RetryText => Retry is null ? "" : $"{Retry.StatusText} ({Retry.Time:dd.MM.yyyy HH:mm})";
-    public string SourceText => IntegrationText.Get(Entry.Source switch { "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", _ => "DeliveryManual" });
+    public string SourceText => IntegrationText.Get(Entry.Source switch { "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", "AutomaticPayment" => "DeliveryAutomaticPayment", "AutomaticReceipt" => "DeliveryReceiptThanks", "Test" => "DeliveryTest", _ => "DeliveryManual" });
+    public decimal? PaymentAmount => Entry.PaymentAmount;
+    public string PaymentCurrency => Entry.PaymentCurrency;
+    public string PaymentDocument => Entry.PaymentDocument;
     public string PlanName => Entry.PlanName;
     public string Category => Entry.CategoryKey.Length == 0 ? "" : MessageCategory.All.FirstOrDefault(category => category.Key == Entry.CategoryKey)?.Name ?? Entry.CategoryKey;
     public string ScheduleWindow => Entry.ScheduleWindow;
@@ -183,6 +186,9 @@ public partial class Form1
         AddColumn(deliveryView, nameof(DeliveryReportRow.Time), "DeliveryTime", "dd.MM.yyyy HH:mm:ss").Width = 140;
         AddColumn(deliveryView, nameof(DeliveryReportRow.SourceText), "DeliverySource").Width = 130;
         AddColumn(deliveryView, nameof(DeliveryReportRow.PlanName), "AutomaticPlanName").Width = 180;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.PaymentAmount), "ReceiptAmount", "n2").Width = 120;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.PaymentCurrency), "FinanceCurrency").Width = 90;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.PaymentDocument), "ReceiptDocument").Width = 150;
         AddColumn(deliveryView, nameof(DeliveryReportRow.Category), "CustomerCategory").Width = 150;
         AddColumn(deliveryView, nameof(DeliveryReportRow.ScheduleWindow), "DeliveryWindow").Width = 190;
         AddColumn(deliveryView, nameof(DeliveryReportRow.BatchId), "DeliveryBatchId").Width = 180;
@@ -348,7 +354,7 @@ public partial class Form1
             ?? [SmsLogStatus.Sent, SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent];
         SearchQuery search = SearchQuery.Parse(deliverySearch.Text);
         List<DeliveryReportRow> visible = deliveryRows.Where(row => statuses.Contains(row.Status)
-            && search.Matches($"{row.FullName} {row.CustomerCode} {row.Message} {row.OfficeDescription}", row.Entry.Phone)).ToList();
+            && search.Matches($"{row.FullName} {row.CustomerCode} {row.Message} {row.OfficeDescription} {row.PaymentDocument} {row.SourceText}", row.Entry.Phone)).ToList();
         deliveryGrid.DataSource = visible;
         deliveryView.ClearSelection();
         UpdateDeliveryTiles(deliveryRows);
@@ -408,7 +414,10 @@ public partial class Form1
         List<SmsOutgoing> outgoing = candidates.Select(row => new SmsOutgoing(row.Entry.CustomerCode, row.Entry.FullName,
             row.Entry.OfficeCode, row.Entry.OfficeDescription, row.Entry.Phone, row.Entry.Message, row.Entry.Id,
             row.Entry.Attempt + 1, CategoryKey: row.Entry.CategoryKey, ScheduleWindow: row.Entry.ScheduleWindow,
-            Scope: row.Entry.Scope, PlanId: row.Entry.PlanId, PlanName: row.Entry.PlanName)).ToList();
+            Scope: row.Entry.Scope, PlanId: row.Entry.PlanId, PlanName: row.Entry.PlanName,
+            BalanceAtSend: row.Entry.BalanceAtSend, PaymentDateAtSend: row.Entry.PaymentDateAtSend,
+            PaymentEventId: row.Entry.PaymentEventId, PaymentAmount: row.Entry.PaymentAmount, PaymentCurrency: row.Entry.PaymentCurrency,
+            PaymentDocument: row.Entry.PaymentDocument, PaymentSourceDatabase: row.Entry.PaymentSourceDatabase)).ToList();
         SmsSendSummary? summary = await RunSmsSendAsync(outgoing, [], GetText("DeliveryRetry"), SetDeliveryMessage);
         if (summary is not null && !IsDisposed)
         {
@@ -444,13 +453,15 @@ public partial class Form1
             csv.AppendLine(string.Join(';', GetText("DeliveryTime"), GetText("DeliveryStatus"), GetText("DeliveryConfirmation"), GetText("DeliveryMessageId"), GetText("DatabaseFullName"),
                 GetText("DatabasePhone"), GetText("DatabaseCustomerCode"), GetText("DatabaseOffice"), GetText("DeliveryMessage"),
                 GetText("DeliveryParts"), GetText("DeliveryDetail"), GetText("DeliveryRetryStatus"), GetText("DeliveryAttempt"),
-                GetText("DeliveryProvider"), GetText("DeliverySource"), GetText("CustomerCategory"), GetText("DeliveryWindow"), GetText("DeliveryBatchId"), GetText("AutomaticPlanName")));
+                GetText("DeliveryProvider"), GetText("DeliverySource"), GetText("CustomerCategory"), GetText("DeliveryWindow"), GetText("DeliveryBatchId"), GetText("AutomaticPlanName"),
+                GetText("ReceiptAmount"), GetText("FinanceCurrency"), GetText("ReceiptDocument")));
             foreach (DeliveryReportRow row in rows)
             {
                 csv.AppendLine(string.Join(';', row.Time.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
                     Csv(row.StatusText), Csv(row.DeliveryText), Csv(row.ProviderMessageId), Csv(row.FullName), Csv(row.Phone), Csv(row.CustomerCode), Csv(row.OfficeDescription),
                     Csv(row.Message), row.Parts.ToString(CultureInfo.InvariantCulture), Csv(row.Detail), Csv(row.RetryText),
-                    row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider), Csv(row.SourceText), Csv(row.Category), Csv(row.ScheduleWindow), Csv(row.BatchId), Csv(row.PlanName)));
+                    row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider), Csv(row.SourceText), Csv(row.Category), Csv(row.ScheduleWindow), Csv(row.BatchId), Csv(row.PlanName),
+                    row.PaymentAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "", Csv(row.PaymentCurrency), Csv(row.PaymentDocument)));
             }
             File.WriteAllText(dialog.FileName, csv.ToString(), new UTF8Encoding(true));
             deliveryResult.Text = IntegrationText.Format("PhoneExported", rows.Count, Path.GetFileName(dialog.FileName));

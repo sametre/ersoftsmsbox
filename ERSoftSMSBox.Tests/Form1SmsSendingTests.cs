@@ -43,7 +43,7 @@ public class Form1SmsSendingTests
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
             var query = HttpUtility.ParseQueryString(handler.Requests[0].Query);
-            Assert.That(query["gsm"], Is.EqualTo("905321234567"));
+            Assert.That(query["gsm"], Is.EqualTo("05321234567"));
             Assert.That(query["mesaj"], Is.EqualTo("Merhaba Ayşe Yılmaz, ödemeniz alınmıştır."));
             Assert.That(handler.Requests[0].Host, Is.EqualTo("www.eyfelsoft.com"));
             Assert.That(confirmations.Single(), Does.Contain("1 alıcıya").And.Contain("0532 123 45 67"));
@@ -145,7 +145,7 @@ public class Form1SmsSendingTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
-            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("905339876543"));
+            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("05339876543"));
             Assert.That(Find<Control>(form, "apiResult").Text, Does.Contain("yanıtlandı").And.Contain("teslim doğrulanmadı").And.Contain("0533 987 65 43"));
         });
     }

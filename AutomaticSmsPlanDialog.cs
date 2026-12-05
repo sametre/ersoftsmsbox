@@ -4,6 +4,7 @@ using ERSoftSMSBox.Data;
 using ERSoftSMSBox.Integrations;
 using ERSoftSMSBox.Messaging;
 using ComboBox = System.Windows.Forms.ComboBox;
+using Microsoft.Data.SqlClient;
 
 namespace ERSoftSMSBox;
 
@@ -15,6 +16,9 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     private readonly string initialTemplate;
     private readonly string initialOffice;
     private readonly string initialCategory;
+    private readonly string paymentDatabase;
+    private readonly Func<string, CancellationToken, Task<DateTime>>? paymentClock;
+    private readonly AutomaticSmsMode initialMode;
     private readonly List<AutomaticSmsPlan> plans = [];
     private readonly ListBox list = new() { Name = "automaticPlanList", Dock = DockStyle.Fill };
     private readonly TextBox planName = new() { Name = "automaticPlanName", Dock = DockStyle.Fill, MaxLength = 100 };
@@ -24,13 +28,19 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     private readonly CheckedListBox offices = new() { Name = "automaticPlanOffices", Dock = DockStyle.Fill, CheckOnClick = true, Height = 86 };
     private readonly ComboBox category = new() { Name = "automaticPlanCategory", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox balance = new() { Name = "automaticPlanBalance", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly ComboBox mode = new() { Name = "automaticPlanMode", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly TextBox receiptDatabase = new() { Name = "automaticReceiptDatabase", Dock = DockStyle.Fill, MaxLength = 128 };
+    private readonly Label receiptSince = new() { Name = "automaticReceiptSince", AutoSize = true, Dock = DockStyle.Fill };
+    private readonly Button receiptTemplate = new() { Name = "automaticReceiptTemplate", Text = "Teşekkür şablonunu kullan", AutoSize = true };
     private readonly DateTimePicker from = new() { Name = "automaticPlanFrom", Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 90 };
     private readonly DateTimePicker to = new() { Name = "automaticPlanTo", Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 90 };
     private readonly NumericUpDown repeat = new() { Name = "automaticPlanRepeat", Minimum = 1, Maximum = 365, Width = 65 };
     private readonly MemoEdit message = new() { Name = "automaticPlanMessage", Dock = DockStyle.Fill };
+    private SmsMessageEditor messageEditor = null!;
     private readonly Label status = new() { Name = "automaticPlanStatus", AutoSize = true, Dock = DockStyle.Fill };
     private readonly Button save = new() { Name = "automaticPlanSave", Text = "Kaydet", AutoSize = true, Height = 32 };
-    private readonly TableLayoutPanel fields = new() { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Enabled = false };
+    private readonly TableLayoutPanel fields = new() { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink, Enabled = false };
     private readonly CancellationTokenSource lifetime = new();
     private ReminderSettings settings = new();
     private int currentIndex = -1;
@@ -38,7 +48,9 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     internal Func<bool>? ConfirmDeleteOverride { get; set; }
 
     internal AutomaticSmsPlanDialog(AutomaticSmsPlanStore store, ReminderSettingsStore settingsStore, string databaseScope,
-        IReadOnlyList<OfficeOption> officeChoices, string template, string initialOffice, string initialCategory)
+        IReadOnlyList<OfficeOption> officeChoices, string template, string initialOffice, string initialCategory,
+        string paymentDatabase = "", Func<string, CancellationToken, Task<DateTime>>? paymentClock = null,
+        AutomaticSmsMode initialMode = AutomaticSmsMode.Periodic)
     {
         this.store = store;
         this.settingsStore = settingsStore;
@@ -46,20 +58,27 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         initialTemplate = template;
         this.initialOffice = initialOffice;
         this.initialCategory = initialCategory;
+        this.paymentDatabase = paymentDatabase;
+        this.paymentClock = paymentClock;
+        this.initialMode = initialMode;
         Text = "Toplu SMS — Otomatik Gönderim Planları";
         Name = "automaticSmsPlanDialog";
         MinimumSize = new Size(920, 700);
-        Size = new Size(1100, 820);
+        Size = new Size(1100, 850);
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;
         MinimizeBox = false;
         category.Items.AddRange(MessageCategory.All.Where(item => item.Kind != MessageCategoryKind.MissingPhone).ToArray());
         balance.Items.AddRange(new object[] { "Yalnızca bakiyesi 0 ₺ olanlar", "Yalnızca borcu olanlar (> 0 ₺)", "Tüm bakiyeler" });
+        mode.Items.AddRange(new object[] { "Periyodik toplu SMS", "Yeni ödeme sonrası teşekkür" });
+        mode.SelectedIndexChanged += (_, _) => { if (!populating) UpdateModeControls(); };
+        receiptTemplate.Click += (_, _) => message.Text = PaymentThanksPlanner.DefaultTemplate;
         offices.Items.AddRange(officeChoices.Where(option => option.Code.Length > 0).ToArray());
         allOffices.CheckedChanged += (_, _) => offices.Enabled = !allOffices.Checked;
         message.Properties.MaxLength = 1000;
-        SmsMessageEditor editor = new(message, "automaticPlan") { Dock = DockStyle.Fill, MinimumSize = new Size(0, 220) };
+        SmsMessageEditor editor = messageEditor = new(message, "automaticPlan") { Dock = DockStyle.Fill, MinimumSize = new Size(0, 220) };
         editor.Report = text => status.Text = text;
+        message.EditValueChanged += (_, _) => { if (!populating) UpdateMessageSample(); };
         Button add = new() { Name = "automaticPlanAdd", Text = "+ Yeni Plan", AutoSize = true };
         Button delete = new() { Name = "automaticPlanDelete", Text = "− Sil", AutoSize = true };
         add.Click += (_, _) => AddPlan();
@@ -75,6 +94,10 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         AddField("Plan adı", planName);
         AddField("Plan durumu", planEnabled);
+        AddField("Gönderim koşulu", mode);
+        AddField("Nebim veritabanı", receiptDatabase);
+        AddField("Ödeme izleme", receiptSince, 42);
+        AddField("Ödeme şablonu", receiptTemplate);
         AddField("Ofis kapsamı", allOffices);
         AddField("Ofisleri seçin", offices, 92);
         AddField("Mesaj kategorisi", category);
@@ -87,14 +110,16 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         repeatRow.Controls.AddRange([repeat, new Label { Text = "günde bir / müşteri", AutoSize = true, Padding = new Padding(3, 6, 0, 0) }]);
         AddField("Tekrar süresi", repeatRow);
         int messageRow = fields.RowCount++;
-        fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 280));
         fields.Controls.Add(editor, 0, messageRow);
         fields.SetColumnSpan(editor, 2);
         TableLayoutPanel content = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 245));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         content.Controls.Add(left, 0, 0);
-        content.Controls.Add(fields, 1, 0);
+        Panel fieldScroll = new() { Dock = DockStyle.Fill, AutoScroll = true };
+        fieldScroll.Controls.Add(fields);
+        content.Controls.Add(fieldScroll, 1, 0);
         Button close = new() { Name = "automaticPlanClose", Text = "Kapat", AutoSize = true, DialogResult = DialogResult.Cancel };
         FlowLayoutPanel actions = new() { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
         actions.Controls.AddRange([close, save]);
@@ -121,8 +146,8 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
                 if (lifetime.IsCancellationRequested) return;
                 masterEnabled.Checked = settings.Enabled;
                 save.Enabled = masterEnabled.Enabled = add.Enabled = delete.Enabled = true;
-                if (plans.Count == 0) AddPlan();
-                else RebuildList(0);
+                if (plans.Count == 0 || initialMode == AutomaticSmsMode.PaymentThanks && plans.All(plan => plan.Mode != initialMode)) AddPlan();
+                else RebuildList(initialMode == AutomaticSmsMode.PaymentThanks ? plans.FindIndex(plan => plan.Mode == initialMode) : 0);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
             { status.Text = IntegrationText.Get("AutomaticPlanLoadError"); }
@@ -131,7 +156,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         FormClosing += (_, _) => lifetime.Cancel();
     }
 
-    private void AddField(string title, Control control, int height = 38)
+    private void AddField(string title, Control control, int height = 32)
     {
         int row = fields.RowCount++;
         fields.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
@@ -142,9 +167,14 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     private void CapturePlan()
     {
         if (currentIndex < 0 || populating) return;
+        AutomaticSmsMode selectedMode = (AutomaticSmsMode)Math.Max(0, mode.SelectedIndex);
+        string source = receiptDatabase.Text.Trim();
+        DateTime? since = plans[currentIndex].Mode == selectedMode && plans[currentIndex].ReceiptDatabase == source
+            ? plans[currentIndex].ReceiptSince : null;
         plans[currentIndex] = plans[currentIndex] with
         {
             Name = planName.Text.Trim(), Enabled = planEnabled.Checked,
+            Mode = selectedMode, ReceiptDatabase = source, ReceiptSince = since,
             AllOffices = allOffices.Checked,
             OfficeCodes = allOffices.Checked ? [] : offices.CheckedItems.Cast<OfficeOption>().Select(option => option.Code).ToArray(),
             CategoryKey = (category.SelectedItem as MessageCategory)?.Key ?? "AllCustomers", Balance = (SmsBalanceFilter)Math.Max(0, balance.SelectedIndex),
@@ -171,26 +201,82 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         fields.Enabled = currentIndex >= 0;
         if (currentIndex < 0) return;
         AutomaticSmsPlan plan = plans[currentIndex];
-        planName.Text = plan.Name;
-        planEnabled.Checked = plan.Enabled;
-        allOffices.Checked = plan.AllOffices;
-        for (int index = 0; index < offices.Items.Count; index++)
-            offices.SetItemChecked(index, plan.OfficeCodes.Contains(((OfficeOption)offices.Items[index]).Code));
-        category.SelectedItem = MessageCategory.Find(plan.CategoryKey);
-        balance.SelectedIndex = (int)plan.Balance;
-        from.Value = new DateTime(2000, 1, 1).Add(plan.StartTime.ToTimeSpan());
-        to.Value = new DateTime(2000, 1, 1).Add(plan.EndTime.ToTimeSpan());
-        repeat.Value = plan.RepeatDays;
-        message.Text = plan.Template;
+        populating = true;
+        try
+        {
+            planName.Text = plan.Name;
+            planEnabled.Checked = plan.Enabled;
+            allOffices.Checked = plan.AllOffices;
+            for (int index = 0; index < offices.Items.Count; index++)
+                offices.SetItemChecked(index, plan.OfficeCodes.Contains(((OfficeOption)offices.Items[index]).Code));
+            category.SelectedItem = MessageCategory.Find(plan.CategoryKey);
+            balance.SelectedIndex = (int)plan.Balance;
+            from.Value = new DateTime(2000, 1, 1).Add(plan.StartTime.ToTimeSpan());
+            to.Value = new DateTime(2000, 1, 1).Add(plan.EndTime.ToTimeSpan());
+            repeat.Value = plan.RepeatDays;
+            mode.SelectedIndex = (int)plan.Mode;
+            receiptDatabase.Text = plan.ReceiptDatabase.Length > 0 ? plan.ReceiptDatabase : paymentDatabase;
+            message.Text = plan.Template;
+        }
+        finally { populating = false; }
+        UpdateModeControls();
+    }
+
+    private void UpdateModeControls()
+    {
+        bool receipt = mode.SelectedIndex == (int)AutomaticSmsMode.PaymentThanks;
+        SetFieldVisible(receiptDatabase, receipt);
+        SetFieldVisible(receiptSince, receipt);
+        SetFieldVisible(receiptTemplate, receipt);
+        SetFieldVisible(category, !receipt);
+        SetFieldVisible(balance, !receipt);
+        category.Enabled = balance.Enabled = repeat.Enabled = !receipt;
+        receiptDatabase.Enabled = receiptTemplate.Enabled = receipt;
+        repeat.Visible = !receipt;
+        if (repeat.Parent is FlowLayoutPanel repeatPanel)
+            foreach (Label label in repeatPanel.Controls.OfType<Label>())
+                label.Text = receipt ? "Her ödeme fişi için yalnızca bir mesaj." : "günde bir / müşteri";
+        if (receipt)
+        {
+            category.SelectedItem = MessageCategory.Find("AllCustomers");
+            balance.SelectedIndex = (int)SmsBalanceFilter.Any;
+        }
+        DateTime? since = currentIndex >= 0 ? plans[currentIndex].ReceiptSince : null;
+        receiptSince.Text = !receipt ? "Ödeme fişi izlenmez; kayıtlı aralıklarla gönderilir."
+            : since is { } date ? $"{date:dd.MM.yyyy HH:mm:ss} sonrası oluşturulan fişler; fiş başına bir kez."
+            : "Kaydettiğiniz andan sonraki yeni ödemeler izlenir; eski fişler gönderilmez.";
+        messageEditor.SetPaymentFields(receipt);
+        UpdateMessageSample();
+    }
+
+    private void SetFieldVisible(Control control, bool visible)
+    {
+        int row = fields.GetRow(control);
+        fields.RowStyles[row].Height = visible ? control == receiptSince ? 42 : 32 : 0;
+        foreach (Control child in fields.Controls.Cast<Control>().Where(child => fields.GetRow(child) == row)) child.Visible = visible;
+    }
+
+    private void UpdateMessageSample()
+    {
+        try
+        {
+            SmsRecipient sample = new("C0001", "Ayşe Yılmaz", "01", "Merkez mağaza", "05321234567", 0, null);
+            string text = mode.SelectedIndex == (int)AutomaticSmsMode.PaymentThanks
+                ? SmsDraftService.RenderPayment(sample, message.Text, 1250m, "TL", DateTime.Today.AddHours(12), "ODM-0001")
+                : SmsDraftService.Render(sample, message.Text);
+            messageEditor.ShowSample(text);
+        }
+        catch (ArgumentException exception) { messageEditor.ShowSample(exception.Message, warning: true); }
     }
 
     private void AddPlan()
     {
         CapturePlan();
         if (plans.Count >= 100) { status.Text = "En fazla 100 plan kaydedilebilir."; return; }
-        plans.Add(new AutomaticSmsPlan { Name = $"Yeni Plan {plans.Count + 1}", DatabaseScope = databaseScope,
+        plans.Add(new AutomaticSmsPlan { Name = initialMode == AutomaticSmsMode.PaymentThanks ? $"Ödeme Teşekkürü {plans.Count + 1}" : $"Yeni Plan {plans.Count + 1}", DatabaseScope = databaseScope,
             Template = initialTemplate, OfficeCodes = initialOffice.Length == 0 ? [] : [initialOffice], CategoryKey = initialCategory,
-            Balance = MessageCategory.Find(initialCategory).Kind == MessageCategoryKind.DueRange ? SmsBalanceFilter.Positive : SmsBalanceFilter.Zero,
+            Mode = initialMode, ReceiptDatabase = paymentDatabase,
+            Balance = SmsBalanceFilter.Any,
             AllOffices = initialOffice.Length == 0,
             RepeatDays = settings.RepeatDays, StartTime = settings.StartTime, EndTime = settings.EndTime });
         RebuildList(plans.Count - 1);
@@ -215,7 +301,25 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         try
         {
             IReadOnlyList<AutomaticSmsPlan> all = await store.LoadAsync(lifetime.Token);
-            await store.SaveAsync([.. all.Where(plan => plan.DatabaseScope != databaseScope), .. plans], lifetime.Token);
+            List<AutomaticSmsPlan> saving = plans.ToList();
+            if (saving.Any(plan => plan.Mode == AutomaticSmsMode.PaymentThanks && plan.ReceiptSince is null))
+            {
+                if (saving.Any(plan => plan.Mode == AutomaticSmsMode.PaymentThanks && !BBSoftRepository.IsSafeIdentifier(plan.ReceiptDatabase)))
+                    throw new ArgumentException("Ödeme teşekkürü için Nebim veritabanı adını girin.");
+                if (paymentClock is null) throw new ArgumentException("Ödeme planını bağlı veritabanından açıp kaynak tablolarını doğrulayın.");
+                Dictionary<string, DateTime> starts = [];
+                for (int index = 0; index < saving.Count; index++)
+                    if (saving[index].Mode == AutomaticSmsMode.PaymentThanks && saving[index].ReceiptSince is null)
+                    {
+                        string source = saving[index].ReceiptDatabase;
+                        if (!starts.TryGetValue(source, out DateTime start))
+                            starts[source] = start = await paymentClock(source, lifetime.Token);
+                        saving[index] = saving[index] with { ReceiptSince = start };
+                    }
+            }
+            await store.SaveAsync([.. all.Where(plan => plan.DatabaseScope != databaseScope), .. saving], lifetime.Token);
+            plans.Clear();
+            plans.AddRange(saving);
             await settingsStore.SaveAsync(settings with { Enabled = masterEnabled.Checked,
                 DueRemindersEnabled = settings.Enabled && settings.DueRemindersEnabled }, lifetime.Token);
             if (!lifetime.IsCancellationRequested)
@@ -228,6 +332,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         catch (ArgumentException exception) { if (!IsDisposed) status.Text = exception.Message; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         { if (!IsDisposed) status.Text = IntegrationText.Get("AutomaticPlanSaveError"); }
+        catch (SqlException) { if (!IsDisposed) status.Text = "Ödeme izleme başlangıcı için sunucu saatine erişilemedi. Veritabanı bağlantısını kontrol edin."; }
         catch (OperationCanceledException) { }
         finally { if (!IsDisposed) save.Enabled = Enabled = true; }
     }

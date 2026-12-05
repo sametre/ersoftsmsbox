@@ -40,6 +40,16 @@ public partial class Form1
         internal SimpleButton DeselectAll { get; } = new();
         internal SmsMessageEditor Editor { get; set; } = null!;
         internal bool TemplatePopulating { get; set; }
+        internal int PageNumber { get; set; } = 1;
+        internal CustomerPage? LoadedPage { get; set; }
+        internal SimpleButton FirstPage { get; } = new();
+        internal SimpleButton PreviousPage { get; } = new();
+        internal SimpleButton NextPage { get; } = new();
+        internal SimpleButton LastPage { get; } = new();
+        internal SpinEdit PageNumberEdit { get; } = new();
+        internal ComboBoxEdit PageSize { get; } = new();
+        internal LabelControl PageInfo { get; } = new();
+        internal bool PagingPopulating { get; set; }
     }
 
     /// <summary>A template the composer picker offers: a category template, one of the user's own, or a preset.</summary>
@@ -107,6 +117,18 @@ public partial class Form1
         composer.View.FocusedRowChanged += (_, _) => InvalidateComposerPreview(composer);
         AttachGridSearch(composer.Key, composer.Search, composer.View, MatchesCustomer,
             () => LoadComposerCustomersAsync(composer), () => InvalidateComposerPreview(composer));
+        if (composer.Multiple)
+        {
+            gridSearches[composer.Key].ServerPaging = true;
+            composer.Search.EditValueChanged += (_, _) =>
+            {
+                composer.PageNumber = 1;
+                tabLoaded[composer.Key] = false;
+                UpdateBulkPager();
+            };
+            composer.SelectAll.Text = GetText("BulkSelectPage");
+            composer.SelectAll.ToolTip = GetText("BulkSelectPageTip");
+        }
 
         // Service line: which SMS provider and which Nebim/BBSoft database this screen uses.
         composer.ServiceStatus.Name = prefix + "ServiceStatus";
@@ -188,6 +210,7 @@ public partial class Form1
             MinimumSize = new Size(0, 300), Name = prefix + "Split"
         };
         split.Panel1.Controls.Add(composer.Grid);
+        if (composer.Multiple) split.Panel1.Controls.Add(CreateBulkPager());
         // The editor scrolls instead of squeezing the message box on small screens.
         Panel editorHost = new() { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(0, 500) };
         editorHost.Controls.Add(editor);
@@ -277,6 +300,7 @@ public partial class Form1
         composer.Grid.DataSource = null;
         tabLoaded[composer.Key] = false;
         if (gridSearches.TryGetValue(composer.Key, out GridSearch? search)) ResetSearchLoaded(search);
+        if (composer.Multiple) ResetBulkPager();
         InvalidateComposerPreview(composer);
     }
 
@@ -354,10 +378,12 @@ public partial class Form1
         bool ready = CanPrepareComposer(composer, recipients);
         composer.Prepare.Enabled = ready;
         composer.Send.Enabled = ready;
+        if (composer.Multiple) UpdateBulkPager();
     }
 
     private async Task LoadComposerCustomersAsync(SmsComposer composer)
     {
+        if (composer.Multiple) { await LoadBulkPageAsync(); return; }
         DatabaseSettings? settings = connectedDatabase;
         GridSearch search = gridSearches[composer.Key];
         await RunSearchLoadAsync(search, async (query, token) =>
@@ -510,5 +536,6 @@ public partial class Form1
         composer.Prepare.Enabled = ready;
         composer.Send.Enabled = ready;
         composer.Stop.Enabled = smsSending;
+        if (composer.Multiple) UpdateBulkPager();
     }
 }

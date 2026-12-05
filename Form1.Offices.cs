@@ -78,6 +78,7 @@ public partial class Form1
         AddOfficePage("Customers", CreateCustomersTab());
         AddOfficePage("PhoneBook", CreatePhoneBookTab());
         AddOfficePage("SentSms", CreateSentSmsTab());
+        AddOfficePage("AccountMovements", CreateAccountMovementsTab());
         AddOfficePage("Templates", CreateTemplatesTab());
         AddOfficePage("NewSms", CreateSmsComposer(singleSms));
         AddOfficePage("BulkSms", CreateSmsComposer(bulkSms));
@@ -248,6 +249,8 @@ public partial class Form1
         ConfigureToolbarButton(customerPrepare, "customerPrepare", "DatabasePrepare", "NewSms");
         customerList.Click += async (_, _) => await LoadCustomersAsync();
         customerPrepare.Click += PrepareCustomerDraft;
+        ConfigureToolbarButton(customerMovements, "customerMovements", "AccountMovements", "DeliveryReports");
+        customerMovements.Click += (_, _) => ShowCustomerMovements();
         ConfigureToolbarButton(customerReminderSave, "customerReminderSave", "TemplateSave", "Ready");
         customerReminderSave.Click += async (_, _) => await SaveCustomerReminderAsync();
 
@@ -313,7 +316,7 @@ public partial class Form1
 
         return CreateTabLayout("Customers",
             CreateToolbar(search, Labeled("DatabaseOffice", customerOffice, 200), Labeled("CustomerCategory", customerCategory, 200),
-                customerRequirePhone, customerList),
+                customerRequirePhone, customerList, customerMovements),
             split);
     }
 
@@ -518,6 +521,7 @@ public partial class Form1
             case "Customers": await LoadCustomersAsync(); break;
             case "PhoneBook": await LoadPhonesAsync(); break;
             case "SentSms": await LoadSentMessagesAsync(); break;
+            case "AccountMovements": FinanceCompletion = LoadAccountMovementsAsync(); await FinanceCompletion; break;
         }
     }
 
@@ -530,7 +534,7 @@ public partial class Form1
         }
         OfficeOption[] options = [new OfficeOption("", GetText("DatabaseAllOffices")),
             .. officeSummaries.Select(office => new OfficeOption(office.OfficeCode, office.OfficeDescription))];
-        foreach (ComboBoxEdit combo in new[] { customerOffice, phoneOffice, sentOffice, singleSms.Office, bulkSms.Office })
+        foreach (ComboBoxEdit combo in new[] { customerOffice, phoneOffice, sentOffice, singleSms.Office, bulkSms.Office, financeOffice })
         {
             combo.Properties.Items.Clear();
             combo.Properties.Items.AddRange(options);
@@ -547,6 +551,8 @@ public partial class Form1
             }
         }
         officeGrid.DataSource = officeSummaries.ToList();
+        financeDatabase.Text = screenSettings?.NebimDatabase ?? "";
+        financeGrid.DataSource = null;
         tabLoaded["Offices"] = connectedDatabase is not null;
         ClearComposerCustomers(singleSms);
         ClearComposerCustomers(bulkSms);
@@ -838,12 +844,15 @@ public partial class Form1
     {
         bool ready = !officeBusy && connectedDatabase is not null;
         officeRefresh.Enabled = customerList.Enabled = phoneList.Enabled = sentList.Enabled = ready;
+        financeList.Enabled = financeThanks.Enabled = ready;
+        customerMovements.Enabled = ready && customerView.DataRowCount > 0;
         officeShowCustomers.Enabled = ready && officeView.GetFocusedRow() is OfficeSummary;
         customerPrepare.Enabled = !officeBusy && gridSearches.TryGetValue("Customers", out GridSearch? customers) && customers.Selection is { Count: > 0 };
         phoneExport.Enabled = !officeBusy && phoneView.DataRowCount > 0;
         sentClearFilter.Enabled = !officeBusy && sentDetailGrid.DataSource is not null;
         // The search boxes stay usable while a list loads, so typing is never interrupted.
-        foreach (Control control in new Control[] { customerOffice, customerCategory, customerRequirePhone, phoneOffice, sentOffice, sentFrom, sentTo })
+        foreach (Control control in new Control[] { customerOffice, customerCategory, customerRequirePhone, phoneOffice, sentOffice, sentFrom, sentTo,
+            financeDatabase, financeCustomer, financeOffice, financeKind, financeFrom, financeTo })
         {
             control.Enabled = !officeBusy;
         }

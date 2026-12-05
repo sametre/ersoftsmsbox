@@ -207,6 +207,41 @@ internal sealed class BBSoftRepository
         using SqlCommand command = CreateCommand(connection,
             BuildCustomerQuery(useNebimBirthday ? filter.NebimDatabase : "", useBBSoftBirthday));
         command.Parameters.Add("@Take", SqlDbType.Int).Value = readAll ? int.MaxValue : PageSize + 1;
+        AddCustomerParameters(command, filter);
+        await using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        List<SmsRecipient> customers = [];
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) customers.Add(ReadCustomer(reader, birthday));
+
+        return readAll ? new Page<SmsRecipient>(customers.AsReadOnly(), false) : ToPage(customers);
+    }
+
+    internal async Task<CustomerPage> ReadCustomerPageAsync(DatabaseSettings settings, CustomerFilter filter,
+        CustomerPageRequest page, CancellationToken cancellationToken)
+    {
+        filter.Validate();
+        page.Validate();
+        bool birthday = filter.Category.Kind == MessageCategoryKind.Birthday;
+        await using SqlConnection connection = await OpenAsync(settings, cancellationToken).ConfigureAwait(false);
+        using SqlCommand command = CreateCommand(connection, BuildCustomerQuery(birthday ? filter.NebimDatabase : "",
+            birthday && filter.NebimDatabase.Length == 0, paged: true));
+        AddCustomerParameters(command, filter);
+        command.Parameters.Add("@Skip", SqlDbType.BigInt).Value = page.Skip;
+        command.Parameters.Add("@Take", SqlDbType.Int).Value = page.Size;
+        await using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        List<SmsRecipient> customers = [];
+        long total = 0;
+        int marker = reader.GetOrdinal("IsPageRow"), count = reader.GetOrdinal("TotalCount");
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            total = reader.GetInt64(count);
+            if (!reader.IsDBNull(marker)) customers.Add(ReadCustomer(reader, birthday));
+        }
+        return new(customers.AsReadOnly(), total, page.Number, page.Size);
+    }
+
+    private static void AddCustomerParameters(SqlCommand command, CustomerFilter filter)
+    {
+        bool birthday = filter.Category.Kind == MessageCategoryKind.Birthday;
         command.Parameters.Add("@Office", SqlDbType.NVarChar, 50).Value = filter.OfficeCode;
         AddSearchParameters(command, filter.Search);
         command.Parameters.Add("@RequirePhone", SqlDbType.Bit).Value = filter.RequirePhone || birthday
@@ -217,21 +252,16 @@ internal sealed class BBSoftRepository
         command.Parameters.Add("@MinDays", SqlDbType.Int).Value = (object?)filter.Category.MinDays ?? DBNull.Value;
         command.Parameters.Add("@MaxDays", SqlDbType.Int).Value = (object?)filter.Category.MaxDays ?? DBNull.Value;
         command.Parameters.Add("@BirthdayDays", SqlDbType.Int).Value = (object?)filter.Category.BirthdayWindowDays ?? DBNull.Value;
-        await using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        List<SmsRecipient> customers = [];
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            customers.Add(new SmsRecipient(ReadText(reader, 0), ReadText(reader, 1), ReadText(reader, 2), ReadText(reader, 3),
+    }
+
+    private static SmsRecipient ReadCustomer(SqlDataReader reader, bool birthday)
+        => new(ReadText(reader, 0), ReadText(reader, 1), ReadText(reader, 2), ReadText(reader, 3),
                 ReadText(reader, 4), ReadDecimal(reader, 6), ReadDate(reader, 7), ReadNullableInt(reader, 8), ReadInt(reader, 5),
                 reader.IsDBNull(9) ? null : ReadText(reader, 9), ReadDate(reader, 10), ReadInt(reader, 11), ReadInt(reader, 12) == 1,
                 birthday ? ReadDate(reader, reader.GetOrdinal("BirthDate")) : null,
                 birthday ? ReadNullableInt(reader, reader.GetOrdinal("DaysToBirthday")) : null,
                 ReadDate(reader, reader.GetOrdinal("LastPaymentDate")), ReadDate(reader, reader.GetOrdinal("DueDate")),
-                ReadDate(reader, reader.GetOrdinal("RecordedPaymentDate")), ReadDate(reader, reader.GetOrdinal("LastReminderDate"))));
-        }
-
-        return readAll ? new Page<SmsRecipient>(customers.AsReadOnly(), false) : ToPage(customers);
-    }
+                ReadDate(reader, reader.GetOrdinal("RecordedPaymentDate")), ReadDate(reader, reader.GetOrdinal("LastReminderDate")));
 
     internal async Task<Page<PhoneEntry>> ReadPhonesAsync(DatabaseSettings settings, string officeCode, string search,
         CancellationToken cancellationToken)
@@ -664,6 +694,9 @@ internal sealed class BBSoftRepository
         yield return ("Customers", BuildCustomerQuery(""));
         yield return ("CustomersWithBirthday", BuildCustomerQuery("NebimV3"));
         yield return ("CustomersWithBBSoftBirthday", BuildCustomerQuery("", true));
+        yield return ("CustomerPage", BuildCustomerQuery("", paged: true));
+        yield return ("CustomerPageWithBirthday", BuildCustomerQuery("NebimV3", paged: true));
+        yield return ("CustomerPageWithBBSoftBirthday", BuildCustomerQuery("", true, paged: true));
         yield return ("Phones", PhoneQuery);
         yield return ("SentSummary", SentSummaryQuery);
         yield return ("SentDetail", SentDetailQuery);
@@ -699,7 +732,7 @@ internal sealed class BBSoftRepository
         ORDER BY a.OfficeCode;
         """;
 
-    private static string BuildCustomerQuery(string nebimDatabase, bool bbsoftBirthday = false)
+    private static string BuildCustomerQuery(string nebimDatabase, bool bbsoftBirthday = false, bool paged = false)
     {
         bool hasNebim = nebimDatabase.Length > 0;
         bool hasBirthday = hasNebim || bbsoftBirthday;
@@ -731,6 +764,37 @@ internal sealed class BBSoftRepository
 
         string birthdayFilter = !hasBirthday ? "" : "AND (@BirthdayDays IS NULL OR DaysToBirthday <= @BirthdayDays)";
         string finalBirthdayColumns = hasBirthday ? ", BirthDate, DaysToBirthday" : "";
+
+        string columns = "CustomerCode, FullName, OfficeCode, OfficeDescription, Phone, PhoneCount, Debt, "
+            + "ReferenceDate, DaysOverdue, Stage, LastReminderDate, SentCount, LegalFollowUp, "
+            + "LastPaymentDate, DueDate, RecordedPaymentDate" + finalBirthdayColumns;
+        string conditions = $"""
+            WHERE (@Office = N'' OR OfficeCode = @Office)
+              AND {SearchCondition("CONCAT(CustomerCode, N' ', FullName, N' ', OfficeDescription)", "Phone")}
+              AND (@RequirePhone = 0 OR Phone <> N'')
+              AND (@MissingPhone = 0 OR Phone = N'')
+              AND (@IncludeLegal = 1 OR LegalFollowUp = 0)
+              AND (@DueOnly = 0 OR (Debt > 0 AND DueDate IS NOT NULL AND DaysOverdue IS NOT NULL))
+              AND (@MinDays IS NULL OR DaysOverdue >= @MinDays)
+              AND (@MaxDays IS NULL OR DaysOverdue <= @MaxDays)
+              {birthdayFilter}
+            """;
+        string select = paged ? $"""
+            , MatchingCustomers AS (SELECT {columns} FROM FinalData {conditions})
+            SELECT p.*, totals.TotalCount
+            FROM (SELECT COUNT_BIG(*) AS TotalCount FROM MatchingCustomers) AS totals
+            OUTER APPLY (
+                SELECT *, CAST(1 AS bit) AS IsPageRow FROM MatchingCustomers
+                ORDER BY OfficeCode, FullName, CustomerCode
+                OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY
+            ) AS p
+            ORDER BY p.OfficeCode, p.FullName, p.CustomerCode
+            OPTION (RECOMPILE);
+            """ : $"""
+            SELECT TOP (@Take) {columns} FROM FinalData {conditions}
+            ORDER BY OfficeCode, FullName, CustomerCode
+            OPTION (RECOMPILE);
+            """;
 
         return $"""
             WITH Phones AS (
@@ -783,21 +847,7 @@ internal sealed class BBSoftRepository
                             ELSE DATEDIFF(day, ReferenceDate, CAST(GETDATE() AS date)) END AS DaysOverdue
                 FROM BaseData
             )
-            SELECT TOP (@Take) CustomerCode, FullName, OfficeCode, OfficeDescription, Phone, PhoneCount, Debt,
-                   ReferenceDate, DaysOverdue, Stage, LastReminderDate, SentCount, LegalFollowUp,
-                   LastPaymentDate, DueDate, RecordedPaymentDate{finalBirthdayColumns}
-            FROM FinalData
-            WHERE (@Office = N'' OR OfficeCode = @Office)
-              AND {SearchCondition("CONCAT(CustomerCode, N' ', FullName, N' ', OfficeDescription)", "Phone")}
-              AND (@RequirePhone = 0 OR Phone <> N'')
-              AND (@MissingPhone = 0 OR Phone = N'')
-              AND (@IncludeLegal = 1 OR LegalFollowUp = 0)
-              AND (@DueOnly = 0 OR (Debt > 0 AND DueDate IS NOT NULL AND DaysOverdue IS NOT NULL))
-              AND (@MinDays IS NULL OR DaysOverdue >= @MinDays)
-              AND (@MaxDays IS NULL OR DaysOverdue <= @MaxDays)
-              {birthdayFilter}
-            ORDER BY OfficeCode, FullName, CustomerCode
-            OPTION (RECOMPILE);
+            {select}
             """;
     }
 

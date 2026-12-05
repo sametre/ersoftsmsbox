@@ -31,6 +31,7 @@ public partial class Form1
 
         /// <summary>True when the last load returned every matching row (no row limit was hit).</summary>
         internal bool LoadedComplete { get; set; }
+        internal bool ServerPaging { get; set; }
 
         internal string LoadStatus { get; set; } = "";
         internal System.Windows.Forms.Timer Timer { get; } = new() { Interval = 350 };
@@ -129,6 +130,7 @@ public partial class Form1
     {
         if (connectedDatabase is null || IsDisposed) return false;
         if (search.Loaded is null) return true;
+        if (search.ServerPaging) return !search.Query.SameAs(search.Loaded);
 
         return search.LoadedComplete ? !search.Query.Narrows(search.Loaded) : !search.Query.SameAs(search.Loaded);
     }

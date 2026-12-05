@@ -86,7 +86,8 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
         UriBuilder builder = Endpoint(settings);
         var query = HttpUtility.ParseQueryString(builder.Query);
         RemoveSendFields(query);
-        query["gsm"] = phone;
+        // The Ev Dünyası PHP bridge uses the domestic 05… form. Keep canonical 90… numbers in logs and other providers.
+        query["gsm"] = settings.UsesEvDunyasiEndpoint ? "0" + phone[2..] : phone;
         if (settings.IsAsmx)
         {
             query["username"] = settings.Username;

@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ersoft-production-release
+  cancel-in-progress: true
+
 jobs:
   build-and-deploy:
     # DevExpress yerel kurulumdan referanslandığı için DevExpress 25.1 kurulu Windows makinede çalışmalı.
@@ -96,9 +100,8 @@ jobs:
             New-Item -ItemType Directory -Force -Path installer_output | Out-Null
             & $iscc setup.iss
             if ($LASTEXITCODE -eq 0) {
-              $f = Get-ChildItem installer_output\*.exe | Select-Object -First 1
+              $f = Get-Item "installer_output\ERSoftSMSBox-Setup-v$ver.exe"
               echo "Setup EXE: $($f.Name) ($([math]::Round($f.Length/1MB,1)) MB)"
-              Rename-Item $f.FullName "ERSoftSMSBox-Setup-v$ver.exe"
             } else {
               Write-Error "Inno Setup derleme hatası"
             }
@@ -160,7 +163,8 @@ jobs:
           SERVER_URL: ${{ vars.UPDATE_SERVER_URL }}
           VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          $serverUrl = if ($env:SERVER_URL) { $env:SERVER_URL.TrimEnd('/') } else { "http://temasre.shop" }
+          $serverUrl = if ($env:SERVER_URL) { $env:SERVER_URL.TrimEnd('/') } else { "https://temasre.shop" }
+          if ($serverUrl -eq 'http://temasre.shop') { $serverUrl = 'https://temasre.shop' }
           $ver  = $env:VERSION
           $tag  = "${{ github.ref_name }}"
           $notesFile = "docs/release-notes/$ver.txt"
@@ -168,23 +172,38 @@ jobs:
           $notesField = if (Test-Path $notesFile) { "notes=<$notesFile" } else { "notes=GitHub Actions ile otomatik derlendi. Tag: $tag" }
 
           # curl.exe kullan - multipart için en güvenilir yöntem
-          $result = curl.exe -s -S -m 600 -X POST "$serverUrl/upload" `
-            -H "X-Upload-Key: $($env:UPLOAD_SECRET)" `
-            -F "version=$ver" `
-            -F $notesField `
-            -F "package=@ERSoftSMSBox.zip;type=application/zip"
-          if ($LASTEXITCODE -ne 0) { Write-Error "Yükleme isteği gönderilemedi (curl $LASTEXITCODE)"; exit 1 }
+          $headerFile = Join-Path $env:RUNNER_TEMP ('upload-' + [guid]::NewGuid().ToString('N') + '.txt')
+          try {
+            [IO.File]::WriteAllText($headerFile, "X-Upload-Key: $($env:UPLOAD_SECRET)", [Text.UTF8Encoding]::new($false))
+            $result = curl.exe -s -S -m 600 -X POST "$serverUrl/upload" `
+              -H "@$headerFile" `
+              -F "version=$ver" `
+              -F $notesField `
+              -F "package=@ERSoftSMSBox.zip;type=application/zip"
+            if ($LASTEXITCODE -ne 0) { throw "Yükleme isteği gönderilemedi (curl $LASTEXITCODE)" }
+          } finally {
+            Remove-Item -LiteralPath $headerFile -Force -ErrorAction SilentlyContinue
+          }
 
           $json = $null
           try { $json = $result | ConvertFrom-Json } catch { }
           if (-not $json -or -not $json.ok) { Write-Error "Yükleme başarısız: $result"; exit 1 }
           Write-Host "✓ Sürüm $($json.version) sunucuya yüklendi ($([math]::Round($json.size/1MB,1)) MB)"
 
+          $headers = @{ 'X-App-Key' = $env:APP_KEY }
+          $info = Invoke-RestMethod "$serverUrl/version" -Headers $headers -TimeoutSec 30
+          if ($info.version -ne $ver) { throw "/version beklenen $ver yerine '$($info.version)' döndürdü" }
+          Write-Host "✓ /version artık $ver döndürüyor"
+          $verifiedZip = Join-Path $env:RUNNER_TEMP ('verify-' + [guid]::NewGuid().ToString('N') + '.zip')
           try {
-            $info = Invoke-RestMethod "$serverUrl/version" -Headers @{ 'X-App-Key' = $env:APP_KEY } -TimeoutSec 20
-            if ($info.version -eq $ver) { Write-Host "✓ /version artık $ver döndürüyor" }
-            else { Write-Warning "/version beklenen $ver yerine '$($info.version)' döndürdü" }
-          } catch { Write-Warning "/version doğrulanamadı: $($_.Exception.Message)" }
+            Invoke-WebRequest "$serverUrl/download/latest" -Headers $headers -OutFile $verifiedZip -TimeoutSec 120
+            if ((Get-FileHash -LiteralPath $verifiedZip -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath 'ERSoftSMSBox.zip' -Algorithm SHA256).Hash) {
+              throw 'Sunucudan indirilen paket yayımlanan dosyayla eşleşmiyor.'
+            }
+            Write-Host '✓ İndirilen güncelleme paketinin SHA256 özeti doğrulandı'
+          } finally {
+            Remove-Item -LiteralPath $verifiedZip -Force -ErrorAction SilentlyContinue
+          }
 
       - name: GitHub Release oluştur
         continue-on-error: true

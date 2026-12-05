@@ -10,12 +10,12 @@ namespace ERSoftSMSBox.Tests;
 public class AutomaticSmsPlannerTests
 {
     private static readonly DateTime Now = new(2026, 12, 5, 12, 0, 0);
-    private static AutomaticSmsPlan Plan() => new() { Name = "Sıfır bakiye", DatabaseScope = "db", Template = "Sayın {AdSoyad}: {Borc} TL" };
+    private static AutomaticSmsPlan Plan() => new() { Name = "Sıfır bakiye", DatabaseScope = "db", Balance = SmsBalanceFilter.Zero, Template = "Sayın {AdSoyad}: {Borc} TL" };
     private static SmsRecipient Customer(string code, decimal debt = 0, string office = "01", string phone = "05321234567")
         => new(code, "Ali", office, "Mağaza " + office, phone, debt, Now.AddDays(-5), 5, DueDate: Now.AddDays(-5));
 
     [Test]
-    public void DefaultPlanSendsOnlyToZeroBalancesIncludingPersonalizedOfficeAndBalance()
+    public void ExplicitZeroBalanceFilterSendsOnlyToZeroBalancesIncludingPersonalizedOfficeAndBalance()
     {
         var plan = AutomaticSmsPlanner.BuildPlan([Customer("zero"), Customer("debt", 100, phone: "05339876543"),
             Customer("credit", -100, phone: "05341112233")], Plan(), [], Now, "db");

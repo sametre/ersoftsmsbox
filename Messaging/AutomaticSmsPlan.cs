@@ -5,6 +5,7 @@ using ERSoftSMSBox.Integrations;
 namespace ERSoftSMSBox.Messaging;
 
 public enum SmsBalanceFilter { Zero, Positive, Any }
+public enum AutomaticSmsMode { Periodic, PaymentThanks }
 
 public sealed record AutomaticSmsPlan
 {
@@ -16,12 +17,16 @@ public sealed record AutomaticSmsPlan
     public string[] OfficeCodes { get; init; } = [];
     public bool AllOffices { get; init; } = true;
     public string CategoryKey { get; init; } = "AllCustomers";
-    public SmsBalanceFilter Balance { get; init; } = SmsBalanceFilter.Zero;
+    public SmsBalanceFilter Balance { get; init; } = SmsBalanceFilter.Any;
+    public int BalancePolicyVersion { get; init; }
     public string Template { get; init; } = "";
     public TimeOnly StartTime { get; init; } = new(10, 0);
     public TimeOnly EndTime { get; init; } = new(18, 0);
     public int RepeatDays { get; init; } = 3;
-    public override string ToString() => (Enabled ? "● " : "○ ") + Name;
+    public AutomaticSmsMode Mode { get; init; }
+    public string ReceiptDatabase { get; init; } = "";
+    public DateTime? ReceiptSince { get; init; }
+    public override string ToString() => (Enabled ? "● " : "○ ") + Name + (Mode == AutomaticSmsMode.PaymentThanks ? " — ödeme teşekkürü" : "");
 
     public void Validate()
     {
@@ -36,12 +41,19 @@ public sealed record AutomaticSmsPlan
             throw new ArgumentException(IntegrationText.Get("AutomaticPlanInvalid"));
         if (kind == MessageCategoryKind.DueRange && Balance == SmsBalanceFilter.Zero)
             throw new ArgumentException("Vadeli kategorilerde yalnızca borçlu müşteriler bulunur. Bakiye koşulunu Borcu olanlar veya Tüm bakiyeler olarak seçin.");
+        if (!Enum.IsDefined(Mode) || Mode == AutomaticSmsMode.PaymentThanks
+            && (string.IsNullOrWhiteSpace(ReceiptDatabase) || !Data.BBSoftRepository.IsSafeIdentifier(ReceiptDatabase)
+                || ReceiptSince is null || CategoryKey != "AllCustomers" || Balance != SmsBalanceFilter.Any))
+            throw new ArgumentException("Ödeme teşekkürü için Nebim veritabanını, başlangıç zamanını ve Tüm müşteriler/Tüm bakiyeler kapsamını kontrol edin.");
         SmsDraftService.ValidateTemplate(Template);
+        if (Mode != AutomaticSmsMode.PaymentThanks && SmsDraftService.PaymentPlaceholders.Any(field => Template.Contains(field, StringComparison.Ordinal)))
+            throw new ArgumentException("Ödeme alanları içeren şablon için Yeni ödeme sonrası teşekkür modunu seçin.");
     }
 }
 
 internal sealed class AutomaticSmsPlanStore(string? filePath = null)
 {
+    private const int CurrentBalancePolicyVersion = 1;
     private readonly string filePath = filePath ?? Path.Combine(ReminderRunStore.DirectoryPath, "automatic-sms-plans.json");
     internal async Task<IReadOnlyList<AutomaticSmsPlan>> LoadAsync(CancellationToken token = default)
     {
@@ -50,6 +62,9 @@ internal sealed class AutomaticSmsPlanStore(string? filePath = null)
         await using FileStream stream = File.OpenRead(filePath);
         List<AutomaticSmsPlan> plans = await JsonSerializer.DeserializeAsync<List<AutomaticSmsPlan>>(stream, cancellationToken: token).ConfigureAwait(false)
             ?? throw new InvalidDataException(IntegrationText.Get("AutomaticPlanInvalid"));
+        // Older plans defaulted to zero balances. The new default includes paid and debtor customers alike.
+        plans = plans.Select(plan => plan is not null && plan.BalancePolicyVersion < CurrentBalancePolicyVersion
+            ? plan with { Balance = SmsBalanceFilter.Any, BalancePolicyVersion = CurrentBalancePolicyVersion } : plan!).ToList();
         Validate(plans);
         return plans;
     }
@@ -70,7 +85,8 @@ internal sealed class AutomaticSmsPlanStore(string? filePath = null)
         string temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(plans, new JsonSerializerOptions { WriteIndented = true }), token).ConfigureAwait(false);
+            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(plans.Select(plan => plan with { BalancePolicyVersion = CurrentBalancePolicyVersion }),
+                new JsonSerializerOptions { WriteIndented = true }), token).ConfigureAwait(false);
             File.Move(temporary, filePath, true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }

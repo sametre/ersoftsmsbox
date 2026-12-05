@@ -14,7 +14,11 @@ public partial class Form1
     private ReminderRunStore reminderRuns = new();
     internal Func<DateTime> AutomaticClock { get; set; } = () => ReminderPlanner.Now;
     internal Func<DatabaseSettings, CustomerFilter, CancellationToken, Task<Page<SmsRecipient>>>? AutomaticCustomerReader { get; set; }
-    internal void UseAutomaticDatabase(DatabaseSettings database) => connectedDatabase = database;
+    internal void UseAutomaticDatabase(DatabaseSettings database)
+    {
+        connectedDatabase = database;
+        UpdateOfficeControls();
+    }
     private Task<Page<SmsRecipient>> ReadAutomaticCustomersAsync(DatabaseSettings database, CustomerFilter filter, CancellationToken token)
         => AutomaticCustomerReader?.Invoke(database, filter, token) ?? repository.ReadCustomersAsync(database, filter, token, readAll: true);
     private System.Windows.Forms.Timer? reminderTimer;
@@ -83,7 +87,7 @@ public partial class Form1
 
     internal async Task CheckAutomaticRemindersAsync()
     {
-        if (IsDisposed || reminderBusy || smsSending) return;
+        if (IsDisposed || reminderBusy || smsSending || apiTestInProgress) return;
         reminderBusy = true;
         using CancellationTokenSource cancellation = new();
         reminderOperation = cancellation;
@@ -122,7 +126,7 @@ public partial class Form1
             smsSendOperation = cancellation;
             UpdateSmsSendControls();
             bulkRan = await RunAutomaticBulkPlansAsync(database, ready, cancellation.Token);
-            if (!dueReady || cancellation.IsCancellationRequested || connectedDatabase != database) return;
+            if (!dueReady || cancellation.IsCancellationRequested || connectedDatabase != database || apiTestInProgress) return;
             DateTime started = AutomaticClock();
             run = new ReminderRun(started, started, window, GetText("ReminderRunRunning"), 0, 0, 0, 0, 0, "");
             EyfelSoftSettings providerSettings = await apiSettingsProvider.LoadSettingsAsync(cancellation.Token);
@@ -144,12 +148,13 @@ public partial class Form1
             SmsSendService automaticSender = new(apiSettingsProvider, apiSettingsHttpClient, smsLogStore) { Clock = AutomaticClock };
             foreach (SmsOutgoing[] batch in outgoing.Chunk(SmsSendService.MaxBatchSize))
             {
-                if (cancellation.IsCancellationRequested || connectedDatabase != database
+                if (cancellation.IsCancellationRequested || connectedDatabase != database || apiTestInProgress
                     || !ReminderPlanner.InWindow(settings, AutomaticClock())) break;
                 SmsSendPlan plan = await automaticSender.PlanAsync(batch, cancellation.Token);
                 SmsSendSummary summary = await automaticSender.SendAsync(plan.ToSend,
                     plan.Duplicates.Select(message => automaticSender.NotSent(message, GetText("SmsDuplicateSkipped"))).ToArray(),
-                    null, cancellation.Token, () => !IsDisposed && connectedDatabase == database && ReminderPlanner.InWindow(settings, AutomaticClock()));
+                    null, cancellation.Token, () => !IsDisposed && !apiTestInProgress && connectedDatabase == database && ReminderPlanner.InWindow(settings, AutomaticClock()),
+                    () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"));
                 run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
                     Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
                 await reminderRuns.SaveAsync(run);
@@ -211,9 +216,12 @@ public partial class Form1
                 UpdateSmsSendControls();
                 if (run is not null || bulkRan)
                 {
+                    tabLoaded["AccountMovements"] = false;
                     deliveryLoaded = false;
                     InvalidateDashboard();
                     if (deliveryPanel.Visible && !deliveryBusy) DeliveryReportCompletion = LoadDeliveryReportAsync();
+                    if (activeOfficePageKey == "AccountMovements" && officesPanel.Visible && !officeBusy)
+                        FinanceCompletion = LoadAccountMovementsAsync();
                 }
             }
         }

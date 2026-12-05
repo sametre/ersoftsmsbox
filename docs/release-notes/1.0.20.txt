@@ -1,0 +1,11 @@
+ERSoftSMSBox 1.0.20
+
+- Toplu SMS müşteri listesine veritabanından sayfalama eklendi. Önceki 2.000 kayıt sınırı bu ekranda kaldırıldı; her istekte yalnızca seçilen sayfa okunur. Yeni SMS, diğer listeler ve otomatik gönderim planlarının okuma kapsamı korunur.
+- Listenin altından ilk, önceki, sonraki ve son sayfaya geçilebilir; sayfa numarası doğrudan girilebilir. Sayfa boyutu 50, 100, 250 veya 500 kayıt olarak seçilir; varsayılan 100'dür.
+- Sayfa bilgisi, gösterilen kayıt aralığını, filtreye uyan toplam müşteri sayısını ve tüm sayfalarda seçilmiş alıcı sayısını gösterir. Sonuç yoksa 0 kayıt gösterilir ve gezinme düğmeleri pasif olur.
+- Üstteki arama alanı tüm eşleşen kayıtları tarar. Arama, ofis, kategori veya sayfa boyutu değişince ilk sayfaya dönülür. Yeni arama sürerken eski bir sayfa isteğinin sonucu yeni sonuçların üzerine yazılmaz.
+- Sayfa değiştirirken alıcı seçimleri korunur. Sayfayı Seç yalnız açık sayfadaki görünen satırları ekler; Seçimi Kaldır bütün sayfalardaki seçimleri temizler. Ofis veya kategori değişince önceki kapsamın seçimleri de temizlenir.
+- Aynı müşteri/ofis tekrar yüklendiğinde seçili satırın güncel telefon ve borç bilgisi kullanılır; eski ve yeni satır ayrı alıcı olarak sayılmaz. SMS önizlemesi tüm sayfalardan seçilen alıcıları kapsar.
+- Tek elle gönderimde mevcut 500 alıcı sınırı korunur. Birden fazla sayfada 500'den fazla alıcı seçilirse açıklama gösterilir; önizleme ve gönderim düğmeleri seçim azaltılıncaya kadar pasif kalır. Sayfa değiştirmek veya listelemek SMS göndermez.
+- Gösterilen toplam kayıt sayısı üstteki arama, ofis ve kategori filtrelerine aittir. Sütun başlığındaki yerel filtre/sıralama yalnız açık sayfanın satırlarına uygulanır.
+- Önceki ödeme teşekkürü, cari hareket ve test SMS düzeltmeleri bu sürümde de bulunur. Canlı veritabanı erişimi olmadan SQL yürütmesi veya gerçek SMS teslimi doğrulanmış sayılmaz.

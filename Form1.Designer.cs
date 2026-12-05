@@ -15,6 +15,7 @@
         {
             if (disposing && (components != null))
             {
+                if (ConnectDatabaseOnStartup) ContinuousRunSupport.PreventSleep(false);
                 components.Dispose();
             }
             base.Dispose(disposing);

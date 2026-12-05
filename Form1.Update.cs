@@ -239,6 +239,7 @@ public partial class Form1
 
         string script = CreateUpdateScript(zipPath, installDir, exePath, extractDir, pid);
         File.WriteAllText(scriptPath, script, System.Text.Encoding.UTF8);
+        ContinuousRunSupport.PauseForUpdate();
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
             FileName = "powershell.exe",

@@ -6,13 +6,27 @@ namespace ERSoftSMSBox;
 
 internal sealed partial class ReminderSettingsDialog : Form
 {
-    private readonly ReminderSettingsStore store = new();
+    private readonly ReminderSettingsStore store;
+    private ReminderSettings loadedSettings = new();
+    private readonly CheckBox automaticEnabled = new() { Name = "reminderEnabled", Text = "Otomatik SMS gönderimi açık", AutoSize = true };
+    private readonly CheckBox dueEnabled = new() { Name = "reminderDueEnabled", Text = "Vadeli hatırlatmalar da etkin", AutoSize = true };
+    private readonly CheckBox startupEnabled = new() { Name = "reminderStartupEnabled", Text = "Windows ile başlat ve kapanırsa yeniden aç", AutoSize = true };
     private readonly CancellationTokenSource lifetime = new();
     private bool resourcesDisposed;
 
-    internal ReminderSettingsDialog()
+    internal ReminderSettingsDialog(ReminderSettingsStore? store = null)
     {
+        this.store = store ?? new ReminderSettingsStore();
         InitializeComponent();
+        fields.RowCount = 6;
+        foreach (CheckBox toggle in new[] { automaticEnabled, dueEnabled, startupEnabled })
+        {
+            int row = fields.RowStyles.Count;
+            fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            fields.Controls.Add(toggle, 1, row);
+        }
+        MinimumSize = new Size(680, 560);
+        ClientSize = new Size(680, 560);
         Text = AccessibleName = IntegrationText.Get("ReminderSettingsTitle");
         description.Text = AccessibleDescription = IntegrationText.Get("ReminderSettingsDescription");
         repeatLabel.Text = repeatDays.AccessibleName = IntegrationText.Get("ReminderRepeatDays");
@@ -34,11 +48,15 @@ internal sealed partial class ReminderSettingsDialog : Form
         try
         {
             ReminderSettings settings = await store.LoadAsync(lifetime.Token);
+            loadedSettings = settings;
             if (lifetime.IsCancellationRequested)
             {
                 return;
             }
             repeatDays.Value = settings.RepeatDays;
+            automaticEnabled.Checked = settings.Enabled;
+            dueEnabled.Checked = settings.DueRemindersEnabled;
+            startupEnabled.Checked = settings.StartWithWindows;
             DateOnly date = new(2000, 1, 1);
             startTime.Value = date.ToDateTime(settings.StartTime);
             endTime.Value = date.ToDateTime(settings.EndTime);
@@ -61,8 +79,11 @@ internal sealed partial class ReminderSettingsDialog : Form
         SetStatus("ReminderSettingsSaving");
         try
         {
-            ReminderSettings settings = new()
+            ReminderSettings settings = loadedSettings with
             {
+                Enabled = automaticEnabled.Checked,
+                DueRemindersEnabled = dueEnabled.Checked,
+                StartWithWindows = startupEnabled.Checked,
                 RepeatDays = decimal.ToInt32(repeatDays.Value),
                 StartTime = new TimeOnly(startTime.Value.Hour, startTime.Value.Minute),
                 EndTime = new TimeOnly(endTime.Value.Hour, endTime.Value.Minute)

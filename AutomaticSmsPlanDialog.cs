@@ -1,0 +1,241 @@
+using System.Text.Json;
+using DevExpress.XtraEditors;
+using ERSoftSMSBox.Data;
+using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
+using ComboBox = System.Windows.Forms.ComboBox;
+
+namespace ERSoftSMSBox;
+
+internal sealed class AutomaticSmsPlanDialog : XtraForm
+{
+    private readonly AutomaticSmsPlanStore store;
+    private readonly ReminderSettingsStore settingsStore;
+    private readonly string databaseScope;
+    private readonly string initialTemplate;
+    private readonly string initialOffice;
+    private readonly string initialCategory;
+    private readonly List<AutomaticSmsPlan> plans = [];
+    private readonly ListBox list = new() { Name = "automaticPlanList", Dock = DockStyle.Fill };
+    private readonly TextBox planName = new() { Name = "automaticPlanName", Dock = DockStyle.Fill, MaxLength = 100 };
+    private readonly CheckBox planEnabled = new() { Name = "automaticPlanEnabled", Text = "Bu plan etkin", AutoSize = true };
+    private readonly CheckBox masterEnabled = new() { Name = "automaticMasterEnabled", Text = "Otomatik SMS gönderimi açık", AutoSize = true };
+    private readonly CheckBox allOffices = new() { Name = "automaticAllOffices", Text = "Tüm ofislere gönder", AutoSize = true };
+    private readonly CheckedListBox offices = new() { Name = "automaticPlanOffices", Dock = DockStyle.Fill, CheckOnClick = true, Height = 86 };
+    private readonly ComboBox category = new() { Name = "automaticPlanCategory", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly ComboBox balance = new() { Name = "automaticPlanBalance", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly DateTimePicker from = new() { Name = "automaticPlanFrom", Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 90 };
+    private readonly DateTimePicker to = new() { Name = "automaticPlanTo", Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 90 };
+    private readonly NumericUpDown repeat = new() { Name = "automaticPlanRepeat", Minimum = 1, Maximum = 365, Width = 65 };
+    private readonly MemoEdit message = new() { Name = "automaticPlanMessage", Dock = DockStyle.Fill };
+    private readonly Label status = new() { Name = "automaticPlanStatus", AutoSize = true, Dock = DockStyle.Fill };
+    private readonly Button save = new() { Name = "automaticPlanSave", Text = "Kaydet", AutoSize = true, Height = 32 };
+    private readonly TableLayoutPanel fields = new() { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Enabled = false };
+    private readonly CancellationTokenSource lifetime = new();
+    private ReminderSettings settings = new();
+    private int currentIndex = -1;
+    private bool populating;
+    internal Func<bool>? ConfirmDeleteOverride { get; set; }
+
+    internal AutomaticSmsPlanDialog(AutomaticSmsPlanStore store, ReminderSettingsStore settingsStore, string databaseScope,
+        IReadOnlyList<OfficeOption> officeChoices, string template, string initialOffice, string initialCategory)
+    {
+        this.store = store;
+        this.settingsStore = settingsStore;
+        this.databaseScope = databaseScope;
+        initialTemplate = template;
+        this.initialOffice = initialOffice;
+        this.initialCategory = initialCategory;
+        Text = "Toplu SMS — Otomatik Gönderim Planları";
+        Name = "automaticSmsPlanDialog";
+        MinimumSize = new Size(920, 700);
+        Size = new Size(1100, 820);
+        StartPosition = FormStartPosition.CenterParent;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        category.Items.AddRange(MessageCategory.All.Where(item => item.Kind != MessageCategoryKind.MissingPhone).ToArray());
+        balance.Items.AddRange(new object[] { "Yalnızca bakiyesi 0 ₺ olanlar", "Yalnızca borcu olanlar (> 0 ₺)", "Tüm bakiyeler" });
+        offices.Items.AddRange(officeChoices.Where(option => option.Code.Length > 0).ToArray());
+        allOffices.CheckedChanged += (_, _) => offices.Enabled = !allOffices.Checked;
+        message.Properties.MaxLength = 1000;
+        SmsMessageEditor editor = new(message, "automaticPlan") { Dock = DockStyle.Fill, MinimumSize = new Size(0, 220) };
+        editor.Report = text => status.Text = text;
+        Button add = new() { Name = "automaticPlanAdd", Text = "+ Yeni Plan", AutoSize = true };
+        Button delete = new() { Name = "automaticPlanDelete", Text = "− Sil", AutoSize = true };
+        add.Click += (_, _) => AddPlan();
+        delete.Click += async (_, _) => await DeletePlanAsync();
+        list.SelectedIndexChanged += (_, _) => SelectPlan();
+        save.Click += async (_, _) => await SaveAsync();
+        FlowLayoutPanel listButtons = new() { Dock = DockStyle.Top, AutoSize = true };
+        listButtons.Controls.AddRange([add, delete]);
+        Panel left = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 10, 0) };
+        left.Controls.Add(list);
+        left.Controls.Add(listButtons);
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        AddField("Plan adı", planName);
+        AddField("Plan durumu", planEnabled);
+        AddField("Ofis kapsamı", allOffices);
+        AddField("Ofisleri seçin", offices, 92);
+        AddField("Mesaj kategorisi", category);
+        AddField("Bakiye koşulu", balance);
+        FlowLayoutPanel timeRow = new() { AutoSize = true, Dock = DockStyle.Fill };
+        timeRow.Controls.AddRange([from, new Label { Text = "–", AutoSize = true, Padding = new Padding(3, 6, 3, 0) }, to,
+            new Label { Text = "Türkiye saati", AutoSize = true, Padding = new Padding(3, 6, 0, 0) }]);
+        AddField("Gönderim saatleri", timeRow);
+        FlowLayoutPanel repeatRow = new() { AutoSize = true, Dock = DockStyle.Fill };
+        repeatRow.Controls.AddRange([repeat, new Label { Text = "günde bir / müşteri", AutoSize = true, Padding = new Padding(3, 6, 0, 0) }]);
+        AddField("Tekrar süresi", repeatRow);
+        int messageRow = fields.RowCount++;
+        fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        fields.Controls.Add(editor, 0, messageRow);
+        fields.SetColumnSpan(editor, 2);
+        TableLayoutPanel content = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 245));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        content.Controls.Add(left, 0, 0);
+        content.Controls.Add(fields, 1, 0);
+        Button close = new() { Name = "automaticPlanClose", Text = "Kapat", AutoSize = true, DialogResult = DialogResult.Cancel };
+        FlowLayoutPanel actions = new() { AutoSize = true, Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+        actions.Controls.AddRange([close, save]);
+        TableLayoutPanel root = new() { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 5 };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(masterEnabled, 0, 0);
+        root.Controls.Add(new Label { Text = "Her plan için ofisleri, bakiye koşulunu, şablonu ve saatleri ayrı seçin. Kaydet ile plan kalıcı olur. Sonuçlar Teslimat Raporları'na yazılır.", AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 12) }, 0, 1);
+        root.Controls.Add(content, 0, 2);
+        root.Controls.Add(status, 0, 3);
+        root.Controls.Add(actions, 0, 4);
+        Controls.Add(root);
+        save.Enabled = masterEnabled.Enabled = add.Enabled = delete.Enabled = false;
+        Shown += async (_, _) =>
+        {
+            try
+            {
+                plans.AddRange((await store.LoadAsync(lifetime.Token)).Where(plan => plan.DatabaseScope == databaseScope));
+                settings = await settingsStore.LoadAsync(lifetime.Token);
+                if (lifetime.IsCancellationRequested) return;
+                masterEnabled.Checked = settings.Enabled;
+                save.Enabled = masterEnabled.Enabled = add.Enabled = delete.Enabled = true;
+                if (plans.Count == 0) AddPlan();
+                else RebuildList(0);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            { status.Text = IntegrationText.Get("AutomaticPlanLoadError"); }
+            catch (OperationCanceledException) { }
+        };
+        FormClosing += (_, _) => lifetime.Cancel();
+    }
+
+    private void AddField(string title, Control control, int height = 38)
+    {
+        int row = fields.RowCount++;
+        fields.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+        fields.Controls.Add(new Label { Text = title, AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, 0, row);
+        fields.Controls.Add(control, 1, row);
+    }
+
+    private void CapturePlan()
+    {
+        if (currentIndex < 0 || populating) return;
+        plans[currentIndex] = plans[currentIndex] with
+        {
+            Name = planName.Text.Trim(), Enabled = planEnabled.Checked,
+            AllOffices = allOffices.Checked,
+            OfficeCodes = allOffices.Checked ? [] : offices.CheckedItems.Cast<OfficeOption>().Select(option => option.Code).ToArray(),
+            CategoryKey = (category.SelectedItem as MessageCategory)?.Key ?? "AllCustomers", Balance = (SmsBalanceFilter)Math.Max(0, balance.SelectedIndex),
+            Template = message.Text, StartTime = TimeOnly.FromDateTime(from.Value), EndTime = TimeOnly.FromDateTime(to.Value), RepeatDays = (int)repeat.Value
+        };
+    }
+
+    private void RebuildList(int index)
+    {
+        populating = true;
+        list.Items.Clear();
+        list.Items.AddRange(plans.ToArray());
+        currentIndex = -1;
+        list.SelectedIndex = plans.Count == 0 ? -1 : Math.Clamp(index, 0, plans.Count - 1);
+        populating = false;
+        SelectPlan();
+    }
+
+    private void SelectPlan()
+    {
+        if (populating) return;
+        CapturePlan();
+        currentIndex = list.SelectedIndex;
+        fields.Enabled = currentIndex >= 0;
+        if (currentIndex < 0) return;
+        AutomaticSmsPlan plan = plans[currentIndex];
+        planName.Text = plan.Name;
+        planEnabled.Checked = plan.Enabled;
+        allOffices.Checked = plan.AllOffices;
+        for (int index = 0; index < offices.Items.Count; index++)
+            offices.SetItemChecked(index, plan.OfficeCodes.Contains(((OfficeOption)offices.Items[index]).Code));
+        category.SelectedItem = MessageCategory.Find(plan.CategoryKey);
+        balance.SelectedIndex = (int)plan.Balance;
+        from.Value = new DateTime(2000, 1, 1).Add(plan.StartTime.ToTimeSpan());
+        to.Value = new DateTime(2000, 1, 1).Add(plan.EndTime.ToTimeSpan());
+        repeat.Value = plan.RepeatDays;
+        message.Text = plan.Template;
+    }
+
+    private void AddPlan()
+    {
+        CapturePlan();
+        if (plans.Count >= 100) { status.Text = "En fazla 100 plan kaydedilebilir."; return; }
+        plans.Add(new AutomaticSmsPlan { Name = $"Yeni Plan {plans.Count + 1}", DatabaseScope = databaseScope,
+            Template = initialTemplate, OfficeCodes = initialOffice.Length == 0 ? [] : [initialOffice], CategoryKey = initialCategory,
+            Balance = MessageCategory.Find(initialCategory).Kind == MessageCategoryKind.DueRange ? SmsBalanceFilter.Positive : SmsBalanceFilter.Zero,
+            AllOffices = initialOffice.Length == 0,
+            RepeatDays = settings.RepeatDays, StartTime = settings.StartTime, EndTime = settings.EndTime });
+        RebuildList(plans.Count - 1);
+    }
+
+    private async Task DeletePlanAsync()
+    {
+        if (currentIndex < 0) return;
+        if (!(ConfirmDeleteOverride?.Invoke() ?? XtraMessageBox.Show(this, $"'{plans[currentIndex].Name}' planı silinsin mi?", Text,
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)) return;
+        plans.RemoveAt(currentIndex);
+        RebuildList(0);
+        await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        CapturePlan();
+        if (currentIndex >= 0 && !allOffices.Checked && offices.CheckedItems.Count == 0)
+        { status.Text = "En az bir ofis seçin veya Tüm ofisler seçeneğini açın."; return; }
+        save.Enabled = Enabled = false;
+        try
+        {
+            IReadOnlyList<AutomaticSmsPlan> all = await store.LoadAsync(lifetime.Token);
+            await store.SaveAsync([.. all.Where(plan => plan.DatabaseScope != databaseScope), .. plans], lifetime.Token);
+            await settingsStore.SaveAsync(settings with { Enabled = masterEnabled.Checked,
+                DueRemindersEnabled = settings.Enabled && settings.DueRemindersEnabled }, lifetime.Token);
+            if (!lifetime.IsCancellationRequested)
+            {
+                status.Text = masterEnabled.Checked ? "Kaydedildi. Etkin planlar belirtilen saatlerde otomatik gönderilecek." : "Planlar kaydedildi. Genel otomatik gönderim kapalı.";
+                RebuildList(currentIndex);
+                Saved?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        catch (ArgumentException exception) { if (!IsDisposed) status.Text = exception.Message; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        { if (!IsDisposed) status.Text = IntegrationText.Get("AutomaticPlanSaveError"); }
+        catch (OperationCanceledException) { }
+        finally { if (!IsDisposed) save.Enabled = Enabled = true; }
+    }
+
+    internal event EventHandler? Saved;
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) lifetime.Cancel();
+        base.Dispose(disposing);
+    }
+}

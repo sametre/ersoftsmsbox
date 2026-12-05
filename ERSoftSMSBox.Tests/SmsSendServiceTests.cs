@@ -217,6 +217,63 @@ public class SmsSendServiceTests
         Assert.That(read.UnreadableCount, Is.EqualTo(1));
     }
 
+    [Test]
+    public async Task AutomaticSendPersistsClaimBeforeRequestAndReportShowsOnlyCompletedOutcome()
+    {
+        string directory = NewDirectory();
+        SmsLogStore log = new(Path.Combine(directory, "log"));
+        ScriptedHandler handler = new(_ =>
+        {
+            SmsLogEntry claim = log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single();
+            Assert.That(claim.Status, Is.EqualTo(SmsLogStatus.Unknown));
+            Assert.That(claim.Source, Is.EqualTo("AutomaticDue"));
+            return Ok(Accepted);
+        });
+        SmsSendService service = new(new EyfelSoftProvider(directory), new HttpClient(handler), log) { Pause = TimeSpan.Zero };
+        SmsOutgoing message = Message("905321234567") with { Source = "AutomaticDue", CategoryKey = "Due5", ScheduleWindow = "10:00–18:00", Scope = "db" };
+
+        await service.SendAsync([message], [], null, CancellationToken.None);
+        SmsLogEntry completed = (await log.ReadAsync(null, null)).Entries.Single();
+        DeliveryReportRow row = new(completed, null);
+
+        Assert.That(completed.Status, Is.EqualTo(SmsLogStatus.Sent));
+        Assert.That(row.SourceText, Is.EqualTo("Otomatik vadeli"));
+        Assert.That(row.ScheduleWindow, Is.EqualTo("10:00–18:00"));
+        Assert.That(row.DeliveryText, Does.Not.Contain("Teslim edildi"));
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void AutomaticSendDoesNotContactProviderWhenDurableClaimCannotBeWritten()
+    {
+        string directory = NewDirectory();
+        Directory.CreateDirectory(directory);
+        string blocked = Path.Combine(directory, "blocked");
+        File.WriteAllText(blocked, "occupies log directory path");
+        ScriptedHandler handler = new(_ => Ok(Accepted));
+        SmsSendService service = new(new EyfelSoftProvider(directory), new HttpClient(handler), new SmsLogStore(blocked));
+
+        Assert.ThrowsAsync<IOException>(() => service.SendAsync(
+            [Message("905321234567") with { Source = "AutomaticDue" }], [], null, CancellationToken.None));
+        Assert.That(handler.Requests, Is.Empty);
+    }
+
+    [Test]
+    public async Task CrossingWindowEndStopsRemainingMessagesWithoutProviderRequests()
+    {
+        bool open = true;
+        (SmsSendService service, SmsLogStore log, ScriptedHandler handler) = Create(_ => { open = false; return Ok(Accepted); });
+
+        SmsSendSummary result = await service.SendAsync([Message("905321234567"), Message("905339876543")], [], null,
+            CancellationToken.None, () => open);
+
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(result.Sent, Is.EqualTo(1));
+        Assert.That(result.NotSent, Is.EqualTo(1));
+        Assert.That((await log.ReadAsync(null, null)).Entries.Single(entry => entry.Status == SmsLogStatus.NotSent).Detail,
+            Does.Contain("saat aralığı"));
+    }
+
     internal sealed class ScriptedHandler(params Func<HttpRequestMessage, HttpResponseMessage>[] responses) : HttpMessageHandler
     {
         internal List<Uri> Requests { get; } = [];

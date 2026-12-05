@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using DevExpress.Data;
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
@@ -22,7 +23,8 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public SmsLogEntry? Retry { get; } = retry;
     public DateTime Time => Entry.Time;
     public SmsLogStatus Status => Entry.Status;
-    public string StatusText => Entry.StatusText;
+    public string StatusText => AutomaticSmsPlanner.IsAutomatic(Entry.Source) && Entry.Status == SmsLogStatus.Sent
+        ? IntegrationText.Get("SmsAutomaticSent") : Entry.StatusText;
     public string DeliveryText => Entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown
         ? IntegrationText.Get("SmsDeliveryUnconfirmed") : "—";
     public string ProviderMessageId => Entry.ProviderMessageId;
@@ -36,6 +38,11 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public string Provider => Entry.Provider;
     public int Attempt => Entry.Attempt;
     public string RetryText => Retry is null ? "" : $"{Retry.StatusText} ({Retry.Time:dd.MM.yyyy HH:mm})";
+    public string SourceText => IntegrationText.Get(Entry.Source switch { "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", _ => "DeliveryManual" });
+    public string PlanName => Entry.PlanName;
+    public string Category => Entry.CategoryKey.Length == 0 ? "" : MessageCategory.All.FirstOrDefault(category => category.Key == Entry.CategoryKey)?.Name ?? Entry.CategoryKey;
+    public string ScheduleWindow => Entry.ScheduleWindow;
+    public string BatchId => Entry.BatchId;
 
     /// <summary>
     /// A row can be resent when it failed or was stopped before sending, and it has not been retried yet.
@@ -66,9 +73,13 @@ public partial class Form1
     private readonly SimpleButton deliveryRetry = new();
     private readonly SimpleButton deliveryStop = new();
     private readonly SimpleButton deliveryExport = new();
+    private readonly SimpleButton deliveryPauseAutomatic = new();
     private readonly GridControl deliveryGrid = new();
     private readonly GridView deliveryView = new();
     private readonly LabelControl deliveryResult = new();
+    private readonly LabelControl deliveryAutomaticStatus = new();
+    private readonly GridControl deliveryRunsGrid = new();
+    private readonly GridView deliveryRunsView = new();
     private readonly LabelControl deliveryTotalTile = new();
     private readonly LabelControl deliverySentTile = new();
     private readonly LabelControl deliveryFailedTile = new();
@@ -122,6 +133,21 @@ public partial class Form1
         ConfigureToolbarButton(deliveryRetry, "deliveryRetry", "DeliveryRetry", "NewSms");
         ConfigureToolbarButton(deliveryStop, "deliveryStop", "SmsStop", "Exit");
         ConfigureToolbarButton(deliveryExport, "deliveryExport", "DeliveryExport", "ImportContacts");
+        ConfigureToolbarButton(deliveryPauseAutomatic, "deliveryPauseAutomatic", "ReminderPause", "Exit");
+        deliveryPauseAutomatic.Click += async (_, _) =>
+        {
+            deliveryPauseAutomatic.Enabled = false;
+            try
+            {
+                ReminderSettings settings = await reminderStore.LoadAsync();
+                await reminderStore.SaveAsync(settings with { Enabled = false });
+                reminderOperation?.Cancel();
+                SetReminderStatus(GetText("ReminderDisabled"));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            { SetReminderStatus(GetText("ReminderSettingsSaveError")); }
+            finally { if (!IsDisposed) deliveryPauseAutomatic.Enabled = true; }
+        };
         deliveryList.Click += (_, _) => DeliveryReportCompletion = LoadDeliveryReportAsync();
         deliveryRetry.Click += (_, _) => DeliveryReportCompletion = RetryDeliveryAsync();
         deliveryStop.Click += (_, _) => smsSendOperation?.Cancel();
@@ -134,7 +160,7 @@ public partial class Form1
 
         FlowLayoutPanel filters = CreateToolbar(Labeled("SentFrom", deliveryFrom, 120), Labeled("SentTo", deliveryTo, 120),
             Labeled("DeliveryStatus", deliveryStatus, 210), Labeled("DatabaseSearch", deliverySearch, 200),
-            deliveryList, deliveryRetry, deliveryStop, deliveryExport);
+            deliveryList, deliveryRetry, deliveryStop, deliveryExport, deliveryPauseAutomatic);
         deliveryFrom.Name = "deliveryFrom";
         deliveryTo.Name = "deliveryTo";
         deliveryStatus.Name = "deliveryStatus";
@@ -155,6 +181,11 @@ public partial class Form1
         ConfigureGrid(deliveryGrid, deliveryView, "deliveryGrid", checkBoxSelect: true);
         deliveryGrid.AccessibleName = GetText("DeliveryReports");
         AddColumn(deliveryView, nameof(DeliveryReportRow.Time), "DeliveryTime", "dd.MM.yyyy HH:mm:ss").Width = 140;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.SourceText), "DeliverySource").Width = 130;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.PlanName), "AutomaticPlanName").Width = 180;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.Category), "CustomerCategory").Width = 150;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.ScheduleWindow), "DeliveryWindow").Width = 190;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.BatchId), "DeliveryBatchId").Width = 180;
         AddColumn(deliveryView, nameof(DeliveryReportRow.StatusText), "DeliveryStatus", summary: SummaryItemType.Count).Width = 130;
         AddColumn(deliveryView, nameof(DeliveryReportRow.DeliveryText), "DeliveryConfirmation").Width = 150;
         AddColumn(deliveryView, nameof(DeliveryReportRow.ProviderMessageId), "DeliveryMessageId").Width = 120;
@@ -178,17 +209,42 @@ public partial class Form1
         deliveryResult.Margin = new Padding(3, 6, 3, 3);
         deliveryResult.Text = GetText("DeliveryIdle");
 
-        TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(8) };
+        ConfigureGrid(deliveryRunsGrid, deliveryRunsView, "deliveryRunsGrid");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Started), "ReminderRunStarted", "dd.MM.yyyy HH:mm:ss").Width = 150;
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Finished), "ReminderRunEnded", "dd.MM.yyyy HH:mm:ss").Width = 150;
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Window), "DeliveryWindow").Width = 190;
+        AddColumn(deliveryRunsView, nameof(ReminderRun.PlanName), "AutomaticPlanName").Width = 180;
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Status), "DeliveryStatus").Width = 150;
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Eligible), "ReminderRunEligible", "n0");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Scanned), "ReminderRunScanned", "n0");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Excluded), "ReminderRunExcluded", "n0");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Sent), "DeliveryTileSent", "n0");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Failed), "DeliveryTileFailed", "n0");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Unknown), "DeliveryTileUnknown", "n0");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.NotSent), "DeliveryTileNotSent", "n0");
+        AddColumn(deliveryRunsView, nameof(ReminderRun.Detail), "DeliveryDetail").Width = 420;
+        DevExpress.XtraTab.XtraTabControl tabs = new() { Dock = DockStyle.Fill, Name = "deliveryTabs" };
+        DevExpress.XtraTab.XtraTabPage messages = new() { Text = GetText("DeliveryMessagesTab") };
+        DevExpress.XtraTab.XtraTabPage runs = new() { Text = GetText("DeliveryRunsTab") };
+        messages.Controls.Add(deliveryGrid);
+        runs.Controls.Add(deliveryRunsGrid);
+        tabs.TabPages.AddRange([messages, runs]);
+        deliveryAutomaticStatus.Name = "deliveryAutomaticStatus";
+        deliveryAutomaticStatus.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        deliveryAutomaticStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        deliveryAutomaticStatus.Text = reminderStatus.Length == 0 ? GetText("ReminderDisabled") : reminderStatus;
+
+        TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(8) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         LabelControl note = new()
         {
             Text = GetText("DeliveryNote"), AutoSizeMode = LabelAutoSizeMode.Vertical,
             Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 0, 3, 6)
         };
-        Control[] rows = [note, filters, tiles, deliveryGrid, deliveryResult];
+        Control[] rows = [note, deliveryAutomaticStatus, filters, tiles, tabs, deliveryResult];
         for (int index = 0; index < rows.Length; index++)
         {
-            bool fill = rows[index] == deliveryGrid;
+            bool fill = rows[index] == tabs;
             layout.RowStyles.Add(new RowStyle(fill ? SizeType.Percent : SizeType.AutoSize, fill ? 100 : 0));
             layout.Controls.Add(rows[index], 0, index);
         }
@@ -253,7 +309,9 @@ public partial class Form1
         {
             // Read a wider window so retries made after the selected range still show on their original rows.
             SmsLogReadResult result = await smsLogStore.ReadAsync(from, null, cancellation.Token);
+            IReadOnlyList<ReminderRun> runs = await reminderRuns.ReadAsync(from, to, cancellation.Token);
             if (IsDisposed || cancellation.IsCancellationRequested) return;
+            deliveryRunsGrid.DataSource = runs;
             Dictionary<Guid, SmsLogEntry> latestRetry = [];
             foreach (SmsLogEntry entry in result.Entries.Where(entry => entry.RetryOf is not null).OrderBy(entry => entry.Time))
             {
@@ -349,7 +407,8 @@ public partial class Form1
         }
         List<SmsOutgoing> outgoing = candidates.Select(row => new SmsOutgoing(row.Entry.CustomerCode, row.Entry.FullName,
             row.Entry.OfficeCode, row.Entry.OfficeDescription, row.Entry.Phone, row.Entry.Message, row.Entry.Id,
-            row.Entry.Attempt + 1)).ToList();
+            row.Entry.Attempt + 1, CategoryKey: row.Entry.CategoryKey, ScheduleWindow: row.Entry.ScheduleWindow,
+            Scope: row.Entry.Scope, PlanId: row.Entry.PlanId, PlanName: row.Entry.PlanName)).ToList();
         SmsSendSummary? summary = await RunSmsSendAsync(outgoing, [], GetText("DeliveryRetry"), SetDeliveryMessage);
         if (summary is not null && !IsDisposed)
         {
@@ -362,6 +421,11 @@ public partial class Form1
 
     private void ExportDeliveryReport(object? sender, EventArgs e)
     {
+        if (deliveryRunsGrid.Visible)
+        {
+            ExportAutomaticRuns();
+            return;
+        }
         List<DeliveryReportRow> rows = VisibleDeliveryRows();
         if (rows.Count == 0)
         {
@@ -380,14 +444,45 @@ public partial class Form1
             csv.AppendLine(string.Join(';', GetText("DeliveryTime"), GetText("DeliveryStatus"), GetText("DeliveryConfirmation"), GetText("DeliveryMessageId"), GetText("DatabaseFullName"),
                 GetText("DatabasePhone"), GetText("DatabaseCustomerCode"), GetText("DatabaseOffice"), GetText("DeliveryMessage"),
                 GetText("DeliveryParts"), GetText("DeliveryDetail"), GetText("DeliveryRetryStatus"), GetText("DeliveryAttempt"),
-                GetText("DeliveryProvider")));
+                GetText("DeliveryProvider"), GetText("DeliverySource"), GetText("CustomerCategory"), GetText("DeliveryWindow"), GetText("DeliveryBatchId"), GetText("AutomaticPlanName")));
             foreach (DeliveryReportRow row in rows)
             {
                 csv.AppendLine(string.Join(';', row.Time.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
                     Csv(row.StatusText), Csv(row.DeliveryText), Csv(row.ProviderMessageId), Csv(row.FullName), Csv(row.Phone), Csv(row.CustomerCode), Csv(row.OfficeDescription),
                     Csv(row.Message), row.Parts.ToString(CultureInfo.InvariantCulture), Csv(row.Detail), Csv(row.RetryText),
-                    row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider)));
+                    row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider), Csv(row.SourceText), Csv(row.Category), Csv(row.ScheduleWindow), Csv(row.BatchId), Csv(row.PlanName)));
             }
+            File.WriteAllText(dialog.FileName, csv.ToString(), new UTF8Encoding(true));
+            deliveryResult.Text = IntegrationText.Format("PhoneExported", rows.Count, Path.GetFileName(dialog.FileName));
+        }
+        catch (IOException) { deliveryResult.Text = GetText("DatabaseStorageError"); }
+        catch (UnauthorizedAccessException) { deliveryResult.Text = GetText("DatabaseStorageError"); }
+    }
+
+    private void ExportAutomaticRuns()
+    {
+        List<ReminderRun> rows = Enumerable.Range(0, deliveryRunsView.RowCount)
+            .Select(handle => deliveryRunsView.GetRow(handle)).OfType<ReminderRun>().ToList();
+        if (rows.Count == 0) { deliveryResult.Text = GetText("DeliveryEmpty"); return; }
+        using SaveFileDialog dialog = new()
+        {
+            Title = GetText("DeliveryExport"), Filter = GetText("PhoneExportFilter"),
+            FileName = $"otomatik_gonderim_raporu_{ReminderPlanner.Now:yyyyMMdd}.csv"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            StringBuilder csv = new();
+            csv.AppendLine(string.Join(';', new[] { "ReminderRunStarted", "ReminderRunEnded", "DeliveryWindow", "DeliveryStatus",
+                "ReminderRunScanned", "ReminderRunEligible", "ReminderRunExcluded", "DeliveryTileSent", "DeliveryTileFailed",
+                "DeliveryTileUnknown", "DeliveryTileNotSent", "DeliveryDetail", "AutomaticPlanName" }.Select(key => Csv(GetText(key)))));
+            foreach (ReminderRun row in rows)
+                csv.AppendLine(string.Join(';', new[] { row.Started.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
+                    row.Finished.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture), row.Window, row.Status,
+                    row.Scanned.ToString(CultureInfo.InvariantCulture), row.Eligible.ToString(CultureInfo.InvariantCulture),
+                    row.Excluded.ToString(CultureInfo.InvariantCulture), row.Sent.ToString(CultureInfo.InvariantCulture),
+                    row.Failed.ToString(CultureInfo.InvariantCulture), row.Unknown.ToString(CultureInfo.InvariantCulture),
+                    row.NotSent.ToString(CultureInfo.InvariantCulture), row.Detail, row.PlanName }.Select(Csv)));
             File.WriteAllText(dialog.FileName, csv.ToString(), new UTF8Encoding(true));
             deliveryResult.Text = IntegrationText.Format("PhoneExported", rows.Count, Path.GetFileName(dialog.FileName));
         }

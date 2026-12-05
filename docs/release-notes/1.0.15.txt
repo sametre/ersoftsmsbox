@@ -1,0 +1,14 @@
+ERSoftSMSBox 1.0.15
+
+- Şablon düzenleme ekranında kategori, hazır ve kullanıcı şablonları silinebilir. Silinenler Kaydet ile kalıcı olur; Silinenleri Geri Getir ile geri alınabilir.
+- Vadeli mesajlar ekranındaki Kaydet, şablonu saklar ve otomatik gönderimi etkinleştirir. Tüm Vadeliler metni varsayılan şablon kullanan vade gruplarına uygulanır; ayrı düzenlenen veya silinen grup şablonları korunur.
+- Uygulama Ayarları ekranında Kaydet, saat aralığını ve tekrar süresini kaydederek otomatik gönderimi etkinleştirir. Varsayılan aralık Türkiye saatiyle 10:00–18:00, tekrar süresi 3 gündür.
+- Program açıkken ve sistem tepsisindeyken dakikada bir kontrol edilir. Bilgisayar veya program tamamen kapalıyken gönderim yapılmaz; yeniden açılışta kayıtlı plana devam edilir.
+- Otomatik işlem, kayıtlı veritabanındaki varsayılan ofis kapsamını kullanır; varsayılan ofis yoksa tüm ofisleri kapsar. Ekrandaki arama veya seçim otomatik kapsamı değiştirmez.
+- Tüm uygun vadeli müşteriler, ekranın 2.000 satır sınırı uygulanmadan okunur ve 500 mesajlık gruplar halinde işlenir. Her müşteri yalnız kendi vade grubundan bir mesaj alır.
+- Borcu olmayan, avukatlık takibindeki, geçerli vade bilgisi bulunmayan, ortak/geçersiz telefonlu, şablonu silinen veya tekrar süresi dolmamış müşterilere otomatik mesaj gönderilmez.
+- Gönderim öncesinde kalıcı kayıt oluşturulur. Uygulama kesintisi veya belirsiz servis yanıtı aynı mesajın hemen tekrar gönderilmesine yol açmaz; kayıt dosyası yazılamazsa otomatik gönderim durur.
+- Teslimat Raporları ekranında gönderim türü, vade grubu, saat aralığı, gönderim grubu, servis mesaj kimliği ve servis yanıtı gösterilir. CSV dışa aktarımı bu alanları içerir.
+- Otomatik Gönderim Raporu sekmesi başlangıç/bitiş, taranan ve planlanan müşteri sayıları, dışlanan kayıtların nedenleri, olumlu servis yanıtı, hata, belirsiz ve gönderilmeyen sayılarını gösterir.
+- Otomatiği Durdur düğmesi otomatik gönderimi kalıcı olarak kapatır; vadeli şablonu veya uygulama saatlerini yeniden Kaydet ile etkinleştirilir.
+- Olumlu servis yanıtı telefona teslim onayı sayılmaz. Gerçek teslim onayı gelmeyen mesajlar teslim edilmiş olarak gösterilmez.

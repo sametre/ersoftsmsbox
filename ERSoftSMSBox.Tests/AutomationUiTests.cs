@@ -1,0 +1,160 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
+using System.Xml.Linq;
+using DevExpress.XtraEditors;
+using ERSoftSMSBox.Data;
+using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
+using NUnit.Framework;
+
+namespace ERSoftSMSBox.Tests;
+
+[TestFixture, Apartment(ApartmentState.STA), NonParallelizable]
+public class AutomationUiTests
+{
+    private static T Find<T>(Control root, string name) where T : Control => (T)root.Controls.Find(name, true).Single();
+    private static void Wait(Func<bool> completed)
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        while (!completed())
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail("UI operation timed out.");
+            UiTestPump.DoEvents();
+            Thread.Sleep(10);
+        }
+        UiTestPump.DoEvents();
+    }
+
+    [Test]
+    public void DashboardShowsNamedOutcomeTilesAndMainWindowHasOnlyMinimize()
+    {
+        using Form1 form = new();
+        form.Show();
+        Wait(() => Find<LabelControl>(form, "dashboardStatus").Text != IntegrationText.Get("DashboardLoading"));
+        form.BuildDeliveryChart([
+            new SmsLogEntry(Guid.NewGuid(), DateTime.Now, "b", "test", "", "", "", "", "", "", SmsLogStatus.Sent, "", Source: "AutomaticBulk"),
+            new SmsLogEntry(Guid.NewGuid(), DateTime.Now, "b", "test", "", "", "", "", "", "", SmsLogStatus.Failed, "")]);
+        UiTestPump.DoEvents();
+        Assert.That(form.CloseBox, Is.False);
+        Assert.That(form.MaximizeBox, Is.False);
+        Assert.That(form.MinimizeBox, Is.True);
+        foreach (string name in new[] { "dashboardSentValue", "dashboardUnsentValue", "dashboardAutomaticValue", "dashboardUnknownValue" })
+        {
+            LabelControl value = Find<LabelControl>(form, name);
+            LabelControl caption = Find<LabelControl>(form, "caption" + name);
+            Assert.That(value.Height, Is.GreaterThan(20));
+            Assert.That(caption.Text, Is.Not.Empty);
+            Assert.That(caption.Visible, Is.True);
+            Assert.That(caption.Height, Is.GreaterThan(5));
+        }
+        Assert.That(Find<LabelControl>(form, "dashboardAutomaticValue").Text, Is.EqualTo("1"));
+        Assert.That(Find<LabelControl>(form, "dashboardUnsentValue").Text, Is.EqualTo("1"));
+        SaveImage(form, "dashboard-automation.png");
+        form.Ribbon.Items["Templates"].PerformClick();
+        Assert.That(Find<SimpleButton>(form, "templateNew").Text, Does.StartWith("+"));
+        Assert.That(Find<SimpleButton>(form, "templateDelete").Text, Does.StartWith("−"));
+        form.Ribbon.Items["BulkSms"].PerformClick();
+        Assert.That(Find<SimpleButton>(form, "BulkSmsAutomatic").Visible, Is.True);
+    }
+
+    [Test]
+    public void CustomPlanDialogSavesTwoOfficesZeroBalanceTemplateAndHoursAndCanDelete()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationUi", Guid.NewGuid().ToString("N"));
+        AutomaticSmsPlanStore store = new(Path.Combine(directory, "plans.json"));
+        ReminderSettingsStore settings = new(Path.Combine(directory, "settings.json"));
+        using AutomaticSmsPlanDialog dialog = new(store, settings, "db", [new OfficeOption("01", "İzmir"), new OfficeOption("02", "Ankara")],
+            "Merhaba {AdSoyad}, {Ofis} mağazamızdaki bakiyeniz {Borc} TL.", "", "AllCustomers");
+        dialog.Show();
+        Wait(() => Find<Button>(dialog, "automaticPlanSave").Enabled);
+        Assert.That(Find<System.Windows.Forms.ComboBox>(dialog, "automaticPlanBalance").SelectedIndex, Is.Zero);
+        Find<TextBox>(dialog, "automaticPlanName").Text = "İki mağaza";
+        Find<CheckBox>(dialog, "automaticAllOffices").Checked = false;
+        CheckedListBox offices = Find<CheckedListBox>(dialog, "automaticPlanOffices");
+        offices.SetItemChecked(0, true);
+        offices.SetItemChecked(1, true);
+        Find<CheckBox>(dialog, "automaticMasterEnabled").Checked = true;
+        Find<DateTimePicker>(dialog, "automaticPlanFrom").Value = new DateTime(2000, 1, 1, 11, 30, 0);
+        Find<DateTimePicker>(dialog, "automaticPlanTo").Value = new DateTime(2000, 1, 1, 17, 45, 0);
+        Find<Button>(dialog, "automaticPlanSave").PerformClick();
+        Wait(() => Find<Button>(dialog, "automaticPlanSave").Enabled);
+        AutomaticSmsPlan plan = store.LoadAsync().GetAwaiter().GetResult().Single();
+        Assert.That(plan.OfficeCodes, Is.EqualTo(new[] { "01", "02" }));
+        Assert.That(plan.AllOffices, Is.False);
+        Assert.That(plan.Balance, Is.EqualTo(SmsBalanceFilter.Zero));
+        Assert.That(plan.StartTime, Is.EqualTo(new TimeOnly(11, 30)));
+        Assert.That(plan.EndTime, Is.EqualTo(new TimeOnly(17, 45)));
+        Assert.That(settings.LoadAsync().GetAwaiter().GetResult().Enabled, Is.True);
+        Assert.That(settings.LoadAsync().GetAwaiter().GetResult().DueRemindersEnabled, Is.False);
+        SaveImage(dialog, "bulk-automation-plans.png");
+        dialog.ConfirmDeleteOverride = () => true;
+        Find<Button>(dialog, "automaticPlanDelete").PerformClick();
+        Wait(() => Find<Button>(dialog, "automaticPlanSave").Enabled);
+        Assert.That(store.LoadAsync().GetAwaiter().GetResult(), Is.Empty);
+    }
+
+    [Test]
+    public void ApplicationSettingsCanDisableAutomaticSendingWithoutLosingOtherPreferences()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "ERSoftAutomationUi", Guid.NewGuid().ToString("N"), "settings.json");
+        ReminderSettingsStore store = new(file);
+        store.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false, RepeatDays = 7, StartWithWindows = false }).GetAwaiter().GetResult();
+        using ReminderSettingsDialog dialog = new(store);
+        dialog.Show();
+        Wait(() => Find<Button>(dialog, "reminderSettingsSave").Enabled);
+        Find<CheckBox>(dialog, "reminderEnabled").Checked = false;
+        Find<Button>(dialog, "reminderSettingsSave").PerformClick();
+        Wait(() => dialog.DialogResult == DialogResult.OK);
+        ReminderSettings actual = store.LoadAsync().GetAwaiter().GetResult();
+        Assert.That(actual.Enabled, Is.False);
+        Assert.That(actual.DueRemindersEnabled, Is.False);
+        Assert.That(actual.StartWithWindows, Is.False);
+        Assert.That(actual.RepeatDays, Is.EqualTo(7));
+    }
+
+    [Test]
+    public void StartupTaskEscapesPathsAndRunsWithoutTimeLimitOrDuplicateInstances()
+    {
+        XDocument xml = XDocument.Parse(ContinuousRunSupport.CreateTaskXml(@"C:\Samet's & files\ERSoftSMSBox.exe", "S-1-5-21-test", new DateTime(2026, 12, 5, 10, 0, 0)));
+        XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        Assert.That(xml.Descendants(ns + "Command").Single().Value, Is.EqualTo(@"C:\Samet's & files\ERSoftSMSBox.exe"));
+        Assert.That(xml.Descendants(ns + "Interval").Single().Value, Is.EqualTo("PT1M"));
+        Assert.That(xml.Descendants(ns + "ExecutionTimeLimit").Single().Value, Is.EqualTo("PT0S"));
+        Assert.That(xml.Descendants(ns + "MultipleInstancesPolicy").Single().Value, Is.EqualTo("IgnoreNew"));
+        Assert.That(xml.Descendants(ns + "LogonType").Single().Value, Is.EqualTo("InteractiveToken"));
+    }
+
+    [Test]
+    public void WindowsTaskSchedulerAcceptsTheGeneratedDefinitionWithoutRegisteringATask()
+    {
+        object service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+        object? definition = null;
+        try
+        {
+            dynamic scheduler = service;
+            scheduler.Connect();
+            definition = scheduler.NewTask(0);
+            dynamic task = definition;
+            task.XmlText = ContinuousRunSupport.CreateTaskXml(@"C:\Program Files\ERSoftSMSBox\ERSoftSMSBox.exe",
+                System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, DateTime.Now.AddMinutes(1));
+            Assert.That((int)task.Triggers.Count, Is.EqualTo(2));
+            Assert.That((int)task.Actions.Count, Is.EqualTo(1));
+        }
+        finally
+        {
+            if (definition is not null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(definition);
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(service);
+        }
+    }
+
+    private static void SaveImage(Form form, string name)
+    {
+        using Bitmap bitmap = new(form.Width, form.Height);
+        form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height));
+        string file = Path.Combine(TestContext.CurrentContext.TestDirectory, name);
+        bitmap.Save(file);
+        TestContext.Progress.WriteLine(file);
+    }
+}

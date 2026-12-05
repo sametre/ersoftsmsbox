@@ -29,7 +29,9 @@ public enum SmsLogStatus
 /// </summary>
 public sealed record SmsLogEntry(Guid Id, DateTime Time, string BatchId, string Provider, string CustomerCode,
     string FullName, string OfficeCode, string OfficeDescription, string Phone, string Message, SmsLogStatus Status,
-    string Detail, bool Retryable = false, int Attempt = 1, Guid? RetryOf = null, string ProviderMessageId = "")
+    string Detail, bool Retryable = false, int Attempt = 1, Guid? RetryOf = null, string ProviderMessageId = "",
+    string Source = "", string CategoryKey = "", string ScheduleWindow = "", string Scope = "",
+    Guid? PlanId = null, string PlanName = "")
 {
     /// <summary>
     /// Gets the localized status shown in reports.
@@ -127,6 +129,8 @@ public sealed class SmsLogStore
         {
             gate.Release();
         }
+        // A durable pre-send claim and its completed outcome share an ID. Keep only the last stored state.
+        entries = entries.GroupBy(entry => entry.Id).Select(group => group.Last()).ToList();
         entries.Sort((left, right) => right.Time.CompareTo(left.Time));
 
         return new SmsLogReadResult(entries.AsReadOnly(), unreadable);

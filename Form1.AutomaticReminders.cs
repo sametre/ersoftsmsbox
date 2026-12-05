@@ -1,0 +1,227 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using ERSoftSMSBox.Data;
+using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
+using Microsoft.Data.SqlClient;
+
+namespace ERSoftSMSBox;
+
+public partial class Form1
+{
+    private ReminderSettingsStore reminderStore = new();
+    private ReminderRunStore reminderRuns = new();
+    internal Func<DateTime> AutomaticClock { get; set; } = () => ReminderPlanner.Now;
+    internal Func<DatabaseSettings, CustomerFilter, CancellationToken, Task<Page<SmsRecipient>>>? AutomaticCustomerReader { get; set; }
+    internal void UseAutomaticDatabase(DatabaseSettings database) => connectedDatabase = database;
+    private Task<Page<SmsRecipient>> ReadAutomaticCustomersAsync(DatabaseSettings database, CustomerFilter filter, CancellationToken token)
+        => AutomaticCustomerReader?.Invoke(database, filter, token) ?? repository.ReadCustomersAsync(database, filter, token, readAll: true);
+    private System.Windows.Forms.Timer? reminderTimer;
+    private CancellationTokenSource? reminderOperation;
+    private bool reminderBusy;
+    private string reminderStatus = "";
+    private readonly Dictionary<string, (DateTime Time, string Detail)> automaticIdleChecks = [];
+
+    private bool RecordAutomaticCheck(string key, ReminderPlan plan, DateTime now)
+    {
+        if (plan.Messages.Count > 0) return true;
+        if (automaticIdleChecks.TryGetValue(key, out var previous) && previous.Detail == plan.Detail
+            && now - previous.Time < TimeSpan.FromMinutes(30)) return false;
+        automaticIdleChecks[key] = (now, plan.Detail);
+        return true;
+    }
+
+    private void StartAutomaticReminders()
+    {
+        if (IsDisposed) return;
+        reminderOperation?.Cancel();
+        if (reminderTimer is null)
+        {
+            reminderTimer = new System.Windows.Forms.Timer(components!) { Interval = 60_000 };
+            reminderTimer.Tick += async (_, _) => await CheckAutomaticRemindersAsync();
+            Disposed += (_, _) => reminderOperation?.Cancel();
+        }
+        reminderTimer.Start();
+        _ = CheckAutomaticRemindersAsync();
+        _ = RefreshBulkAutomationStatusAsync();
+    }
+
+    private async Task EnableAutomaticRemindersAsync()
+    {
+        ReminderSettings settings = await reminderStore.LoadAsync();
+        await reminderStore.SaveAsync(settings with { Enabled = true, DueRemindersEnabled = true });
+        tabStatus["Templates"].Text = IntegrationText.Format("ReminderActivated", settings.StartTime, settings.EndTime, settings.RepeatDays);
+        StartAutomaticReminders();
+    }
+
+    private async Task SaveCustomerReminderAsync()
+    {
+        if (customerCategory.SelectedItem is not MessageCategory { Kind: MessageCategoryKind.DueRange } category) return;
+        customerReminderSave.Enabled = false;
+        try
+        {
+            await EnsureTemplatesLoadedAsync();
+            Dictionary<string, string> saved = new(await templateStore.LoadAsync());
+            SmsDraftService.ValidateTemplate(customerTemplate.Text);
+            saved[category.Key] = customerTemplate.Text;
+            await templateStore.SaveAsync(saved);
+            foreach ((string key, string text) in saved) templates[key] = text;
+            customerTemplateEdited = false;
+            RebuildTemplateList();
+            RefreshTemplatePickers();
+            await EnableAutomaticRemindersAsync();
+            ReminderSettings settings = await reminderStore.LoadAsync();
+            tabStatus["Customers"].Text = IntegrationText.Format("ReminderActivated", settings.StartTime, settings.EndTime, settings.RepeatDays);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            tabStatus["Customers"].Text = exception is ArgumentException ? exception.Message : GetText("ReminderSettingsSaveError");
+        }
+        finally { if (!IsDisposed) customerReminderSave.Enabled = true; }
+    }
+
+    internal async Task CheckAutomaticRemindersAsync()
+    {
+        if (IsDisposed || reminderBusy || smsSending) return;
+        reminderBusy = true;
+        using CancellationTokenSource cancellation = new();
+        reminderOperation = cancellation;
+        ReminderRun? run = null;
+        bool sending = false;
+        bool bulkRan = false;
+        FileStream? runLock = null;
+        try
+        {
+            ReminderSettings settings = await reminderStore.LoadAsync(cancellation.Token);
+            if (ConnectDatabaseOnStartup) ContinuousRunSupport.PreventSleep(settings.Enabled);
+            string window = $"{settings.StartTime:HH:mm}–{settings.EndTime:HH:mm} (Türkiye)";
+            if (!settings.Enabled)
+            {
+                SetReminderStatus(GetText("ReminderDisabled"));
+                return;
+            }
+            SetReminderStatus(IntegrationText.Format("ReminderWaiting", window, settings.RepeatDays));
+            DatabaseSettings? database = connectedDatabase;
+            if (database is null)
+            {
+                SetReminderStatus(GetText("ReminderWaitingDatabase"));
+                return;
+            }
+            IReadOnlyList<AutomaticSmsPlan> bulkPlans = await automaticPlanStore.LoadAsync(cancellation.Token);
+            string databaseScope = AutomationDatabaseScope(database);
+            AutomaticSmsPlan[] ready = bulkPlans.Where(plan => plan.DatabaseScope == databaseScope
+                && AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
+            bool dueReady = settings.DueRemindersEnabled && ReminderPlanner.InWindow(settings, AutomaticClock());
+            if (!dueReady && ready.Length == 0) return;
+            try { runLock = reminderRuns.Lock(); }
+            catch (IOException) { SetReminderStatus(GetText("ReminderOtherInstance")); return; }
+            // Share the UI send gate with manual sends before the first network await.
+            if (smsSending) return;
+            smsSending = sending = true;
+            smsSendOperation = cancellation;
+            UpdateSmsSendControls();
+            bulkRan = await RunAutomaticBulkPlansAsync(database, ready, cancellation.Token);
+            if (!dueReady || cancellation.IsCancellationRequested || connectedDatabase != database) return;
+            DateTime started = AutomaticClock();
+            run = new ReminderRun(started, started, window, GetText("ReminderRunRunning"), 0, 0, 0, 0, 0, "");
+            EyfelSoftSettings providerSettings = await apiSettingsProvider.LoadSettingsAsync(cancellation.Token);
+            if (!providerSettings.IsActive) throw new InvalidOperationException(GetText("SmsProviderInactive"));
+            providerSettings.Validate();
+            IReadOnlyDictionary<string, string> savedTemplates = await templateStore.LoadAsync(cancellation.Token);
+            // Automatic reminders read all matching customers; the interactive 2,000-row display limit does not apply.
+            Page<SmsRecipient> page = await ReadAutomaticCustomersAsync(database,
+                new CustomerFilter(database.OfficeCode, "", MessageCategory.Find("Overdue"), false, ""), cancellation.Token);
+            string scope = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{database.Server}|{database.Database}|{database.OfficeCode}".ToUpperInvariant())));
+            SmsLogReadResult history = await smsLogStore.ReadAsync(started.AddDays(-settings.RepeatDays), null, cancellation.Token);
+            if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
+            ReminderPlan prepared = ReminderPlanner.BuildPlan(page.Items, savedTemplates, history.Entries, settings, AutomaticClock(), scope);
+            if (!RecordAutomaticCheck("due:" + scope, prepared, started)) { run = null; return; }
+            IReadOnlyList<SmsOutgoing> outgoing = prepared.Messages;
+            run = run with { Eligible = outgoing.Count, Scanned = prepared.Scanned,
+                Excluded = prepared.Scanned - outgoing.Count, Detail = prepared.Detail };
+            await reminderRuns.SaveAsync(run);
+            SmsSendService automaticSender = new(apiSettingsProvider, apiSettingsHttpClient, smsLogStore) { Clock = AutomaticClock };
+            foreach (SmsOutgoing[] batch in outgoing.Chunk(SmsSendService.MaxBatchSize))
+            {
+                if (cancellation.IsCancellationRequested || connectedDatabase != database
+                    || !ReminderPlanner.InWindow(settings, AutomaticClock())) break;
+                SmsSendPlan plan = await automaticSender.PlanAsync(batch, cancellation.Token);
+                SmsSendSummary summary = await automaticSender.SendAsync(plan.ToSend,
+                    plan.Duplicates.Select(message => automaticSender.NotSent(message, GetText("SmsDuplicateSkipped"))).ToArray(),
+                    null, cancellation.Token, () => !IsDisposed && connectedDatabase == database && ReminderPlanner.InWindow(settings, AutomaticClock()));
+                run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
+                    Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
+                await reminderRuns.SaveAsync(run);
+                if (summary.LogFailed) throw new IOException(GetText("SmsLogWriteFailed"));
+            }
+            int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown - run.NotSent);
+            run = run with { Finished = AutomaticClock(),
+                Status = GetText(remaining > 0 || cancellation.IsCancellationRequested ? "ReminderRunStopped" : "ReminderRunFinished"),
+                Detail = IntegrationText.Format("ReminderRunSummary", run.Sent, run.Failed, run.Unknown, run.NotSent, remaining)
+                    + " · " + prepared.Detail };
+            await reminderRuns.SaveAsync(run);
+            SetReminderStatus($"{run.Finished:dd.MM.yyyy HH:mm:ss} · {window} · {run.Detail}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+            or CryptographicException or ArgumentException or InvalidOperationException or SqlException or OperationCanceledException)
+        {
+            // Persist only a user-facing category, never SQL connection details or provider credentials.
+            string detail = GetText(exception switch
+            {
+                OperationCanceledException => "ReminderRunStopped",
+                SqlException => "ReminderDatabaseError",
+                CryptographicException => "IntegrationDecryptError",
+                JsonException => "IntegrationStorageInvalid",
+                IOException or UnauthorizedAccessException => "ReminderStorageError",
+                _ => "ReminderRunError"
+            });
+            SetReminderStatus(detail);
+            if (run is not null)
+            {
+                try
+                {
+                    try
+                    {
+                        SmsLogReadResult logged = await smsLogStore.ReadAsync(run.Started.Date, null);
+                        SmsLogEntry[] attempted = logged.Entries.Where(entry => entry.Source == "AutomaticDue" && entry.Time >= run.Started).ToArray();
+                        run = run with { Sent = attempted.Count(entry => entry.Status == SmsLogStatus.Sent),
+                            Failed = attempted.Count(entry => entry.Status == SmsLogStatus.Failed),
+                            Unknown = attempted.Count(entry => entry.Status == SmsLogStatus.Unknown),
+                            NotSent = attempted.Count(entry => entry.Status == SmsLogStatus.NotSent) };
+                    }
+                    catch (Exception readError) when (readError is IOException or UnauthorizedAccessException or CryptographicException)
+                    { /* Preserve known totals even when the message log is unavailable. */ }
+                    await reminderRuns.SaveAsync(run with { Finished = AutomaticClock(), Status = detail, Detail = detail + " · " + run.Detail });
+                }
+                catch (IOException) { SetReminderStatus(GetText("SmsLogWriteFailed")); }
+                catch (UnauthorizedAccessException) { SetReminderStatus(GetText("SmsLogWriteFailed")); }
+                catch (CryptographicException) { SetReminderStatus(GetText("SmsLogWriteFailed")); }
+            }
+        }
+        finally
+        {
+            runLock?.Dispose();
+            if (reminderOperation == cancellation) reminderOperation = null;
+            if (smsSendOperation == cancellation) smsSendOperation = null;
+            reminderBusy = false;
+            if (sending) smsSending = false;
+            if (!IsDisposed)
+            {
+                UpdateSmsSendControls();
+                if (run is not null || bulkRan)
+                {
+                    deliveryLoaded = false;
+                    InvalidateDashboard();
+                    if (deliveryPanel.Visible && !deliveryBusy) DeliveryReportCompletion = LoadDeliveryReportAsync();
+                }
+            }
+        }
+    }
+
+    private void SetReminderStatus(string text)
+    {
+        reminderStatus = text;
+        if (!IsDisposed) deliveryAutomaticStatus.Text = text;
+    }
+}

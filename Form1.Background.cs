@@ -3,7 +3,7 @@ namespace ERSoftSMSBox;
 public partial class Form1
 {
     private NotifyIcon? trayIcon;
-    private bool exitRequested;
+    internal bool StartInBackground { get; init; }
     private bool backgroundNoticeShown;
     private FormWindowState restoredWindowState = FormWindowState.Normal;
 
@@ -16,16 +16,8 @@ public partial class Form1
             AccessibleName = GetText("TrayOpen"),
             AccessibleDescription = GetText("TrayOpenDescription")
         };
-        ToolStripMenuItem exit = new(GetText("TrayExit"))
-        {
-            AccessibleName = GetText("TrayExit"),
-            AccessibleDescription = GetText("TrayExitDescription")
-        };
         open.Click += RestoreFromTray;
-        exit.Click += ExitFromTray;
         menu.Items.Add(open);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(exit);
 
         trayIcon = new NotifyIcon(components)
         {
@@ -50,7 +42,10 @@ public partial class Form1
         if (ConnectDatabaseOnStartup)
         {
             StartupDatabaseCompletion = ConnectSavedDatabaseAsync();
+            StartAutomaticReminders();
+            _ = ConfigureContinuousRunAsync();
         }
+        if (StartInBackground) BeginInvoke(new Action(HideToTray));
     }
 
     protected override void OnResize(EventArgs e)
@@ -74,7 +69,7 @@ public partial class Form1
     {
         base.OnFormClosing(e);
         // Session shutdown and application exit must still be allowed.
-        if (!exitRequested && e.CloseReason == CloseReason.UserClosing)
+        if (e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
             HideToTray();
@@ -98,25 +93,23 @@ public partial class Form1
 
     private void RestoreFromTray(object? sender, EventArgs e)
     {
+        ShowInTaskbar = true;
         Show();
         WindowState = restoredWindowState;
         Activate();
     }
 
-    private void ExitFromTray(object? sender, EventArgs e)
+    private async Task ConfigureContinuousRunAsync()
     {
-        RestoreFromTray(sender, e);
-        if (MessageBox.Show(this, GetText("TrayExitConfirm"), GetText("AppTitle"),
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        try
         {
-            return;
+            Messaging.ReminderSettings settings = await reminderStore.LoadAsync();
+            await ContinuousRunSupport.ConfigureAsync(settings.StartWithWindows, Application.ExecutablePath);
+            if (IsDisposed) return;
+            ContinuousRunSupport.PreventSleep(settings.Enabled);
         }
-
-        exitRequested = true;
-        Close();
-        if (!IsDisposed)
-        {
-            exitRequested = false;
-        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+            or System.Security.SecurityException or System.Text.Json.JsonException or ArgumentException)
+        { if (!IsDisposed) statusText.Caption = "7/24 başlangıç ayarı uygulanamadı. Uygulama Ayarları'nı kontrol edin."; }
     }
 }

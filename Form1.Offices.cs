@@ -39,6 +39,7 @@ public partial class Form1
     private readonly CheckEdit customerRequirePhone = new();
     private readonly SimpleButton customerList = new();
     private readonly SimpleButton customerPrepare = new();
+    private readonly SimpleButton customerReminderSave = new();
     private readonly GridControl customerGrid = new();
     private readonly GridView customerView = new();
     private readonly MemoEdit customerTemplate = new();
@@ -247,6 +248,8 @@ public partial class Form1
         ConfigureToolbarButton(customerPrepare, "customerPrepare", "DatabasePrepare", "NewSms");
         customerList.Click += async (_, _) => await LoadCustomersAsync();
         customerPrepare.Click += PrepareCustomerDraft;
+        ConfigureToolbarButton(customerReminderSave, "customerReminderSave", "TemplateSave", "Ready");
+        customerReminderSave.Click += async (_, _) => await SaveCustomerReminderAsync();
 
         ConfigureGrid(customerGrid, customerView, "customerGrid", checkBoxSelect: true);
         AddColumn(customerView, nameof(SmsRecipient.CustomerCode), "DatabaseCustomerCode", summary: SummaryItemType.Count);
@@ -296,7 +299,7 @@ public partial class Form1
         draft.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         draft.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
         draft.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
-        draft.Controls.Add(Section("customerTemplateSection", "DatabaseTemplate", [customerTemplateEditor]), 0, 0);
+        draft.Controls.Add(Section("customerTemplateSection", "DatabaseTemplate", [customerReminderSave, customerTemplateEditor]), 0, 0);
         draft.Controls.Add(Section("customerPreviewSection", "DatabasePreview", [customerPrepare, customerPreview]), 0, 1);
         Panel draftHost = new() { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(0, 400) };
         draftHost.Controls.Add(draft);
@@ -657,6 +660,7 @@ public partial class Form1
             return;
         }
         string key = templates.ContainsKey(category.Key) ? category.Key : "AllCustomers";
+        customerReminderSave.Visible = category.Kind == MessageCategoryKind.DueRange;
         if (!customerTemplateEdited || string.IsNullOrWhiteSpace(customerTemplate.Text))
         {
             templatePopulating = true;

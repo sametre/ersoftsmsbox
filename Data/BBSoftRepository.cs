@@ -197,7 +197,7 @@ internal sealed class BBSoftRepository
     }
 
     internal async Task<Page<SmsRecipient>> ReadCustomersAsync(DatabaseSettings settings, CustomerFilter filter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool readAll = false)
     {
         filter.Validate();
         bool birthday = filter.Category.Kind == MessageCategoryKind.Birthday;
@@ -206,7 +206,7 @@ internal sealed class BBSoftRepository
         await using SqlConnection connection = await OpenAsync(settings, cancellationToken).ConfigureAwait(false);
         using SqlCommand command = CreateCommand(connection,
             BuildCustomerQuery(useNebimBirthday ? filter.NebimDatabase : "", useBBSoftBirthday));
-        command.Parameters.Add("@Take", SqlDbType.Int).Value = PageSize + 1;
+        command.Parameters.Add("@Take", SqlDbType.Int).Value = readAll ? int.MaxValue : PageSize + 1;
         command.Parameters.Add("@Office", SqlDbType.NVarChar, 50).Value = filter.OfficeCode;
         AddSearchParameters(command, filter.Search);
         command.Parameters.Add("@RequirePhone", SqlDbType.Bit).Value = filter.RequirePhone || birthday
@@ -230,7 +230,7 @@ internal sealed class BBSoftRepository
                 ReadDate(reader, reader.GetOrdinal("RecordedPaymentDate")), ReadDate(reader, reader.GetOrdinal("LastReminderDate"))));
         }
 
-        return ToPage(customers);
+        return readAll ? new Page<SmsRecipient>(customers.AsReadOnly(), false) : ToPage(customers);
     }
 
     internal async Task<Page<PhoneEntry>> ReadPhonesAsync(DatabaseSettings settings, string officeCode, string search,

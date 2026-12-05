@@ -432,13 +432,13 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="TrayExitConfirm" xml:space="preserve"><value>Uygulama ve devam eden işlemler kapanacak. Kaydedilmemiş değişiklikler kaybolabilir. Çıkmak istiyor musunuz?</value></data>
   <data name="TrayBackground" xml:space="preserve"><value>Uygulama arka planda açık. Yeniden açmak için saat yanındaki simgeye çift tıklayın.</value></data>
   <data name="ReminderSettingsTitle" xml:space="preserve"><value>Uygulama Ayarları — Hatırlatma Zamanları</value></data>
-  <data name="ReminderSettingsDescription" xml:space="preserve"><value>Hatırlatmanın kaç günde bir ve hangi saat aralığında yapılacağını belirleyin. Saatler bilgisayarın yerel saatidir; gece yarısını aşan aralık desteklenmez.</value></data>
+  <data name="ReminderSettingsDescription" xml:space="preserve"><value>Otomatik gönderimi açıp kapatın. Aşağıdaki saat ve tekrar süresi vade hatırlatmaları ve yeni planların başlangıç değeridir. Toplu SMS planlarının saatleri ayrı ayrı düzenlenebilir.</value></data>
   <data name="ReminderRepeatDays" xml:space="preserve"><value>Tekrar aralığı (gün)</value></data>
   <data name="ReminderStartTime" xml:space="preserve"><value>Başlangıç saati</value></data>
   <data name="ReminderEndTime" xml:space="preserve"><value>Bitiş saati</value></data>
   <data name="ReminderDaysHelp" xml:space="preserve"><value>1–365 gün arasında bir tekrar aralığı seçin.</value></data>
   <data name="ReminderHoursHelp" xml:space="preserve"><value>Saat ve dakikayı belirleyin. Bitiş saati başlangıç saatinden sonra olmalıdır.</value></data>
-  <data name="ReminderSettingsNotice" xml:space="preserve"><value>Bu ekran yalnızca zamanlama tercihlerini kaydeder. Otomatik SMS gönderim motoru henüz bağlı değildir; ayarları kaydetmek mesaj göndermez.</value></data>
+  <data name="ReminderSettingsNotice" xml:space="preserve"><value>Genel otomatik gönderim kapalıysa hiçbir otomatik plan SMS göndermez. Vadeli hatırlatmaları ayrıca açabilirsiniz. Windows ile başlat seçeneği, oturum açılışında programı başlatır ve kapanırsa yeniden açar. Bilgisayar ve oturum açık olmalıdır; otomatik gönderim açıkken sistemin uykuya geçmesi engellenir. Sonuçlar Teslimat Raporları'nda gösterilir.</value></data>
   <data name="ReminderSettingsSave" xml:space="preserve"><value>&amp;Kaydet</value></data>
   <data name="ReminderSettingsCancel" xml:space="preserve"><value>&amp;İptal</value></data>
   <data name="ReminderSettingsLoading" xml:space="preserve"><value>Ayarlar yükleniyor…</value></data>
@@ -636,4 +636,47 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="SmsEncodingUnicode" xml:space="preserve"><value>Unicode/kalın: SMS başına {0} karakter — önce test SMS&apos;i atın</value></data>
   <data name="SmsComposerSelectionHidden" xml:space="preserve"><value>Seçilen alıcı: {0} (listede görünmeyen {2} kişi dahil) | Mesaj karakteri: {1}</value></data>
   <data name="GridGroupPanel" xml:space="preserve"><value>Gruplamak için bir sütun başlığını buraya sürükleyin</value></data>
+  <data name="TemplateRestoreDeleted" xml:space="preserve"><value>Silinenleri Geri Getir</value></data>
+  <data name="ReminderActivated" xml:space="preserve"><value>Kaydedildi. Otomatik vadeli gönderim etkin: {0:HH:mm}–{1:HH:mm} (Türkiye), aynı müşteriye en az {2} gün arayla. Sonuçlar Teslimat Raporları ekranında.</value></data>
+  <data name="ReminderDisabled" xml:space="preserve"><value>Otomatik gönderim kapalı. Vadeli mesajınızı veya uygulama saat ayarlarını Kaydet ile etkinleştirin.</value></data>
+  <data name="ReminderWaiting" xml:space="preserve"><value>Otomatik vadeli gönderim etkin · {0} · {1} gün arayla · Dakikada bir kontrol edilir.</value></data>
+  <data name="ReminderWaitingDatabase" xml:space="preserve"><value>Otomatik gönderim için kayıtlı veritabanı bağlantısı bekleniyor.</value></data>
+  <data name="ReminderOtherInstance" xml:space="preserve"><value>Otomatik gönderimi programın diğer açık kopyası yürütüyor.</value></data>
+  <data name="ReminderOutsideWindow" xml:space="preserve"><value>Gönderim saat aralığı sona erdi; yeni istek başlatılmadı.</value></data>
+  <data name="ReminderPendingConfirmation" xml:space="preserve"><value>Otomatik gönderim başlatıldı; sonuç kaydı bekleniyor. Kesinti varsa tekrar göndermeden önce servis kaydını kontrol edin.</value></data>
+  <data name="ReminderHistoryUnreadable" xml:space="preserve"><value>Eski gönderim kayıtları okunamadı. Çift gönderimi önlemek için otomatik gönderim durduruldu.</value></data>
+  <data name="ReminderRunRunning" xml:space="preserve"><value>Başlatıldı; tamamlanma kaydı bekleniyor</value></data>
+  <data name="ReminderRunFinished" xml:space="preserve"><value>Kontrol tamamlandı</value></data>
+  <data name="ReminderRunStopped" xml:space="preserve"><value>Gönderim durduruldu / sonraki aralığı bekliyor</value></data>
+  <data name="ReminderRunError" xml:space="preserve"><value>Otomatik gönderim tamamlanamadı. Veritabanı, SMS servisi ve kayıt dosyalarını kontrol edin.</value></data>
+  <data name="ReminderRunSummary" xml:space="preserve"><value>Servis yanıtladı: {0} · Hatalı: {1} · Belirsiz: {2} · Gönderilmedi: {3} · Sonraki kontrolü bekleyen: {4}</value></data>
+  <data name="DeliveryAutomatic" xml:space="preserve"><value>Otomatik vadeli</value></data>
+  <data name="DeliveryManual" xml:space="preserve"><value>Manuel</value></data>
+  <data name="DeliverySource" xml:space="preserve"><value>Gönderim türü</value></data>
+  <data name="DeliveryWindow" xml:space="preserve"><value>Planlanan saat aralığı</value></data>
+  <data name="DeliveryBatchId" xml:space="preserve"><value>Gönderim grubu</value></data>
+  <data name="DeliveryMessagesTab" xml:space="preserve"><value>Mesaj Detayları</value></data>
+  <data name="DeliveryRunsTab" xml:space="preserve"><value>Otomatik Gönderim Raporu</value></data>
+  <data name="ReminderRunStarted" xml:space="preserve"><value>Başlangıç</value></data>
+  <data name="ReminderRunEnded" xml:space="preserve"><value>Bitiş / son kayıt</value></data>
+  <data name="ReminderRunEligible" xml:space="preserve"><value>Planlanan mesaj</value></data>
+  <data name="ReminderPause" xml:space="preserve"><value>Otomatiği Durdur</value></data>
+  <data name="ReminderRunScanned" xml:space="preserve"><value>Kontrol edilen müşteri</value></data>
+  <data name="ReminderRunExcluded" xml:space="preserve"><value>Plan dışında kalan</value></data>
+  <data name="ReminderExclusions" xml:space="preserve"><value>Kontrol edilen: {0} · Geçersiz telefon: {1} · Ortak telefon: {2} · Tekrar süresi dolmayan: {3} · Şablonu silinmiş: {4} · Vade koşullarına uymayan: {5} · Yinelenen kayıt: {6}</value></data>
+  <data name="ReminderDatabaseError" xml:space="preserve"><value>Veritabanı okunamadı; otomatik gönderim tamamlanmadı.</value></data>
+  <data name="ReminderStorageError" xml:space="preserve"><value>Ayar veya gönderim kaydı okunamadı/yazılamadı; çift gönderimi önlemek için işlem durduruldu.</value></data>
+  <data name="AutomaticPlanInvalid" xml:space="preserve"><value>Plan adı, ofis, kategori ve saatleri kontrol edin. Başlangıç bitişten önce olmalı; tekrar süresi 1–365 gün olmalıdır.</value></data>
+  <data name="AutomaticPlanLoadError" xml:space="preserve"><value>Otomatik planlar okunamadı. Mevcut kayıtları korumak için kaydetme durduruldu.</value></data>
+  <data name="AutomaticPlanSaveError" xml:space="preserve"><value>Otomatik planlar kaydedilemedi. Dosya erişim izinlerini kontrol edin.</value></data>
+  <data name="AutomaticSmsButton" xml:space="preserve"><value>Otomatik Gönderim</value></data>
+  <data name="AutomaticSmsInitial" xml:space="preserve"><value>Otomatik Gönderim: ofisleri, bakiye koşulunu, şablonu ve saat aralığını seçerek plan oluşturun.</value></data>
+  <data name="AutomaticSmsOff" xml:space="preserve"><value>Otomatik gönderim kapalı. Otomatik Gönderim veya Uygulama Ayarları içinden açabilirsiniz.</value></data>
+  <data name="AutomaticPlanName" xml:space="preserve"><value>Otomatik plan adı</value></data>
+  <data name="SmsAutomaticSent" xml:space="preserve"><value>Otomatik olarak gönderildi</value></data>
+  <data name="DeliveryAutomaticBulk" xml:space="preserve"><value>Otomatik toplu SMS</value></data>
+  <data name="DashboardSentTitle" xml:space="preserve"><value>Gönderilen SMS — servis onaylı (30 gün)</value></data>
+  <data name="DashboardUnsentTitle" xml:space="preserve"><value>Gönderilmeyen / hatalı SMS (30 gün)</value></data>
+  <data name="DashboardAutomaticTitle" xml:space="preserve"><value>Otomatik gönderilen SMS (30 gün)</value></data>
+  <data name="DashboardUnknownTitle" xml:space="preserve"><value>Sonucu belirsiz SMS (30 gün)</value></data>
 </root>

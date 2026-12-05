@@ -11,10 +11,16 @@ public sealed record EyfelSoftSettings(bool IsActive = true, string ApiUrl = "",
     /// <summary>
     /// Gets the built-in Eyfelsoft SMS endpoint used whenever no address is saved.
     /// </summary>
+    /// 
+    /// 
+    /// 
     public const string DefaultApiUrl = "https://www.eyfelsoft.com/api2/sms/developer/evdunyasi.send.php";
     public const string LegacyDostApiUrl = "https://www.eyfelsoft.com/api2/sms/developer/dost.send.php";
     public const string AjansWebSmsApiUrl = "http://g.ajanswebsms.com/sms_soap/sms.asmx/send_sms";
     public const string EvDunyasiApiUrl = "https://www.eyfelsoft.com/api2/sms/developer/evdunyasi.send.php";
+
+
+
 
     public bool UsesEvDunyasiEndpoint => string.Equals(EffectiveApiUrl, EvDunyasiApiUrl, StringComparison.OrdinalIgnoreCase);
     public string ServiceName => IntegrationText.Get(IsAsmx ? "AjansWebSms" : UsesEvDunyasiEndpoint ? "EyfelSoftEvDunyasi" : "EyfelSoft");

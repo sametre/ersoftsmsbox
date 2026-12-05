@@ -10,6 +10,9 @@ namespace ERSoftSMSBox.Messaging;
 public sealed class MessageTemplateStore
 {
     private readonly string filePath;
+    internal string FilePath => filePath;
+    internal static string PresetKey(string name) => "Preset:" + name;
+    private static bool IsPresetKey(string key) => SmsPresets.All.Any(preset => PresetKey(preset.Name) == key);
 
     /// <summary>
     /// Creates a store at the default location.
@@ -58,7 +61,8 @@ public sealed class MessageTemplateStore
             cancellationToken: cancellationToken).ConfigureAwait(false);
         foreach ((string key, string template) in saved ?? [])
         {
-            if (templates.ContainsKey(key) && !string.IsNullOrWhiteSpace(template) && template.Length <= 1000)
+            if ((templates.ContainsKey(key) || IsPresetKey(key)) && template is not null
+                && (template.Length == 0 || !string.IsNullOrWhiteSpace(template) && template.Length <= 1000))
             {
                 templates[key] = template;
             }
@@ -76,6 +80,13 @@ public sealed class MessageTemplateStore
         Dictionary<string, string> valid = [];
         foreach ((string key, string template) in templates)
         {
+            // An empty value is a persistent deletion marker; missing keys retain legacy defaults.
+            if (template == "")
+            {
+                if (!IsPresetKey(key)) MessageCategory.Find(key);
+                valid[key] = "";
+                continue;
+            }
             MessageCategory category = MessageCategory.Find(key);
             SmsDraftService.ValidateTemplate(template);
             valid[category.Key] = template;

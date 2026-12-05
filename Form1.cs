@@ -49,6 +49,9 @@ public partial class Form1 : RibbonForm
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1000, 650);
         ClientSize = new Size(1280, 800);
+        CloseBox = false;
+        MaximizeBox = false;
+        MinimizeBox = true;
         IconOptions.SvgImage = menuImages["NewSms"];
 
         RibbonControl ribbon = new()
@@ -66,7 +69,6 @@ public partial class Form1 : RibbonForm
 
         RibbonPageGroup homeGroup = AddPage(ribbon, "HomePage", "NavigationGroup");
         BarButtonItem homeButton = AddButton(ribbon, homeGroup, "HomePage", HomeButtonClick);
-        AddButton(ribbon, homeGroup, "Exit", ExitButtonClick);
 
         RibbonPageGroup smsGroup = AddPage(ribbon, "SmsPage", "SendGroup");
         BarButtonItem newSmsButton = AddButton(ribbon, smsGroup, "NewSms", ModuleButtonClick);
@@ -359,7 +361,11 @@ public partial class Form1 : RibbonForm
                 statusText.Caption = GetText(key);
                 using (ReminderSettingsDialog dialog = new())
                 {
-                    dialog.ShowDialog(this);
+                    if (dialog.ShowDialog(this) == DialogResult.OK)
+                    {
+                        StartAutomaticReminders();
+                        if (ConnectDatabaseOnStartup) _ = ConfigureContinuousRunAsync();
+                    }
                 }
                 return;
             case "DeliveryReports":

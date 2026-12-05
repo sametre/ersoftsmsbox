@@ -5,10 +5,13 @@ namespace ERSoftSMSBox.Messaging;
 
 /// <summary>
 /// Stores the user's preferred reminder interval and same-day local-time window.
-/// These preferences alone do not enable or transmit SMS messages.
+/// Saving with Enabled activates automatic due reminders while the application is running.
 /// </summary>
 public sealed record ReminderSettings
 {
+    public bool Enabled { get; init; }
+    public bool DueRemindersEnabled { get; init; } = true;
+    public bool StartWithWindows { get; init; } = true;
     /// <summary>Gets the minimum number of days between reminders.</summary>
     public int RepeatDays { get; init; } = 3;
 

@@ -23,6 +23,7 @@ public partial class Form1
     private readonly SimpleButton templateDelete = new();
     private readonly SimpleButton templateSave = new();
     private readonly SimpleButton templateReset = new();
+    private readonly SimpleButton templateRestore = new();
     private bool templatePopulating;
 
     private enum TemplateKind { Category, Custom, Preset }
@@ -48,6 +49,9 @@ public partial class Form1
     {
         templateStore = categoryStore;
         customTemplateStore = customStore;
+        reminderStore = new ReminderSettingsStore(Path.Combine(Path.GetDirectoryName(categoryStore.FilePath)!, "reminder-settings.json"));
+        automaticPlanStore = new AutomaticSmsPlanStore(Path.Combine(Path.GetDirectoryName(categoryStore.FilePath)!, "automatic-sms-plans.json"));
+        reminderRuns = new ReminderRunStore(Path.GetDirectoryName(categoryStore.FilePath)!);
     }
 
     /// <summary>Gets the load of the saved templates (used by tests).</summary>
@@ -71,10 +75,20 @@ public partial class Form1
         templateTextEditor.Report = text => tabStatus["Templates"].Text = text;
 
         ConfigureToolbarButton(templateNew, "templateNew", "TemplateNew", "Templates");
+        templateNew.Text = "+ " + GetText("TemplateNew");
         ConfigureToolbarButton(templateCopy, "templateCopy", "TemplateCopy", "Templates");
         ConfigureToolbarButton(templateDelete, "templateDelete", "TemplateDelete", "Exit");
+        templateDelete.Text = "− " + GetText("TemplateDelete");
         ConfigureToolbarButton(templateSave, "templateSave", "TemplateSave", "Ready");
         ConfigureToolbarButton(templateReset, "templateReset", "TemplateReset", "Templates");
+        ConfigureToolbarButton(templateRestore, "templateRestore", "TemplateRestoreDeleted", "Templates");
+        templateRestore.Click += (_, _) =>
+        {
+            foreach (string key in templates.Where(pair => pair.Value == "").Select(pair => pair.Key).ToArray())
+                templates.Remove(key);
+            RebuildTemplateList();
+            tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
+        };
         templateSave.Appearance.FontStyleDelta = FontStyle.Bold;
         templateNew.Click += (_, _) => AddCustomTemplate(GetText("TemplateNewName"), GetText("TemplateNewText"));
         templateCopy.Click += (_, _) =>
@@ -99,14 +113,14 @@ public partial class Form1
         LabelControl nameLabel = new() { Text = GetText("TemplateName"), Margin = new Padding(3, 9, 6, 3) };
         FlowLayoutPanel nameRow = CreateToolbar(nameLabel, templateName);
         GroupControl editorGroup = Section("templateEditorSection", "TemplateEditorTitle", [nameRow, templateTextEditor]);
-        GroupControl listGroup = Section("templateListSection", "TemplateListTitle", [templateList]);
+        GroupControl listGroup = Section("templateListSection", "TemplateListTitle", [CreateToolbar(templateNew, templateDelete), templateList]);
 
         SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 320, MinimumSize = new Size(0, 340) };
         split.Panel1.Controls.Add(listGroup);
         split.Panel2.Controls.Add(editorGroup);
 
         Control layout = CreateTabLayout("Templates", help,
-            CreateToolbar(templateNew, templateCopy, templateDelete, templateSave, templateReset), split);
+            CreateToolbar(templateCopy, templateSave, templateReset, templateRestore), split);
         tabStatus["Templates"].Text = GetText("TemplateReady");
         RebuildTemplateList();
 
@@ -171,10 +185,12 @@ public partial class Form1
         foreach (MessageCategory category in MessageCategory.WithTemplates)
         {
             string text = templates.TryGetValue(category.Key, out string? saved) ? saved : MessageTemplateStore.DefaultFor(category);
+            if (text.Length == 0) continue;
             entries.Add(new TemplateEntry(TemplateKind.Category, category.Name, text, category));
         }
         entries.AddRange(customTemplates.Select(template => new TemplateEntry(TemplateKind.Custom, template.Name, template.Text)));
-        entries.AddRange(SmsPresets.All.Select(preset => new TemplateEntry(TemplateKind.Preset, preset.Name, preset.Text)));
+        entries.AddRange(SmsPresets.All.Where(preset => !templates.ContainsKey(MessageTemplateStore.PresetKey(preset.Name)))
+            .Select(preset => new TemplateEntry(TemplateKind.Preset, preset.Name, preset.Text)));
 
         templatePopulating = true;
         try
@@ -191,15 +207,24 @@ public partial class Form1
             templatePopulating = false;
         }
         ShowSelectedTemplate();
+        templateRestore.Enabled = templates.Any(pair => pair.Value == "");
     }
 
     private int CustomIndex(TemplateEntry entry)
-        => entry.Kind == TemplateKind.Custom ? templateList.Items.IndexOf(entry) - MessageCategory.WithTemplates.Count() : -1;
+        => entry.Kind == TemplateKind.Custom ? templateList.Items.Cast<TemplateEntry>().TakeWhile(item => item != entry)
+            .Count(item => item.Kind == TemplateKind.Custom) : -1;
 
     private void ShowSelectedTemplate()
     {
-        if (templatePopulating || templateList.SelectedItem is not TemplateEntry entry)
+        if (templatePopulating) return;
+        if (templateList.SelectedItem is not TemplateEntry entry)
         {
+            templatePopulating = true;
+            try { templateName.Text = templateEditor.Text = ""; }
+            finally { templatePopulating = false; }
+            templateName.Properties.ReadOnly = true;
+            templateTextEditor.SetReadOnly(true);
+            templateDelete.Enabled = templateCopy.Enabled = templateReset.Enabled = false;
             return;
         }
         templatePopulating = true;
@@ -214,7 +239,7 @@ public partial class Form1
         {
             templatePopulating = false;
         }
-        templateDelete.Enabled = entry.Kind == TemplateKind.Custom;
+        templateDelete.Enabled = templateCopy.Enabled = true;
         templateReset.Enabled = entry.Kind == TemplateKind.Category;
         UpdateTemplateSample();
     }
@@ -305,13 +330,14 @@ public partial class Form1
 
     private void DeleteSelectedTemplate()
     {
-        if (templateList.SelectedItem is not TemplateEntry { Kind: TemplateKind.Custom } entry || CustomIndex(entry) is not (>= 0 and int index)
+        if (templateList.SelectedItem is not TemplateEntry entry
             || !ConfirmReplace(IntegrationText.Format("TemplateDeleteConfirm", entry.Name), GetText("Templates")))
         {
             return;
         }
         int listIndex = templateList.SelectedIndex;
-        customTemplates.RemoveAt(index);
+        if (entry.Kind == TemplateKind.Custom) customTemplates.RemoveAt(CustomIndex(entry));
+        else templates[entry.Category?.Key ?? MessageTemplateStore.PresetKey(entry.Name)] = "";
         RebuildTemplateList();
         templateList.SelectedIndex = Math.Min(listIndex, templateList.ItemCount - 1);
         tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
@@ -319,19 +345,25 @@ public partial class Form1
 
     private async Task SaveTemplatesAsync()
     {
+        templateSave.Enabled = false;
         try
         {
             CustomTemplateStore.Validate(customTemplates);
             await templateStore.SaveAsync(templates);
             await customTemplateStore.SaveAsync(customTemplates);
+            RebuildTemplateList();
             tabStatus["Templates"].Text = GetText("TemplateSaved");
             customerTemplateEdited = false;
             CustomerCategoryChanged(null, EventArgs.Empty);
             RefreshTemplatePickers();
+            if (templateList.SelectedItem is TemplateEntry { Category.Kind: MessageCategoryKind.DueRange })
+                await EnableAutomaticRemindersAsync();
         }
         catch (ArgumentException exception) { tabStatus["Templates"].Text = exception.Message; }
         catch (IOException) { tabStatus["Templates"].Text = GetText("DatabaseStorageError"); }
         catch (UnauthorizedAccessException) { tabStatus["Templates"].Text = GetText("DatabaseStorageError"); }
+        catch (JsonException) { tabStatus["Templates"].Text = GetText("ReminderSettingsLoadError"); }
+        finally { if (!IsDisposed) templateSave.Enabled = true; }
     }
 
     /// <summary>

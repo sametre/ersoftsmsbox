@@ -1,0 +1,120 @@
+using System.Diagnostics;
+using System.Net;
+using System.Threading;
+using ERSoftSMSBox.Data;
+using ERSoftSMSBox.Integrations;
+using ERSoftSMSBox.Messaging;
+using NUnit.Framework;
+
+namespace ERSoftSMSBox.Tests;
+
+[TestFixture, Apartment(ApartmentState.STA), NonParallelizable]
+public class AutomaticSchedulerTests
+{
+    private static readonly DateTime Now = new(2026, 12, 5, 19, 0, 0);
+    private static readonly DatabaseSettings Database = new("test-server", "test-db");
+    private string directory = "";
+    private SmsSendServiceTests.ScriptedHandler handler = null!;
+    private ReminderSettingsStore Settings => new(Path.Combine(directory, "reminder-settings.json"));
+    private AutomaticSmsPlanStore Plans => new(Path.Combine(directory, "automatic-sms-plans.json"));
+    private SmsLogStore Log => new(Path.Combine(directory, "log"));
+
+    [SetUp]
+    public void Setup()
+    {
+        directory = Path.Combine(Path.GetTempPath(), "ERSoftSchedulerTests", Guid.NewGuid().ToString("N"));
+        handler = new(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = new StringContent("905321234567\"Mesaj basari ile iletildi pencereyi kapatabilirsiniz.\"") });
+    }
+
+    private static SmsRecipient Customer(string id, decimal balance, string office, string phone)
+        => new(id, "Ali", office, office, phone, balance, null);
+
+    private AutomaticSmsPlan Plan() => new() { Name = "Akşam / sıfır bakiye", DatabaseScope = Form1.AutomationDatabaseScope(Database),
+        AllOffices = false, OfficeCodes = ["01", "02"], StartTime = new(19, 0), EndTime = new(21, 0), Template = "Sayın {AdSoyad}, bakiye {Borc} TL." };
+
+    private Form1 Form(Func<IReadOnlyList<SmsRecipient>> read)
+    {
+        Form1 form = new(new EyfelSoftProvider(directory), new HttpClient(handler), Log);
+        form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory, "templates.json")), new CustomTemplateStore(Path.Combine(directory, "custom.json")));
+        form.UseAutomaticDatabase(Database);
+        form.AutomaticClock = () => Now;
+        form.AutomaticCustomerReader = (_, _, _) => Task.FromResult(new Page<SmsRecipient>(read(), false));
+        form.Show();
+        return form;
+    }
+
+    private static void Check(Form1 form)
+        => Complete(form.CheckAutomaticRemindersAsync());
+
+    private static void Complete(Task run)
+    {
+        Stopwatch timer = Stopwatch.StartNew();
+        while (!run.IsCompleted)
+        {
+            if (timer.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail("Scheduler timed out.");
+            UiTestPump.DoEvents();
+            Thread.Sleep(10);
+        }
+        run.GetAwaiter().GetResult();
+    }
+
+    [Test]
+    public void MasterOffPreventsEvenReadingRecipientsOrSendingEnabledPlans()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = false }));
+        Complete(Plans.SaveAsync([Plan()]));
+        int reads = 0;
+        using Form1 form = Form(() => { reads++; return [Customer("A", 0, "01", "05321234567")]; });
+        Check(form);
+        Assert.That(reads, Is.Zero);
+        Assert.That(handler.Requests, Is.Empty);
+    }
+
+    [Test]
+    public void BulkPlanSendsOnlyZeroBalancesInChosenOfficesOutsideGlobalDueHoursAndSurvivesRestart()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false, StartTime = new(10, 0), EndTime = new(18, 0) }));
+        AutomaticSmsPlan plan = Plan();
+        Complete(Plans.SaveAsync([plan]));
+        SmsRecipient[] rows = [Customer("A", 0, "01", "05321234567"), Customer("B", 100, "02", "05339876543"), Customer("C", 0, "03", "05341112233")];
+        using (Form1 form = Form(() => rows)) Check(form);
+        SmsLogEntry sent = Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single();
+        Assert.That(sent.CustomerCode, Is.EqualTo("A"));
+        Assert.That(sent.PlanId, Is.EqualTo(plan.Id));
+        Assert.That(sent.Status, Is.EqualTo(SmsLogStatus.Sent));
+        using (Form1 restarted = Form(() => rows)) Check(restarted);
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        var runs = new ReminderRunStore(directory).ReadAsync(null, null, CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(runs.Any(run => run.PlanId == plan.Id && run.Sent == 1), Is.True);
+    }
+
+    [Test]
+    public void EveryCheckReadsFreshBalancesAndDisabledPlanStops()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false }));
+        AutomaticSmsPlan plan = Plan();
+        Complete(Plans.SaveAsync([plan]));
+        decimal balance = 50;
+        using Form1 form = Form(() => [Customer("A", balance, "01", "05321234567")]);
+        Check(form);
+        Assert.That(handler.Requests, Is.Empty);
+        balance = 0;
+        Check(form);
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Complete(Plans.SaveAsync([plan with { Enabled = false }]));
+        Check(form);
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void PersistedMasterDisableStopsSubsequentChecks()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false }));
+        Complete(Plans.SaveAsync([Plan()]));
+        using Form1 form = Form(() => [Customer("A", 0, "01", "05321234567")]);
+        Complete(Settings.SaveAsync(new() { Enabled = false }));
+        Check(form);
+        Assert.That(handler.Requests, Is.Empty);
+    }
+}

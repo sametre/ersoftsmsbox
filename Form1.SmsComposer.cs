@@ -216,10 +216,17 @@ public partial class Form1
             ? CreateToolbar(composer.Send, composer.Prepare, composer.Clear, composer.Stop, composer.SelectAll, composer.DeselectAll, composer.Counter)
             : CreateToolbar(composer.Send, composer.Prepare, composer.Clear, composer.Stop, composer.Counter);
         actions.Name = prefix + "Actions";
+        if (composer.Multiple)
+        {
+            ConfigureBulkAutomation();
+            actions.Controls.Add(bulkAutomatic);
+        }
         actions.Margin = new Padding(0, 0, 0, 4);
         filters.TabIndex = 0;
         split.TabIndex = 1;
-        Control layout = CreateTabLayout(prefix, filters, composer.ServiceStatus, actions, split);
+        Control layout = composer.Multiple
+            ? CreateTabLayout(prefix, filters, composer.ServiceStatus, actions, bulkAutomaticSummary, split)
+            : CreateTabLayout(prefix, filters, composer.ServiceStatus, actions, split);
 
         // A new office or category needs a new list; typing in the search box is handled by the grid search.
         composer.Office.EditValueChanged += (_, _) => ResetComposerList(composer);
@@ -380,10 +387,12 @@ public partial class Form1
         foreach (MessageCategory category in MessageCategory.WithTemplates)
         {
             string text = templates.TryGetValue(category.Key, out string? saved) ? saved : MessageTemplateStore.DefaultFor(category);
+            if (text.Length == 0) continue;
             choices.Add(new TemplateChoice(IntegrationText.Format("TemplateChoiceCategory", category.Name), text));
         }
         choices.AddRange(customTemplates.Select(template => new TemplateChoice(IntegrationText.Format("TemplateChoiceCustom", template.Name), template.Text)));
-        choices.AddRange(SmsPresets.All.Select(preset => new TemplateChoice(IntegrationText.Format("TemplateChoicePreset", preset.Name), preset.Text)));
+        choices.AddRange(SmsPresets.All.Where(preset => !templates.ContainsKey(MessageTemplateStore.PresetKey(preset.Name)))
+            .Select(preset => new TemplateChoice(IntegrationText.Format("TemplateChoicePreset", preset.Name), preset.Text)));
 
         return choices;
     }

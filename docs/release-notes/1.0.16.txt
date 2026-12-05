@@ -1,0 +1,16 @@
+ERSoftSMSBox 1.0.16
+
+- Şablon listesinin hemen üstüne görünür + Yeni Şablon ve − Sil düğmeleri yerleştirildi. Kategori, hazır ve özel şablonlar silinip kaydedilebilir; silinen varsayılanlar geri getirilebilir.
+- Toplu SMS ekranına Otomatik Gönderim düğmesi ve etkin planların saatlerini gösteren durum satırı eklendi.
+- Her otomatik planın adı, etkinlik durumu, birden fazla ofis veya tüm ofis kapsamı, mesaj kategorisi, bakiye koşulu, metni, saat aralığı ve tekrar süresi ayrı kaydedilir.
+- Varsayılan bakiye koşulu yalnızca 0 TL bakiyesi olan müşterilerdir. Borçlu müşteriler veya tüm bakiyeler de seçilebilir. Vadeli kategoriler için borç koşulu kullanılır.
+- Planlar bağlı veritabanına bağlanır. Başka bir veritabanına geçmek, önceki veritabanının planını yeni müşterilere uygulamaz. Ekrandaki geçici arama ve seçimler kayıtlı plan kapsamını değiştirmez.
+- Her kontrolde müşterilerin güncel bakiyesi tekrar okunur. Ekrandaki 2.000 satır sınırı otomatik planlara uygulanmaz; SMS'ler 500 kişilik gruplar halinde işlenir.
+- Aynı planın aynı müşteriye tekrar gönderimi, kayıtlı süre dolana kadar engellenir. Gönderimden önce kalıcı kayıt oluşturulur; kesinti veya belirsiz yanıt hemen yeniden SMS gönderilmesine yol açmaz.
+- Uygulama Ayarları'ndan tüm otomatik gönderim açılıp kapatılabilir. Genel ayar kapalıyken hiçbir otomatik plan gönderim yapmaz. Vade hatırlatmaları ayrıca etkinleştirilebilir.
+- Raporlarda olumlu servis yanıtı alan otomatik mesajlar Otomatik olarak gönderildi olarak gösterilir. Plan adı, tür, ofis, müşteri, metin, saat aralığı, servis yanıtı ve kimliği listelenir ve CSV'ye aktarılır. Telefona teslim onayı ayrı tutulur.
+- Otomatik gönderim raporlarında plan adı, başlangıç/bitiş, taranan/planlanan/atlanan sayıları ve gönderim sonuçları gösterilir. Aynı sonucu veren boş kontrollerin kayıtları yarım saatte bir özetlenir; mesaj kontrolleri dakikada bir sürer.
+- Ana ekran kartlarının başlıklarının kaybolması düzeltildi. Gönderilen, gönderilmeyen/hatalı, otomatik gönderilen ve sonucu belirsiz SMS kartları son 30 gün için adlarıyla gösterilir.
+- Ana pencerenin kapatma ve büyütme düğmeleri ile menülerdeki çıkış kaldırıldı; alta alma ve sistem tepsisinden açma korunur. Windows kapanışı ve uygulama güncellemesi normal şekilde çalışır.
+- Windows ile başlat seçeneği oturum açılışında uygulamayı açar ve program durursa bir dakikalık Windows göreviyle yeniden başlatır. Tek kopya çalıştırma koruması eklendi. Uygulama güncellenirken yeniden başlatma geçici olarak bekletilir; kaldırma işleminde görev de silinir.
+- Otomatik gönderim açıkken ekranın kapanmasına izin verilir; bilgisayarın uykuya geçmesi uygulama çalıştığı sürece engellenir. 7/24 çalışma için bilgisayar, ağ ve kullanıcı oturumu açık olmalıdır. Elektrik kesintisi veya kapalı bilgisayarda gönderim yapılamaz.

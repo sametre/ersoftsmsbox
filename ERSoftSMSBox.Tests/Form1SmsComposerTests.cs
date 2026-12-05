@@ -138,7 +138,7 @@ public class Form1SmsComposerTests
 
         IEnumerable<XtraTabControl> tabControls = Descendants(form).OfType<XtraTabControl>();
 
-        Assert.That(tabControls, Is.Empty);
+        Assert.That(tabControls.Select(control => control.Name), Is.EqualTo(new[] { "deliveryTabs" }));
     }
 
     [TestCase("NewSms", "BulkSms")]

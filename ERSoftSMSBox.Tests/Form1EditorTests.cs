@@ -206,7 +206,7 @@ public class Form1EditorTests
         list.SelectedIndex = preset;
 
         Assert.That(Find<MemoEdit>(form, "templateEditor").Properties.ReadOnly, Is.True);
-        Assert.That(Find<SimpleButton>(form, "templateDelete").Enabled, Is.False);
+        Assert.That(Find<SimpleButton>(form, "templateDelete").Enabled, Is.True);
         Find<SimpleButton>(form, "templateCopy").PerformClick();
 
         Assert.That(list.SelectedItem?.ToString(), Does.StartWith("Şablonum: ").And.EndWith("(kopya)"));
@@ -229,6 +229,44 @@ public class Form1EditorTests
         categories.SelectedIndex = categories.Properties.Items.Cast<object>().ToList().FindIndex(item => item.ToString() == category);
 
         Assert.That(Find<MemoEdit>(form, "customerTemplate").Text, Is.EqualTo(SmsTextStyle.ToBold("Sayın ") + "{AdSoyad}"));
+    }
+
+    [Test]
+    public void DeletedCategoryAndPresetStayDeletedAfterReopening()
+    {
+        using (Form1 form = Open("Templates"))
+        {
+            form.ConfirmReplaceOverride = _ => true;
+            ListBoxControl list = Find<ListBoxControl>(form, "templateList");
+            list.SelectedIndex = 0;
+            Find<SimpleButton>(form, "templateDelete").PerformClick();
+            list.SelectedIndex = list.Items.Cast<object>().ToList().FindIndex(item => item.ToString()!.StartsWith("Hazır: ", StringComparison.Ordinal));
+            Find<SimpleButton>(form, "templateDelete").PerformClick();
+            Find<SimpleButton>(form, "templateSave").PerformClick();
+            PumpUntil(() => File.Exists(CustomPath));
+        }
+        using Form1 reopened = Open("Templates");
+        ListBoxControl reloaded = Find<ListBoxControl>(reopened, "templateList");
+        Assert.That(reloaded.ItemCount, Is.EqualTo(MessageCategory.WithTemplates.Count() + SmsPresets.All.Count - 2));
+        Assert.That(Find<SimpleButton>(reopened, "templateRestore").Enabled, Is.True);
+        Find<SimpleButton>(reopened, "templateRestore").PerformClick();
+        Assert.That(reloaded.ItemCount, Is.EqualTo(MessageCategory.WithTemplates.Count() + SmsPresets.All.Count));
+    }
+
+    [Test]
+    public void SavingDueTemplateAloneActivatesAutomaticSendingWithDefaultWindow()
+    {
+        using Form1 form = Open("Templates");
+        ListBoxControl list = Find<ListBoxControl>(form, "templateList");
+        list.SelectedIndex = 2;
+        Find<MemoEdit>(form, "templateEditor").Text = "Hatırlatma {AdSoyad}";
+        Find<SimpleButton>(form, "templateSave").PerformClick();
+        string settingsFile = Path.Combine(directory, "reminder-settings.json");
+        PumpUntil(() => File.Exists(settingsFile) && Find<SimpleButton>(form, "templateSave").Enabled);
+        ReminderSettings settings = new ReminderSettingsStore(settingsFile).LoadAsync().GetAwaiter().GetResult();
+        Assert.That(settings.Enabled, Is.True);
+        Assert.That(settings.StartTime, Is.EqualTo(new TimeOnly(10, 0)));
+        Assert.That(settings.EndTime, Is.EqualTo(new TimeOnly(18, 0)));
     }
 
     private Form1 Open(string screen)

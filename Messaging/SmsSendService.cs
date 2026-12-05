@@ -6,7 +6,9 @@ namespace ERSoftSMSBox.Messaging;
 /// One personalized message ready to send. <see cref="Phone"/> is already normalized (90 + 10 digits).
 /// </summary>
 public sealed record SmsOutgoing(string CustomerCode, string FullName, string OfficeCode, string OfficeDescription,
-    string Phone, string Text, Guid? RetryOf = null, int Attempt = 1)
+    string Phone, string Text, Guid? RetryOf = null, int Attempt = 1,
+    string Source = "", string CategoryKey = "", string ScheduleWindow = "", string Scope = "",
+    Guid? PlanId = null, string PlanName = "")
 {
     public override string ToString() => $"SmsOutgoing {{ Attempt = {Attempt} }}";
 }
@@ -96,7 +98,8 @@ public sealed class SmsSendService
     public SmsLogEntry NotSent(SmsOutgoing message, string reason, string batchId = "")
         => new(Guid.NewGuid(), Clock(), batchId, ProviderName, message.CustomerCode, message.FullName, message.OfficeCode,
             message.OfficeDescription, message.Phone, message.Text, SmsLogStatus.NotSent, reason, false, message.Attempt,
-            message.RetryOf);
+            message.RetryOf, Source: message.Source, CategoryKey: message.CategoryKey,
+            ScheduleWindow: message.ScheduleWindow, Scope: message.Scope, PlanId: message.PlanId, PlanName: message.PlanName);
 
     /// <summary>
     /// Sends <paramref name="messages"/> sequentially and logs each outcome immediately.
@@ -104,7 +107,7 @@ public sealed class SmsSendService
     /// Cancelling stops before the next request; the remaining messages are logged as not sent and can be retried.
     /// </summary>
     public async Task<SmsSendSummary> SendAsync(IReadOnlyList<SmsOutgoing> messages, IReadOnlyList<SmsLogEntry> excluded,
-        IProgress<SmsSendProgress>? progress, CancellationToken cancellationToken)
+        IProgress<SmsSendProgress>? progress, CancellationToken cancellationToken, Func<bool>? maySend = null)
     {
         ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(excluded);
@@ -146,19 +149,40 @@ public sealed class SmsSendService
             string detail;
             string providerMessageId = "";
             bool retryable = false;
-            if (cancellationToken.IsCancellationRequested)
+            Guid entryId = Guid.NewGuid();
+            DateTime attemptTime = Clock();
+            bool withinWindow = maySend?.Invoke() != false;
+            if (cancellationToken.IsCancellationRequested || !withinWindow)
             {
                 status = SmsLogStatus.NotSent;
-                detail = IntegrationText.Get("SmsStoppedBeforeSend");
+                detail = IntegrationText.Get(!withinWindow ? "ReminderOutsideWindow" : "SmsStoppedBeforeSend");
                 retryable = true;
             }
             else
             {
+                if (AutomaticSmsPlanner.IsAutomatic(message.Source))
+                {
+                    // Persist before touching the provider. A crash or failed final write must never cause a duplicate send.
+                    await log.AppendAsync([new SmsLogEntry(entryId, attemptTime, batchId, ProviderName, message.CustomerCode,
+                        message.FullName, message.OfficeCode, message.OfficeDescription, message.Phone, message.Text,
+                        SmsLogStatus.Unknown, IntegrationText.Get("ReminderPendingConfirmation"),
+                        Source: message.Source, CategoryKey: message.CategoryKey, ScheduleWindow: message.ScheduleWindow,
+                        Scope: message.Scope, PlanId: message.PlanId, PlanName: message.PlanName)], cancellationToken).ConfigureAwait(false);
+                }
                 try
                 {
-                    detail = await client.SendAsync(settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
-                    providerMessageId = EyfelSoftClient.ReadMessageId(detail);
-                    status = SmsLogStatus.Sent;
+                    if (cancellationToken.IsCancellationRequested || maySend?.Invoke() == false)
+                    {
+                        status = SmsLogStatus.NotSent;
+                        detail = IntegrationText.Get("ReminderOutsideWindow");
+                        retryable = true;
+                    }
+                    else
+                    {
+                        detail = await client.SendAsync(settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
+                        providerMessageId = EyfelSoftClient.ReadMessageId(detail);
+                        status = SmsLogStatus.Sent;
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -199,9 +223,11 @@ public sealed class SmsSendService
                 case SmsLogStatus.Failed: failed++; break;
                 case SmsLogStatus.Unknown: unknown++; break;
             }
-            await Record(new SmsLogEntry(Guid.NewGuid(), Clock(), batchId, ProviderName, message.CustomerCode,
+            await Record(new SmsLogEntry(entryId, attemptTime, batchId, ProviderName, message.CustomerCode,
                 message.FullName, message.OfficeCode, message.OfficeDescription, message.Phone, message.Text, status,
-                detail, retryable, message.Attempt, message.RetryOf, providerMessageId)).ConfigureAwait(false);
+                detail, retryable, message.Attempt, message.RetryOf, providerMessageId, message.Source,
+                message.CategoryKey, message.ScheduleWindow, message.Scope, message.PlanId, message.PlanName)).ConfigureAwait(false);
+            if (logFailed && AutomaticSmsPlanner.IsAutomatic(message.Source)) break;
             progress?.Report(new SmsSendProgress(index + 1, messages.Count, sent, failed, unknown));
             if (Pause > TimeSpan.Zero && index < messages.Count - 1 && !cancellationToken.IsCancellationRequested)
             {

@@ -84,7 +84,7 @@ public class MessageTemplateStoreTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(templates["Due5"], Is.EqualTo(MessageTemplateStore.DefaultFor(MessageCategory.Find("Due5"))));
+            Assert.That(templates["Due5"], Is.Empty);
             Assert.That(templates["Due10"], Is.EqualTo("Custom {Gun}"));
             Assert.That(templates.ContainsKey("Unknown"), Is.False);
         });

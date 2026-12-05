@@ -15,6 +15,10 @@ public partial class Form1
     private readonly LabelControl kpiMonthSmsValue = new();
     private readonly LabelControl kpiOfficesValue = new();
     private readonly LabelControl kpiCustomersValue = new();
+    private readonly LabelControl kpiSentValue = new() { Name = "dashboardSentValue" };
+    private readonly LabelControl kpiUnsentValue = new() { Name = "dashboardUnsentValue" };
+    private readonly LabelControl kpiAutomaticValue = new() { Name = "dashboardAutomaticValue" };
+    private readonly LabelControl kpiUnknownValue = new() { Name = "dashboardUnknownValue" };
     private readonly LabelControl dashboardStatusLabel = new();
     private readonly SimpleButton dashboardRefreshButton = new();
     private ChartControl? dashboardChart;
@@ -41,12 +45,13 @@ public partial class Form1
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
-            RowCount = 5,
+            RowCount = 6,
             BackColor = Color.Transparent
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // toolbar row
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // KPI tiles
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // local send outcomes
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // status label
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 320)); // chart + offices
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 285));
@@ -83,13 +88,22 @@ public partial class Form1
         };
         for (int i = 0; i < 4; i++)
             kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        kpiRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        kpiRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
 
         kpiRow.Controls.Add(CreateKpiTile(kpiTotalSmsValue, GetText("DashboardKpiTotalSms"), Color.FromArgb(41, 128, 185)), 0, 0);
         kpiRow.Controls.Add(CreateKpiTile(kpiMonthSmsValue, GetText("DashboardKpiMonthSms"), Color.FromArgb(39, 174, 96)), 1, 0);
         kpiRow.Controls.Add(CreateKpiTile(kpiOfficesValue, GetText("DashboardKpiOffices"), Color.FromArgb(211, 84, 0)), 2, 0);
         kpiRow.Controls.Add(CreateKpiTile(kpiCustomersValue, GetText("DashboardKpiCustomers"), Color.FromArgb(142, 68, 173)), 3, 0);
         root.Controls.Add(kpiRow, 0, 1);
+        TableLayoutPanel outcomes = new() { Name = "dashboardOutcomeTiles", Dock = DockStyle.Top, AutoSize = true,
+            ColumnCount = 4, RowCount = 1, Margin = new Padding(0, 0, 0, 12) };
+        for (int index = 0; index < 4; index++) outcomes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        outcomes.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
+        outcomes.Controls.Add(CreateKpiTile(kpiSentValue, GetText("DashboardSentTitle"), SentFore), 0, 0);
+        outcomes.Controls.Add(CreateKpiTile(kpiUnsentValue, GetText("DashboardUnsentTitle"), FailedFore), 1, 0);
+        outcomes.Controls.Add(CreateKpiTile(kpiAutomaticValue, GetText("DashboardAutomaticTitle"), Color.FromArgb(41, 128, 185)), 2, 0);
+        outcomes.Controls.Add(CreateKpiTile(kpiUnknownValue, GetText("DashboardUnknownTitle"), UnknownFore), 3, 0);
+        root.Controls.Add(outcomes, 0, 2);
 
         // ── Status label ──────────────────────────────────────────
         dashboardStatusLabel.Name = "dashboardStatus";
@@ -97,7 +111,7 @@ public partial class Form1
         dashboardStatusLabel.AutoSizeMode = LabelAutoSizeMode.Vertical;
         dashboardStatusLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         dashboardStatusLabel.Margin = new Padding(0, 4, 0, 8);
-        root.Controls.Add(dashboardStatusLabel, 0, 2);
+        root.Controls.Add(dashboardStatusLabel, 0, 3);
 
         // ── Chart + Top offices row ───────────────────────────────
         TableLayoutPanel dataRow = new()
@@ -146,7 +160,7 @@ public partial class Form1
         officesGroup.Controls.Add(topOfficesGrid);
         dataRow.Controls.Add(officesGroup, 1, 0);
 
-        root.Controls.Add(dataRow, 0, 3);
+        root.Controls.Add(dataRow, 0, 4);
         GroupControl deliveryGroup = new()
         {
             Text = GetText("DashboardDeliveryTitle"), Dock = DockStyle.Fill,
@@ -159,7 +173,7 @@ public partial class Form1
         dashboardDeliverySummary.Padding = new Padding(10, 6, 10, 6);
         deliveryGroup.Controls.Add(dashboardDeliveryChart);
         deliveryGroup.Controls.Add(dashboardDeliverySummary);
-        root.Controls.Add(deliveryGroup, 0, 4);
+        root.Controls.Add(deliveryGroup, 0, 5);
         BuildDeliveryChart([]);
         dashboardPanel.Controls.Add(root);
         return dashboardPanel;
@@ -169,6 +183,9 @@ public partial class Form1
     {
         GroupControl tile = new()
         {
+            Text = description,
+            AccessibleName = description,
+            MinimumSize = new Size(0, 122),
             Dock = DockStyle.Fill,
             Margin = new Padding(4),
             Padding = new Padding(12, 8, 12, 12)
@@ -179,13 +196,12 @@ public partial class Form1
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            AutoSize = false,
             BackColor = Color.Transparent
         };
         inner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        inner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        inner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inner.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        inner.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         valueLabel.Text = "—";
         valueLabel.Anchor = AnchorStyles.Left;
@@ -194,14 +210,16 @@ public partial class Form1
         valueLabel.Appearance.ForeColor = accentColor;
         valueLabel.AutoSizeMode = LabelAutoSizeMode.None;
         valueLabel.Height = 48;
+        valueLabel.AccessibleName = description;
 
         LabelControl descLabel = new()
         {
             Text = description,
+            Name = "caption" + valueLabel.Name,
             Anchor = AnchorStyles.Left | AnchorStyles.Right,
             AutoSizeMode = LabelAutoSizeMode.Vertical
         };
-        descLabel.Appearance.ForeColor = Color.Gray;
+        descLabel.Appearance.ForeColor = Color.DimGray;
 
         inner.Controls.Add(valueLabel, 0, 0);
         inner.Controls.Add(descLabel, 0, 1);
@@ -361,6 +379,10 @@ public partial class Form1
 
     internal void BuildDeliveryChart(IReadOnlyList<SmsLogEntry> entries)
     {
+        kpiSentValue.Text = entries.Count(entry => entry.Status == SmsLogStatus.Sent).ToString("n0");
+        kpiUnsentValue.Text = entries.Count(entry => entry.Status is SmsLogStatus.NotSent or SmsLogStatus.Failed).ToString("n0");
+        kpiAutomaticValue.Text = entries.Count(entry => AutomaticSmsPlanner.IsAutomatic(entry.Source) && entry.Status == SmsLogStatus.Sent).ToString("n0");
+        kpiUnknownValue.Text = entries.Count(entry => entry.Status == SmsLogStatus.Unknown).ToString("n0");
         if (dashboardDeliveryChart is null) return;
         dashboardDeliveryChart.Series.Clear();
         (SmsLogStatus Status, string Caption, Color Color)[] categories =

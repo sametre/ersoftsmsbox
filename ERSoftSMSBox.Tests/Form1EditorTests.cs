@@ -218,6 +218,79 @@ public class Form1EditorTests
     }
 
     [Test]
+    public void WhenTemplatesWereSavedBeforeThenBulkSmsShowsTheSavedTextInsteadOfTheBuiltInOne()
+    {
+        File.WriteAllText(Path.Combine(directory, "templates.json"), """{"AllCustomers":"Güncel toplu metin {AdSoyad}"}""");
+
+        using Form1 form = Open("BulkSms");
+        PumpUntil(() => Find<MemoEdit>(form, "BulkSmsMessage").Text == "Güncel toplu metin {AdSoyad}");
+
+        Assert.That(Find<ComboBoxEdit>(form, "BulkSmsTemplate").SelectedItem?.ToString(),
+            Does.Contain(MessageCategory.Find("AllCustomers").Name));
+    }
+
+    [Test]
+    public void WhenTheShownTemplateIsEditedAndSavedThenTheSmsScreensFollowItButKeepTypedMessages()
+    {
+        using Form1 form = Open("Templates");
+        ListBoxControl list = Find<ListBoxControl>(form, "templateList");
+        PumpUntil(() => list.ItemCount > 0);
+        Find<MemoEdit>(form, "NewSmsMessage").Text = "Elle yazdığım mesaj";
+        list.SelectedIndex = 0;
+
+        Find<MemoEdit>(form, "templateEditor").Text = "Yeni toplu metin {AdSoyad}";
+        Find<SimpleButton>(form, "templateSave").PerformClick();
+        PumpUntil(() => Find<MemoEdit>(form, "BulkSmsMessage").Text == "Yeni toplu metin {AdSoyad}");
+
+        Assert.That(Find<MemoEdit>(form, "NewSmsMessage").Text, Is.EqualTo("Elle yazdığım mesaj"));
+    }
+
+    [Test]
+    public void WhenADateAndDayCountAreSetOnAUserTemplateThenTheyAreSaved()
+    {
+        using Form1 form = Open("Templates");
+        ListBoxControl list = Find<ListBoxControl>(form, "templateList");
+        PumpUntil(() => list.ItemCount > 0);
+        Find<SimpleButton>(form, "templateNew").PerformClick();
+        Find<TextEdit>(form, "templateName").Text = "Vade";
+        Find<MemoEdit>(form, "templateEditor").Text = "Sayın {AdSoyad}, borcunuz {Borc} TL.";
+        Find<DateEdit>(form, "templateSendDate").EditValue = new DateTime(2026, 12, 20);
+        Find<SpinEdit>(form, "templateRepeatDays").EditValue = 80m;
+        Find<SimpleButton>(form, "templateSave").PerformClick();
+        PumpUntil(() => File.Exists(CustomPath));
+
+        CustomTemplate saved = Saved().Single();
+        Assert.That(saved.SendDate, Is.EqualTo(new DateOnly(2026, 12, 20)));
+        Assert.That(saved.RepeatDays, Is.EqualTo(80));
+    }
+
+    [Test]
+    public void WhenADateAndDayCountAreSetOnADueTemplateThenTheyAreSavedForAutomaticSending()
+    {
+        using Form1 form = Open("Templates");
+        ListBoxControl list = Find<ListBoxControl>(form, "templateList");
+        PumpUntil(() => list.ItemCount > 0);
+        list.SelectedIndex = list.Items.Cast<object>().ToList().FindIndex(item => item.ToString()!.Contains(MessageCategory.Find("Due10").Name));
+        UiTestPump.DoEvents();
+        DateEdit date = Find<DateEdit>(form, "templateSendDate");
+        Assert.That(date.Enabled, Is.True);
+        Assert.That(Find<LabelControl>(form, "templateScheduleHint").Text, Does.Contain("vade grubundaki"));
+        date.EditValue = new DateTime(2026, 12, 20);
+        Find<SpinEdit>(form, "templateRepeatDays").EditValue = 80m;
+        Find<SimpleButton>(form, "templateSave").PerformClick();
+        string path = Path.Combine(directory, "template-schedules.json");
+        PumpUntil(() => File.Exists(path));
+
+        TemplateSchedule saved = new TemplateScheduleStore(path).LoadAsync().GetAwaiter().GetResult()["Due10"];
+        Assert.That(saved, Is.EqualTo(new TemplateSchedule(new DateOnly(2026, 12, 20), 80)));
+
+        list.SelectedIndex = list.Items.Cast<object>().ToList().FindIndex(item => item.ToString()!.StartsWith("Hazır: ", StringComparison.Ordinal));
+        UiTestPump.DoEvents();
+        Assert.That(date.Enabled, Is.False);
+        Assert.That(date.EditValue, Is.Null);
+    }
+
+    [Test]
     public void WhenAPresetIsSelectedThenItCanBeCopiedButNotEdited()
     {
         using Form1 form = Open("Templates");

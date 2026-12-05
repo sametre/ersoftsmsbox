@@ -66,13 +66,13 @@ public class SmsSendServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(2));
-            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("905321234567"));
+            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("05321234567"));
             Assert.That(summary.Sent, Is.EqualTo(2));
             Assert.That(stored.Entries, Has.Count.EqualTo(2));
             Assert.That(stored.Entries.All(entry => entry.Status == SmsLogStatus.Sent), Is.True);
             Assert.That(stored.Entries.Select(entry => entry.BatchId).Distinct().Count(), Is.EqualTo(1));
             Assert.That(stored.Entries[0].Detail, Does.Contain("basari"));
-            Assert.That(stored.Entries[0].StatusText, Is.EqualTo("Servis yanıtladı"));
+            Assert.That(stored.Entries[0].StatusText, Is.EqualTo("Gönderildi"));
         });
     }
 
@@ -90,6 +90,40 @@ public class SmsSendServiceTests
         Assert.That(handler.Requests, Has.Count.EqualTo(1));
     }
 
+    [TestCase("\"Mesaj basari ile iletildi pencereyi kapatabilirsiniz.\" ek")]
+    [TestCase("<b>905321234567 Mesaj başarı ile iletildi</b")]
+    public async Task WhenTheSuccessSentenceComesOddlyWrappedThenTheMessageIsSent(string body)
+    {
+        (SmsSendService service, SmsLogStore log, _) = Create(_ => Ok(body));
+        SmsSendSummary summary = await service.SendAsync([Message("905321234567")], [], null, CancellationToken.None);
+        Assert.That(summary.Sent, Is.EqualTo(1));
+        Assert.That((await log.ReadAsync(null, null)).Entries.Single().Status, Is.EqualTo(SmsLogStatus.Sent));
+    }
+
+    [Test]
+    public async Task UncertainEntriesWhoseAnswerSaysSentAreShownAsSentButRealFailuresAreNot()
+    {
+        SmsLogStore log = new(Path.Combine(NewDirectory(), "log"));
+        string unconfirmed = IntegrationText.Format("SmsResponseUnconfirmedDetail", IntegrationText.Get("SmsResponseUnconfirmed"), "");
+        SmsLogEntry Entry(string detail) => new(Guid.NewGuid(), DateTime.Now, "b", "Eyfelsoft", "C", "Ali", "", "", "905321234567",
+            "Merhaba", SmsLogStatus.Unknown, detail);
+        SmsLogEntry wasSent = Entry(unconfirmed + "905321234567\"Mesaj basari ile iletildi pencereyi kapatabilirsiniz.\"");
+        SmsLogEntry wasNot = Entry(unconfirmed + "905321234567Mesaj iletilemedi lutfen tekrar deneyin.");
+        SmsLogEntry silent = Entry(IntegrationText.Get("SmsResponseUnconfirmed"));
+        await log.AppendAsync([wasSent, wasNot, silent]);
+
+        IReadOnlyList<SmsLogEntry> read = (await log.ReadAsync(null, null)).Entries;
+
+        SmsLogEntry corrected = read.Single(entry => entry.Id == wasSent.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(corrected.Status, Is.EqualTo(SmsLogStatus.Sent));
+            Assert.That(corrected.Detail, Does.StartWith("905321234567\"Mesaj basari"));
+            Assert.That(read.Single(entry => entry.Id == wasNot.Id).Status, Is.EqualTo(SmsLogStatus.Unknown));
+            Assert.That(read.Single(entry => entry.Id == silent.Id).Status, Is.EqualTo(SmsLogStatus.Unknown));
+        });
+    }
+
     [Test]
     public async Task WhenTheServiceReturnsAMessageIdThenItIsStoredWithoutClaimingDelivery()
     {
@@ -99,8 +133,8 @@ public class SmsSendServiceTests
         SmsLogEntry entry = (await log.ReadAsync(null, null)).Entries.Single();
         DeliveryReportRow row = new(entry, null);
         Assert.That(entry.ProviderMessageId, Is.EqualTo("12345678"));
-        Assert.That(entry.StatusText, Is.EqualTo("Servis yanıtladı"));
-        Assert.That(row.DeliveryText, Is.EqualTo("Doğrulanmadı"));
+        Assert.That(entry.StatusText, Is.EqualTo("Gönderildi"));
+        Assert.That(row.DeliveryText, Is.EqualTo("İletildi"));
         Assert.That(row.CanRetry, Is.False);
     }
 

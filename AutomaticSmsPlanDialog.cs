@@ -7,6 +7,24 @@ using ComboBox = System.Windows.Forms.ComboBox;
 
 namespace ERSoftSMSBox;
 
+/// <summary>A template an automatic plan can follow; <see cref="FreeText"/> keeps the plan's own text.</summary>
+internal sealed record PlanTemplateOption(string? Key, string Display, string Text, DateOnly? SendDate = null, int RepeatDays = 0)
+{
+    internal static PlanTemplateOption FreeText { get; } = new(null, "Serbest metin (yalnızca bu plan için)", "");
+
+    internal string Describe()
+    {
+        if (Key is null) return "Metin yalnızca bu plana kaydedilir; Şablonlar ekranındaki değişikliklerden etkilenmez.";
+        string text = "Plan bu şablonun güncel metnini kullanır; Şablonlar ekranında yapılan değişiklikler otomatik uygulanır.";
+        if (SendDate is { } date) text += $" Gönderim tarihi: {date.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}.";
+        if (RepeatDays > 0) text += $" Aynı müşteriye {RepeatDays} günde bir gönderilir.";
+        else if (SendDate is not null) text += " Her müşteriye bir kez gönderilir.";
+        return text;
+    }
+
+    public override string ToString() => Display;
+}
+
 internal sealed class AutomaticSmsPlanDialog : XtraForm
 {
     private readonly AutomaticSmsPlanStore store;
@@ -28,6 +46,10 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     private readonly DateTimePicker to = new() { Name = "automaticPlanTo", Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 90 };
     private readonly NumericUpDown repeat = new() { Name = "automaticPlanRepeat", Minimum = 1, Maximum = 365, Width = 65 };
     private readonly MemoEdit message = new() { Name = "automaticPlanMessage", Dock = DockStyle.Fill };
+    private readonly ComboBox templateLink = new() { Name = "automaticPlanTemplate", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly Label templateInfo = new() { Name = "automaticPlanTemplateInfo", AutoSize = true, Dock = DockStyle.Fill, ForeColor = Color.DimGray };
+    private readonly string? initialTemplateKey;
+    private readonly SmsMessageEditor editor;
     private readonly Label status = new() { Name = "automaticPlanStatus", AutoSize = true, Dock = DockStyle.Fill };
     private readonly Button save = new() { Name = "automaticPlanSave", Text = "Kaydet", AutoSize = true, Height = 32 };
     private readonly TableLayoutPanel fields = new() { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Enabled = false };
@@ -38,7 +60,8 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     internal Func<bool>? ConfirmDeleteOverride { get; set; }
 
     internal AutomaticSmsPlanDialog(AutomaticSmsPlanStore store, ReminderSettingsStore settingsStore, string databaseScope,
-        IReadOnlyList<OfficeOption> officeChoices, string template, string initialOffice, string initialCategory)
+        IReadOnlyList<OfficeOption> officeChoices, string template, string initialOffice, string initialCategory,
+        IReadOnlyList<PlanTemplateOption>? templateOptions = null, string? initialTemplateKey = null)
     {
         this.store = store;
         this.settingsStore = settingsStore;
@@ -46,6 +69,11 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         initialTemplate = template;
         this.initialOffice = initialOffice;
         this.initialCategory = initialCategory;
+        templateLink.Items.Add(PlanTemplateOption.FreeText);
+        templateLink.Items.AddRange((templateOptions ?? []).Where(option => PlanTemplates.CanLink(option.Key)).ToArray());
+        this.initialTemplateKey = templateLink.Items.OfType<PlanTemplateOption>().Any(option => option.Key is not null && option.Key == initialTemplateKey)
+            ? initialTemplateKey : null;
+        templateLink.SelectedIndexChanged += (_, _) => ApplyTemplateLink();
         Text = "Toplu SMS — Otomatik Gönderim Planları";
         Name = "automaticSmsPlanDialog";
         MinimumSize = new Size(920, 700);
@@ -58,7 +86,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         offices.Items.AddRange(officeChoices.Where(option => option.Code.Length > 0).ToArray());
         allOffices.CheckedChanged += (_, _) => offices.Enabled = !allOffices.Checked;
         message.Properties.MaxLength = 1000;
-        SmsMessageEditor editor = new(message, "automaticPlan") { Dock = DockStyle.Fill, MinimumSize = new Size(0, 220) };
+        editor = new(message, "automaticPlan") { Dock = DockStyle.Fill, MinimumSize = new Size(0, 220) };
         editor.Report = text => status.Text = text;
         Button add = new() { Name = "automaticPlanAdd", Text = "+ Yeni Plan", AutoSize = true };
         Button delete = new() { Name = "automaticPlanDelete", Text = "− Sil", AutoSize = true };
@@ -79,6 +107,8 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         AddField("Ofisleri seçin", offices, 92);
         AddField("Mesaj kategorisi", category);
         AddField("Bakiye koşulu", balance);
+        AddField("Şablon", templateLink);
+        AddField("", templateInfo, 46);
         FlowLayoutPanel timeRow = new() { AutoSize = true, Dock = DockStyle.Fill };
         timeRow.Controls.AddRange([from, new Label { Text = "–", AutoSize = true, Padding = new Padding(3, 6, 3, 0) }, to,
             new Label { Text = "Türkiye saati", AutoSize = true, Padding = new Padding(3, 6, 0, 0) }]);
@@ -148,8 +178,24 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
             AllOffices = allOffices.Checked,
             OfficeCodes = allOffices.Checked ? [] : offices.CheckedItems.Cast<OfficeOption>().Select(option => option.Code).ToArray(),
             CategoryKey = (category.SelectedItem as MessageCategory)?.Key ?? "AllCustomers", Balance = (SmsBalanceFilter)Math.Max(0, balance.SelectedIndex),
-            Template = message.Text, StartTime = TimeOnly.FromDateTime(from.Value), EndTime = TimeOnly.FromDateTime(to.Value), RepeatDays = (int)repeat.Value
+            Template = message.Text, StartTime = TimeOnly.FromDateTime(from.Value), EndTime = TimeOnly.FromDateTime(to.Value), RepeatDays = (int)repeat.Value,
+            TemplateKey = (templateLink.SelectedItem as PlanTemplateOption)?.Key
         };
+    }
+
+    /// <summary>
+    /// A plan tied to a template shows that template's current text read-only; its day count comes from the template when
+    /// the template sets one.
+    /// </summary>
+    private void ApplyTemplateLink()
+    {
+        PlanTemplateOption option = templateLink.SelectedItem as PlanTemplateOption ?? PlanTemplateOption.FreeText;
+        bool linked = option.Key is not null;
+        if (linked) message.Text = option.Text;
+        editor.SetReadOnly(linked);
+        if (option.RepeatDays > 0) repeat.Value = option.RepeatDays;
+        repeat.Enabled = !(linked && (option.RepeatDays > 0 || option.SendDate is not null));
+        templateInfo.Text = option.Describe();
     }
 
     private void RebuildList(int index)
@@ -182,6 +228,12 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         to.Value = new DateTime(2000, 1, 1).Add(plan.EndTime.ToTimeSpan());
         repeat.Value = plan.RepeatDays;
         message.Text = plan.Template;
+        PlanTemplateOption? linked = plan.TemplateKey is null ? null
+            : templateLink.Items.OfType<PlanTemplateOption>().FirstOrDefault(option => option.Key == plan.TemplateKey);
+        templateLink.SelectedItem = linked ?? PlanTemplateOption.FreeText;
+        ApplyTemplateLink();
+        if (plan.TemplateKey is not null && linked is null)
+            status.Text = "Bu planın bağlı olduğu şablon bulunamadı (silinmiş veya adı değişmiş olabilir). Plan gönderim yapmaz; bir şablon seçip kaydedin.";
     }
 
     private void AddPlan()
@@ -189,7 +241,8 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         CapturePlan();
         if (plans.Count >= 100) { status.Text = "En fazla 100 plan kaydedilebilir."; return; }
         plans.Add(new AutomaticSmsPlan { Name = $"Yeni Plan {plans.Count + 1}", DatabaseScope = databaseScope,
-            Template = initialTemplate, OfficeCodes = initialOffice.Length == 0 ? [] : [initialOffice], CategoryKey = initialCategory,
+            Template = initialTemplate, TemplateKey = initialTemplateKey,
+            OfficeCodes = initialOffice.Length == 0 ? [] : [initialOffice], CategoryKey = initialCategory,
             Balance = MessageCategory.Find(initialCategory).Kind == MessageCategoryKind.DueRange ? SmsBalanceFilter.Positive : SmsBalanceFilter.Zero,
             AllOffices = initialOffice.Length == 0,
             RepeatDays = settings.RepeatDays, StartTime = settings.StartTime, EndTime = settings.EndTime });

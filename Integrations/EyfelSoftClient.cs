@@ -47,8 +47,12 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
             result = body.TrimStart().StartsWith('<') ? ReadXmlResult(body) : body.Trim();
             if (result.StartsWith('"')) result = JsonSerializer.Deserialize<string>(result) ?? "";
         }
-        catch (JsonException) { throw Unconfirmed(body, settings); }
-        catch (InvalidDataException) { throw Unconfirmed(body, settings); }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException)
+        {
+            // An oddly wrapped PHP answer can still carry the service's own success or failure sentence.
+            if (settings.IsAsmx) throw Unconfirmed(body, settings);
+            result = body.Trim();
+        }
         if (string.IsNullOrWhiteSpace(result))
             throw Unconfirmed(body, settings);
         if (result.StartsWith("Hata", StringComparison.OrdinalIgnoreCase)
@@ -59,9 +63,7 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
             || SearchQuery.Fold(result).Contains("mesaj iletilemedi", StringComparison.Ordinal))
             throw new InvalidDataException(IntegrationText.Format("EyfelSoftApiError", Redact(result, settings)));
         // A 200 response or arbitrary text is not a successful send acknowledgement.
-        // The PHP endpoint's observed success text still does not contain a delivery receipt.
-        if (!settings.IsAsmx && ReadMessageId(result).Length == 0
-            && !SearchQuery.Fold(result).Contains("mesaj basari ile iletildi", StringComparison.Ordinal))
+        if (!settings.IsAsmx && ReadMessageId(result).Length == 0 && !IsSuccessText(result))
             throw Unconfirmed(result, settings);
         // The raw acknowledgement is not a delivery receipt.
         return Redact(result, settings);
@@ -70,6 +72,14 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
     private static SmsSendUnconfirmedException Unconfirmed(string response, EyfelSoftSettings settings)
         => new(IntegrationText.Format("SmsResponseUnconfirmedDetail", IntegrationText.Get("SmsResponseUnconfirmed"),
             Redact(response, settings)));
+
+    /// <summary>True when the text holds the PHP service's own "sent successfully" sentence and no failure sentence.</summary>
+    internal static bool IsSuccessText(string text)
+    {
+        string folded = SearchQuery.Fold(text);
+        return folded.Contains("mesaj basari ile iletildi", StringComparison.Ordinal)
+            && !folded.Contains("iletilemedi", StringComparison.Ordinal);
+    }
 
     internal static string ReadMessageId(string result)
         => Regex.Match(result.Trim(), @"\AID\s*:\s*([1-9][0-9]{0,31})\z",
@@ -86,7 +96,8 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
         UriBuilder builder = Endpoint(settings);
         var query = HttpUtility.ParseQueryString(builder.Query);
         RemoveSendFields(query);
-        query["gsm"] = phone;
+        // The Ev Dünyası PHP bridge uses the domestic 05… form. Keep canonical 90… numbers in logs and other providers.
+        query["gsm"] = settings.UsesEvDunyasiEndpoint ? "0" + phone[2..] : phone;
         if (settings.IsAsmx)
         {
             query["username"] = settings.Username;

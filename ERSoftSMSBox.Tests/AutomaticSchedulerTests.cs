@@ -108,6 +108,48 @@ public class AutomaticSchedulerTests
     }
 
     [Test]
+    public void PlanTiedToATemplateSendsItsCurrentTextOnlyFromItsDate()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false }));
+        CustomTemplateStore own = new(Path.Combine(directory, "custom.json"));
+        DateOnly today = DateOnly.FromDateTime(Now);
+        Complete(own.SaveAsync([new CustomTemplate("Vade", "Eski metin {AdSoyad}") { SendDate = today.AddDays(1), RepeatDays = 80 }]));
+        Complete(Plans.SaveAsync([Plan() with { TemplateKey = PlanTemplates.CustomKey("Vade"), Template = "Eski metin {AdSoyad}" }]));
+        using Form1 form = Form(() => [Customer("A", 0, "01", "05321234567")]);
+
+        Check(form);
+        Assert.That(handler.Requests, Is.Empty);
+
+        Complete(own.SaveAsync([new CustomTemplate("Vade", "Güncel metin {AdSoyad}") { SendDate = today, RepeatDays = 80 }]));
+        Check(form);
+        Check(form);
+
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single().Message, Is.EqualTo("Güncel metin Ali"));
+    }
+
+    [Test]
+    public void ADatedDueTemplateSendsFromItsDateEvenWhenDueRemindersAreOff()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false, StartTime = new(18, 0), EndTime = new(21, 0) }));
+        TemplateScheduleStore schedules = new(Path.Combine(directory, "template-schedules.json"));
+        DateOnly today = DateOnly.FromDateTime(Now);
+        Complete(schedules.SaveAsync(new Dictionary<string, TemplateSchedule> { ["Due5"] = new(today.AddDays(1), 80) }));
+        SmsRecipient due = new("A", "Ali", "01", "Merkez", "05321234567", 500, Now.AddDays(-3), 3, DueDate: Now.AddDays(-3));
+        using Form1 form = Form(() => [due]);
+
+        Check(form);
+        Assert.That(handler.Requests, Is.Empty);
+
+        Complete(schedules.SaveAsync(new Dictionary<string, TemplateSchedule> { ["Due5"] = new(today, 80) }));
+        Check(form);
+        Check(form);
+
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single().Source, Is.EqualTo("AutomaticDue"));
+    }
+
+    [Test]
     public void PersistedMasterDisableStopsSubsequentChecks()
     {
         Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false }));

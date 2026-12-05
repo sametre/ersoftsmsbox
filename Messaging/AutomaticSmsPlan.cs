@@ -21,6 +21,12 @@ public sealed record AutomaticSmsPlan
     public TimeOnly StartTime { get; init; } = new(10, 0);
     public TimeOnly EndTime { get; init; } = new(18, 0);
     public int RepeatDays { get; init; } = 3;
+    /// <summary>
+    /// The template the plan follows (see <see cref="PlanTemplates"/>); when set, the template's current text, and for the
+    /// user's own templates its date and day count, are used each time the plan runs. Null: the plan's own text.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TemplateKey { get; init; }
     public override string ToString() => (Enabled ? "● " : "○ ") + Name;
 
     public void Validate()
@@ -29,7 +35,8 @@ public sealed record AutomaticSmsPlan
             || OfficeCodes is null || !AllOffices && OfficeCodes.Length == 0
             || OfficeCodes.Any(code => string.IsNullOrWhiteSpace(code) || code.Length > 50)
             || !Enum.IsDefined(Balance) || RepeatDays is < 1 or > 365 || StartTime >= EndTime
-            || StartTime.Ticks % TimeSpan.TicksPerMinute != 0 || EndTime.Ticks % TimeSpan.TicksPerMinute != 0)
+            || StartTime.Ticks % TimeSpan.TicksPerMinute != 0 || EndTime.Ticks % TimeSpan.TicksPerMinute != 0
+            || TemplateKey is not null && !PlanTemplates.CanLink(TemplateKey))
             throw new ArgumentException(IntegrationText.Get("AutomaticPlanInvalid"));
         MessageCategoryKind kind = MessageCategory.Find(CategoryKey).Kind;
         if (kind == MessageCategoryKind.MissingPhone)

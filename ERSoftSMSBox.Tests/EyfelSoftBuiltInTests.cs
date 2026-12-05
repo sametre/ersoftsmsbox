@@ -120,7 +120,7 @@ public class EyfelSoftBuiltInTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Uri.GetLeftPart(UriPartial.Path), Is.EqualTo(EyfelSoftSettings.DefaultApiUrl));
-            Assert.That(query["gsm"], Is.EqualTo("905321234567"));
+            Assert.That(query["gsm"], Is.EqualTo("05321234567"));
             Assert.That(query["mesaj"], Is.EqualTo("Merhaba"));
             Assert.That(response, Does.Contain("basari"));
         });

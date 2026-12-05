@@ -22,19 +22,50 @@ internal static class ReminderPlanner
         ReminderSettings settings, DateTime now, string scope)
         => BuildPlan(customers, templates, history, settings, now, scope).Messages;
 
+    private static readonly IReadOnlyDictionary<string, TemplateSchedule> NoSchedules = new Dictionary<string, TemplateSchedule>();
+
+    /// <summary>
+    /// The date and day count that apply to a due group: its own, else those of the general overdue template.
+    /// </summary>
+    internal static TemplateSchedule ScheduleFor(MessageCategory category, IReadOnlyDictionary<string, TemplateSchedule> schedules)
+        => schedules.TryGetValue(category.Key, out TemplateSchedule? own) && own.IsSet ? own
+            : schedules.TryGetValue("Overdue", out TemplateSchedule? general) && general.IsSet ? general
+            : TemplateSchedule.None;
+
+    /// <summary>Whether a due template has its own date, so it is sent even when due reminders as a whole are off.</summary>
+    internal static bool HasDatedDueTemplate(IReadOnlyDictionary<string, TemplateSchedule> schedules)
+        => MessageCategory.All.Any(category => category.Kind == MessageCategoryKind.DueRange
+            && schedules.TryGetValue(category.Key, out TemplateSchedule? schedule) && schedule.SendDate is not null);
+
+    /// <summary>The earliest log time the planner needs to know who was already messaged.</summary>
+    internal static DateTime HistoryStart(ReminderSettings settings, IReadOnlyDictionary<string, TemplateSchedule> schedules, DateTime now)
+    {
+        DateOnly today = DateOnly.FromDateTime(now);
+        int days = schedules.Values.Select(schedule => schedule.RepeatOn(today) ?? 0).Append(settings.RepeatDays).Max();
+        return now.AddDays(-days);
+    }
+
     internal static ReminderPlan BuildPlan(IReadOnlyList<SmsRecipient> customers,
         IReadOnlyDictionary<string, string> templates, IReadOnlyList<SmsLogEntry> history,
-        ReminderSettings settings, DateTime now, string scope)
+        ReminderSettings settings, DateTime now, string scope, IReadOnlyDictionary<string, TemplateSchedule>? schedules = null)
     {
         if (!InWindow(settings, now)) return new([], customers.Count, 0, 0, 0, 0, customers.Count, 0);
-        DateTime cutoff = now.AddDays(-settings.RepeatDays);
-        SmsLogEntry[] recent = history.Where(entry => entry.Time > cutoff
+        schedules ??= NoSchedules;
+        DateOnly today = DateOnly.FromDateTime(now);
+        DateTime defaultCutoff = now.AddDays(-settings.RepeatDays);
+        DateTime earliest = HistoryStart(settings, schedules, now);
+        Dictionary<string, DateTime> lastByPhone = new(StringComparer.Ordinal);
+        Dictionary<(string Office, string Customer), DateTime> lastByCustomer = [];
+        foreach (SmsLogEntry entry in history.Where(entry => entry.Time > earliest
             && (entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown
                 || entry.Source == "AutomaticDue" && entry.Status == SmsLogStatus.Failed)
-            && (entry.Scope == scope || string.IsNullOrEmpty(entry.Scope))).ToArray();
-        HashSet<string> contactedPhones = recent.Select(entry => entry.Phone).ToHashSet(StringComparer.Ordinal);
-        HashSet<(string Office, string Customer)> contactedCustomers = recent
-            .Where(entry => entry.CustomerCode.Length > 0).Select(entry => (entry.OfficeCode, entry.CustomerCode)).ToHashSet();
+            && (entry.Scope == scope || string.IsNullOrEmpty(entry.Scope))))
+        {
+            if (!lastByPhone.TryGetValue(entry.Phone, out DateTime phoneTime) || entry.Time > phoneTime) lastByPhone[entry.Phone] = entry.Time;
+            if (entry.CustomerCode.Length == 0) continue;
+            (string, string) customerKey = (entry.OfficeCode, entry.CustomerCode);
+            if (!lastByCustomer.TryGetValue(customerKey, out DateTime customerTime) || entry.Time > customerTime) lastByCustomer[customerKey] = entry.Time;
+        }
         HashSet<string> shared = customers.Select(customer => (Customer: customer, Phone: SmsDraftService.NormalizePhone(customer.Phone)))
             .Where(item => item.Phone is not null).GroupBy(item => item.Phone!)
             .Where(group => group.Select(item => (item.Customer.OfficeCode, item.Customer.CustomerCode)).Distinct().Count() > 1)
@@ -50,8 +81,12 @@ internal static class ReminderPlanner
             if (category is null) { ineligible++; continue; }
             if (phone is null) { invalid++; continue; }
             if (shared.Contains(phone)) { sharedCount++; continue; }
-            if (contactedPhones.Contains(phone)
-                || contactedCustomers.Contains((customer.OfficeCode, customer.CustomerCode))
+            // A template with its own date sends from that date and every N days, even when due reminders are off.
+            TemplateSchedule schedule = ScheduleFor(category, schedules);
+            if (!settings.DueRemindersEnabled && schedule.SendDate is null || schedule.Waiting(today)) { ineligible++; continue; }
+            DateTime cutoff = schedule.RepeatOn(today) is int days ? now.AddDays(-days) : defaultCutoff;
+            if (lastByPhone.TryGetValue(phone, out DateTime phoneSent) && phoneSent > cutoff
+                || lastByCustomer.TryGetValue((customer.OfficeCode, customer.CustomerCode), out DateTime customerSent) && customerSent > cutoff
                 || customer.LastReminderDate > cutoff || customer.LastSentDate > cutoff) { recentCount++; continue; }
             string template = templates.TryGetValue(category.Key, out string? saved) ? saved : MessageTemplateStore.DefaultFor(category);
             if (template.Length == 0) { deleted++; continue; }

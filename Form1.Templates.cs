@@ -9,7 +9,9 @@ public partial class Form1
 {
     private MessageTemplateStore templateStore = new();
     private CustomTemplateStore customTemplateStore = new();
+    private TemplateScheduleStore templateScheduleStore = new();
     private readonly Dictionary<string, string> templates = [];
+    private readonly Dictionary<string, TemplateSchedule> templateSchedules = new(StringComparer.Ordinal);
     private readonly List<CustomTemplate> customTemplates = [];
     private Task? templateLoading;
     private bool templatesLoaded;
@@ -27,6 +29,9 @@ public partial class Form1
     private readonly SimpleButton templateSave = new();
     private readonly SimpleButton templateReset = new();
     private readonly SimpleButton templateRestore = new();
+    private readonly DateEdit templateSendDate = new();
+    private readonly SpinEdit templateRepeatDays = new();
+    private readonly LabelControl templateScheduleHint = new();
     private bool templatePopulating;
 
     private enum TemplateKind { Category, Custom, Preset }
@@ -52,6 +57,7 @@ public partial class Form1
     {
         templateStore = categoryStore;
         customTemplateStore = customStore;
+        templateScheduleStore = new TemplateScheduleStore(Path.Combine(Path.GetDirectoryName(categoryStore.FilePath)!, "template-schedules.json"));
         reminderStore = new ReminderSettingsStore(Path.Combine(Path.GetDirectoryName(categoryStore.FilePath)!, "reminder-settings.json"));
         automaticPlanStore = new AutomaticSmsPlanStore(Path.Combine(Path.GetDirectoryName(categoryStore.FilePath)!, "automatic-sms-plans.json"));
         reminderRuns = new ReminderRunStore(Path.GetDirectoryName(categoryStore.FilePath)!);
@@ -115,7 +121,36 @@ public partial class Form1
         };
         LabelControl nameLabel = new() { Text = GetText("TemplateName"), Margin = new Padding(3, 9, 6, 3) };
         FlowLayoutPanel nameRow = CreateToolbar(nameLabel, templateName);
-        GroupControl editorGroup = Section("templateEditorSection", "TemplateEditorTitle", [nameRow, templateTextEditor]);
+
+        // The user's own templates carry the date and the day count automatic plans follow.
+        templateSendDate.Name = "templateSendDate";
+        templateSendDate.Width = 150;
+        templateSendDate.Margin = new Padding(3, 5, 3, 3);
+        templateSendDate.AccessibleName = GetText("TemplateSendDate");
+        templateSendDate.Properties.NullText = GetText("TemplateNoDate");
+        templateSendDate.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
+        templateSendDate.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+        templateSendDate.Properties.DisplayFormat.FormatString = "dd.MM.yyyy";
+        templateSendDate.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+        templateSendDate.Properties.EditFormat.FormatString = "dd.MM.yyyy";
+        templateSendDate.EditValueChanged += (_, _) => TemplateScheduleChanged();
+        templateRepeatDays.Name = "templateRepeatDays";
+        templateRepeatDays.Width = 80;
+        templateRepeatDays.Margin = new Padding(3, 5, 3, 3);
+        templateRepeatDays.AccessibleName = GetText("TemplateRepeatDays");
+        templateRepeatDays.Properties.IsFloatValue = false;
+        templateRepeatDays.Properties.MinValue = 0;
+        templateRepeatDays.Properties.MaxValue = CustomTemplateStore.MaxRepeatDays;
+        templateRepeatDays.EditValue = 0m;
+        templateRepeatDays.EditValueChanged += (_, _) => TemplateScheduleChanged();
+        templateScheduleHint.Name = "templateScheduleHint";
+        templateScheduleHint.Margin = new Padding(6, 9, 3, 3);
+        templateScheduleHint.Appearance.ForeColor = Color.DimGray;
+        FlowLayoutPanel scheduleRow = CreateToolbar(
+            new LabelControl { Text = GetText("TemplateSendDate"), Margin = new Padding(3, 9, 6, 3) }, templateSendDate,
+            new LabelControl { Text = GetText("TemplateRepeatDays"), Margin = new Padding(15, 9, 6, 3) }, templateRepeatDays,
+            templateScheduleHint);
+        GroupControl editorGroup = Section("templateEditorSection", "TemplateEditorTitle", [nameRow, scheduleRow, templateTextEditor]);
         GroupControl listGroup = Section("templateListSection", "TemplateListTitle", [CreateToolbar(templateNew, templateDelete), templateList]);
 
         SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 320, MinimumSize = new Size(0, 340) };
@@ -164,6 +199,19 @@ public partial class Form1
             if (IsDisposed) return;
             customTemplates.Clear();
             customTemplates.AddRange(own);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            templateFilesUnreadable |= exception is not JsonException;
+            if (IsDisposed) return;
+            tabStatus["Templates"].Text = GetText("TemplateLoadError");
+        }
+        try
+        {
+            IReadOnlyDictionary<string, TemplateSchedule> schedules = await templateScheduleStore.LoadAsync();
+            if (IsDisposed) return;
+            templateSchedules.Clear();
+            foreach ((string key, TemplateSchedule schedule) in schedules) templateSchedules[key] = schedule;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -226,7 +274,11 @@ public partial class Form1
         if (templateList.SelectedItem is not TemplateEntry entry)
         {
             templatePopulating = true;
-            try { templateName.Text = templateEditor.Text = ""; }
+            try
+            {
+                templateName.Text = templateEditor.Text = "";
+                ShowTemplateSchedule(null);
+            }
             finally { templatePopulating = false; }
             templateName.Properties.ReadOnly = true;
             templateTextEditor.SetReadOnly(true);
@@ -240,6 +292,7 @@ public partial class Form1
             templateName.Properties.ReadOnly = entry.Kind != TemplateKind.Custom;
             templateEditor.Text = entry.Text;
             templateTextEditor.SetReadOnly(entry.Kind == TemplateKind.Preset);
+            ShowTemplateSchedule(entry);
         }
         finally
         {
@@ -248,6 +301,50 @@ public partial class Form1
         templateDelete.Enabled = templateCopy.Enabled = true;
         templateReset.Enabled = entry.Kind == TemplateKind.Category;
         UpdateTemplateSample();
+    }
+
+    /// <summary>The date and day count of a category or user template; read-only presets have none.</summary>
+    private TemplateSchedule? ScheduleOf(TemplateEntry? entry) => entry switch
+    {
+        { Category: { } category } => templateSchedules.GetValueOrDefault(category.Key) ?? TemplateSchedule.None,
+        { Kind: TemplateKind.Custom } when CustomIndex(entry) is >= 0 and int index
+            => new TemplateSchedule(customTemplates[index].SendDate, customTemplates[index].RepeatDays),
+        _ => null
+    };
+
+    private void ShowTemplateSchedule(TemplateEntry? entry)
+    {
+        TemplateSchedule? schedule = ScheduleOf(entry);
+        templateSendDate.EditValue = schedule?.SendDate is { } date ? date.ToDateTime(TimeOnly.MinValue) : null;
+        templateRepeatDays.EditValue = (decimal)(schedule?.RepeatDays ?? 0);
+        templateSendDate.Enabled = templateRepeatDays.Enabled = schedule is not null;
+        string? hint = entry switch
+        {
+            null => null,
+            { Category: null } => schedule is null ? "TemplateScheduleCustomOnly" : "TemplateScheduleHint",
+            { Category.Key: "Overdue" } => "TemplateScheduleOverdueHint",
+            { Category.Kind: MessageCategoryKind.DueRange } => "TemplateScheduleDueHint",
+            _ => "TemplateScheduleHint"
+        };
+        templateScheduleHint.Text = hint is null ? "" : GetText(hint);
+    }
+
+    private void TemplateScheduleChanged()
+    {
+        if (templatePopulating || templateList.SelectedItem is not TemplateEntry entry) return;
+        TemplateSchedule schedule = new(templateSendDate.EditValue is DateTime date ? DateOnly.FromDateTime(date) : null,
+            (int)templateRepeatDays.Value);
+        if (entry.Category is { } category)
+        {
+            if (schedule.IsSet) templateSchedules[category.Key] = schedule;
+            else templateSchedules.Remove(category.Key);
+        }
+        else if (CustomIndex(entry) is >= 0 and int index)
+        {
+            customTemplates[index] = customTemplates[index] with { SendDate = schedule.SendDate, RepeatDays = schedule.RepeatDays };
+        }
+        else return;
+        tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
     }
 
     private void UpdateTemplateSample()
@@ -362,6 +459,7 @@ public partial class Form1
             CustomTemplateStore.Validate(customTemplates);
             await templateStore.SaveAsync(templates);
             await customTemplateStore.SaveAsync(customTemplates);
+            await templateScheduleStore.SaveAsync(templateSchedules);
             RebuildTemplateList();
             tabStatus["Templates"].Text = GetText("TemplateSaved");
             customerTemplateEdited = false;
@@ -393,7 +491,7 @@ public partial class Form1
             return GetText("TemplateNotSaved");
         }
         List<CustomTemplate> updated = [.. customTemplates];
-        if (existing >= 0) updated[existing] = new CustomTemplate(updated[existing].Name, text);
+        if (existing >= 0) updated[existing] = updated[existing] with { Text = text };
         else updated.Add(new CustomTemplate(name, text));
         try
         {

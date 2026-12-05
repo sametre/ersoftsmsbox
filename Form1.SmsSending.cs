@@ -179,6 +179,7 @@ public partial class Form1
         deliveryList.Enabled = !deliveryBusy;
         deliveryExport.Enabled = !deliveryBusy && (deliveryRows.Count > 0 || deliveryRunsView.DataRowCount > 0);
         deliveryRetry.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.CanRetry);
+        deliveryMarkSent.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.Status == SmsLogStatus.Unknown);
         deliveryStop.Enabled = smsSending;
         apiTestSend.Enabled = !apiSettingsBusy && !smsSending;
     }

@@ -25,8 +25,12 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public SmsLogStatus Status => Entry.Status;
     public string StatusText => AutomaticSmsPlanner.IsAutomatic(Entry.Source) && Entry.Status == SmsLogStatus.Sent
         ? IntegrationText.Get("SmsAutomaticSent") : Entry.StatusText;
-    public string DeliveryText => Entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown
-        ? IntegrationText.Get("SmsDeliveryUnconfirmed") : "—";
+    public string DeliveryText => Entry.Status switch
+    {
+        SmsLogStatus.Sent => IntegrationText.Get("SmsDeliveryForwarded"),
+        SmsLogStatus.Unknown => IntegrationText.Get("SmsDeliveryUnconfirmed"),
+        _ => "—"
+    };
     public string ProviderMessageId => Entry.ProviderMessageId;
     public string FullName => Entry.FullName;
     public string CustomerCode => Entry.CustomerCode;
@@ -71,6 +75,7 @@ public partial class Form1
     private readonly TextEdit deliverySearch = new();
     private readonly SimpleButton deliveryList = new();
     private readonly SimpleButton deliveryRetry = new();
+    private readonly SimpleButton deliveryMarkSent = new();
     private readonly SimpleButton deliveryStop = new();
     private readonly SimpleButton deliveryExport = new();
     private readonly SimpleButton deliveryPauseAutomatic = new();
@@ -131,6 +136,7 @@ public partial class Form1
         deliverySearch.Properties.NullValuePrompt = GetText("DeliverySearchPrompt");
         ConfigureToolbarButton(deliveryList, "deliveryList", "DatabaseRead", "DeliveryReports");
         ConfigureToolbarButton(deliveryRetry, "deliveryRetry", "DeliveryRetry", "NewSms");
+        ConfigureToolbarButton(deliveryMarkSent, "deliveryMarkSent", "DeliveryMarkSent", "SentSms");
         ConfigureToolbarButton(deliveryStop, "deliveryStop", "SmsStop", "Exit");
         ConfigureToolbarButton(deliveryExport, "deliveryExport", "DeliveryExport", "ImportContacts");
         ConfigureToolbarButton(deliveryPauseAutomatic, "deliveryPauseAutomatic", "ReminderPause", "Exit");
@@ -150,6 +156,7 @@ public partial class Form1
         };
         deliveryList.Click += (_, _) => DeliveryReportCompletion = LoadDeliveryReportAsync();
         deliveryRetry.Click += (_, _) => DeliveryReportCompletion = RetryDeliveryAsync();
+        deliveryMarkSent.Click += (_, _) => DeliveryReportCompletion = MarkDeliveredAsync();
         deliveryStop.Click += (_, _) => smsSendOperation?.Cancel();
         deliveryExport.Click += ExportDeliveryReport;
         // Status and text filters apply to the loaded rows immediately; dates require reading the log again.
@@ -160,7 +167,7 @@ public partial class Form1
 
         FlowLayoutPanel filters = CreateToolbar(Labeled("SentFrom", deliveryFrom, 120), Labeled("SentTo", deliveryTo, 120),
             Labeled("DeliveryStatus", deliveryStatus, 210), Labeled("DatabaseSearch", deliverySearch, 200),
-            deliveryList, deliveryRetry, deliveryStop, deliveryExport, deliveryPauseAutomatic);
+            deliveryList, deliveryRetry, deliveryMarkSent, deliveryStop, deliveryExport, deliveryPauseAutomatic);
         deliveryFrom.Name = "deliveryFrom";
         deliveryTo.Name = "deliveryTo";
         deliveryStatus.Name = "deliveryStatus";
@@ -417,6 +424,50 @@ public partial class Form1
             await LoadDeliveryReportAsync();
             if (!IsDisposed) deliveryResult.Text = done + Environment.NewLine + deliveryResult.Text;
         }
+    }
+
+    /// <summary>
+    /// Records that the selected uncertain messages did reach the customer. The log stays append-only:
+    /// a corrected copy with the same ID is added, and reading keeps the last state of each ID.
+    /// </summary>
+    private async Task MarkDeliveredAsync()
+    {
+        if (smsSending || deliveryBusy || IsDisposed) return;
+        List<DeliveryReportRow> selected = deliveryView.GetSelectedRows().Where(handle => handle >= 0)
+            .Select(handle => deliveryView.GetRow(handle)).OfType<DeliveryReportRow>()
+            .Where(row => row.Status == SmsLogStatus.Unknown).ToList();
+        if (selected.Count == 0)
+        {
+            deliveryResult.Text = GetText("DeliveryMarkSentNothing");
+            return;
+        }
+        if (!ConfirmSms(IntegrationText.Format("DeliveryMarkSentConfirm", selected.Count), GetText("DeliveryMarkSent"))) return;
+        string note = IntegrationText.Format("DeliveryMarkedSentNote", DateTime.Now);
+        SmsLogEntry[] corrected = selected.Select(row => row.Entry with
+        {
+            Status = SmsLogStatus.Sent, Retryable = false, Detail = note + " " + row.Entry.Detail
+        }).ToArray();
+        deliveryBusy = true;
+        UpdateSmsSendControls();
+        try
+        {
+            await smsLogStore.AppendAsync(corrected);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            deliveryResult.Text = GetText("IntegrationStorageError");
+            return;
+        }
+        finally
+        {
+            deliveryBusy = false;
+            if (!IsDisposed) UpdateSmsSendControls();
+        }
+        if (IsDisposed) return;
+        deliveryLoaded = false;
+        await LoadDeliveryReportAsync();
+        if (!IsDisposed) deliveryResult.Text = IntegrationText.Format("DeliveryMarkedSentDone", corrected.Length)
+            + Environment.NewLine + deliveryResult.Text;
     }
 
     private void ExportDeliveryReport(object? sender, EventArgs e)

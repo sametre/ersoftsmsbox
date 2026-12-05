@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ERSoftSMSBox.Integrations;
 
 namespace ERSoftSMSBox.Messaging;
@@ -9,6 +10,18 @@ namespace ERSoftSMSBox.Messaging;
 /// </summary>
 public sealed record CustomTemplate(string Name, string Text)
 {
+    /// <summary>
+    /// The date (for example a due date) the user chose: automatic plans that use this template send nothing before it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? SendDate { get; init; }
+
+    /// <summary>
+    /// Every how many days the same customer may receive this template again; 0 sends it once from <see cref="SendDate"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RepeatDays { get; init; }
+
     /// <inheritdoc />
     public override string ToString() => Name;
 }
@@ -23,6 +36,9 @@ public sealed class CustomTemplateStore
 
     /// <summary>The longest template name.</summary>
     public const int MaxNameLength = 60;
+
+    /// <summary>The longest repeat interval in days, the same limit automatic plans use.</summary>
+    public const int MaxRepeatDays = 365;
 
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
     private readonly string filePath;
@@ -133,6 +149,10 @@ public sealed class CustomTemplateStore
             {
                 throw new ArgumentException(IntegrationText.Format("CustomTemplateNameTaken", name), nameof(templates));
             }
+            if (template.RepeatDays is < 0 or > MaxRepeatDays)
+            {
+                throw new ArgumentException(IntegrationText.Format("CustomTemplateRepeatInvalid", name, MaxRepeatDays), nameof(templates));
+            }
             try
             {
                 SmsDraftService.ValidateTemplate(template.Text);
@@ -152,7 +172,7 @@ public sealed class CustomTemplateStore
 
     private static bool IsValid(CustomTemplate template)
     {
-        if (template.Name.Length is 0 or > MaxNameLength) return false;
+        if (template.Name.Length is 0 or > MaxNameLength || template.RepeatDays is < 0 or > MaxRepeatDays) return false;
         try
         {
             SmsDraftService.ValidateTemplate(template.Text);

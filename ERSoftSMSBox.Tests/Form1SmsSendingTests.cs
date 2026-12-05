@@ -43,11 +43,11 @@ public class Form1SmsSendingTests
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
             var query = HttpUtility.ParseQueryString(handler.Requests[0].Query);
-            Assert.That(query["gsm"], Is.EqualTo("905321234567"));
+            Assert.That(query["gsm"], Is.EqualTo("05321234567"));
             Assert.That(query["mesaj"], Is.EqualTo("Merhaba Ayşe Yılmaz, ödemeniz alınmıştır."));
             Assert.That(handler.Requests[0].Host, Is.EqualTo("www.eyfelsoft.com"));
             Assert.That(confirmations.Single(), Does.Contain("1 alıcıya").And.Contain("0532 123 45 67"));
-            Assert.That(Find<Control>(form, "statusNewSms").Text, Does.Contain("Servis yanıtladı: 1").And.Contain("teslim doğrulanmadı"));
+            Assert.That(Find<Control>(form, "statusNewSms").Text, Does.Contain("Gönderildi: 1").And.Not.Contain("doğrulanmadı"));
         });
 
         form.Ribbon.Items["DeliveryReports"].PerformClick();
@@ -57,8 +57,8 @@ public class Form1SmsSendingTests
         {
             Assert.That(Find<Control>(form, "deliveryReportsPanel").Visible, Is.True);
             Assert.That(view.RowCount, Is.EqualTo(1));
-            Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Servis yanıtladı"));
-            Assert.That(view.GetRowCellValue(0, "DeliveryText"), Is.EqualTo("Doğrulanmadı"));
+            Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Gönderildi"));
+            Assert.That(view.GetRowCellValue(0, "DeliveryText"), Is.EqualTo("İletildi"));
             Assert.That(view.GetRowCellValue(0, "FullName"), Is.EqualTo("Ayşe Yılmaz"));
             Assert.That(view.GetRowCellValue(0, "Phone"), Is.EqualTo("0532 123 45 67"));
             Assert.That(Find<Control>(form, "deliverySentTile").Text, Does.EndWith("1"));
@@ -120,9 +120,9 @@ public class Form1SmsSendingTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(2));
-            Assert.That(statuses, Is.EquivalentTo(new[] { "Gönderilemedi", "Servis yanıtladı" }));
+            Assert.That(statuses, Is.EquivalentTo(new[] { "Gönderilemedi", "Gönderildi" }));
             int failedRow = statuses.IndexOf("Gönderilemedi");
-            Assert.That((string)view.GetRowCellValue(failedRow, "RetryText"), Does.StartWith("Servis yanıtladı"));
+            Assert.That((string)view.GetRowCellValue(failedRow, "RetryText"), Does.StartWith("Gönderildi"));
             Assert.That(retry.Enabled, Is.False, "A message that was resent successfully cannot be resent again.");
         });
     }
@@ -145,8 +145,8 @@ public class Form1SmsSendingTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
-            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("905339876543"));
-            Assert.That(Find<Control>(form, "apiResult").Text, Does.Contain("yanıtlandı").And.Contain("teslim doğrulanmadı").And.Contain("0533 987 65 43"));
+            Assert.That(HttpUtility.ParseQueryString(handler.Requests[0].Query)["gsm"], Is.EqualTo("05339876543"));
+            Assert.That(Find<Control>(form, "apiResult").Text, Does.Contain("gönderildi").And.Not.Contain("doğrulanmadı").And.Contain("0533 987 65 43"));
         });
     }
 
@@ -180,6 +180,41 @@ public class Form1SmsSendingTests
         Assert.That(Find<Control>(form, "apiResult").Text,
             Does.Contain("belirsiz").And.Contain("teslim doğrulanmadı").And.Not.Contain("gönderildi"));
         Assert.That(handler.Requests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void AnUncertainMessageTheCustomerReceivedCanBeMarkedAsSentWithoutSendingAgain()
+    {
+        using RecordingHandler handler = new("");
+        using Form1 form = Open(handler, out SmsLogStore log);
+        form.ConfirmSmsOverride = _ => true;
+        form.Ribbon.Items["NewSms"].PerformClick();
+        UiTestPump.DoEvents();
+        Find<TextEdit>(form, "NewSmsManualPhone").Text = "05321234567";
+        Find<MemoEdit>(form, "NewSmsMessage").Text = "Hatırlatma";
+        Find<SimpleButton>(form, "NewSmsSend").PerformClick();
+        Wait(() => form.SmsSendCompletion);
+
+        form.Ribbon.Items["DeliveryReports"].PerformClick();
+        Wait(() => form.DeliveryReportCompletion);
+        GridView view = (GridView)Find<GridControl>(form, "deliveryGrid").MainView;
+        Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Belirsiz"));
+        SimpleButton mark = Find<SimpleButton>(form, "deliveryMarkSent");
+        Assert.That(mark.Enabled, Is.True);
+        view.SelectRow(0);
+        mark.PerformClick();
+        Wait(() => form.DeliveryReportCompletion);
+
+        SmsLogEntry entry = log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Sent));
+            Assert.That(entry.Detail, Does.StartWith("Gönderildi olarak işaretlendi"));
+            Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Gönderildi"));
+            Assert.That(Find<Control>(form, "deliverySentTile").Text, Does.EndWith("1"));
+            Assert.That(handler.Requests, Has.Count.EqualTo(1), "Marking must not send the message again.");
+            Assert.That(mark.Enabled, Is.False);
+        });
     }
 
     private static Form1 Open(HttpMessageHandler handler, out SmsLogStore log)

@@ -96,6 +96,29 @@ public class AutomationUiTests
     }
 
     [Test]
+    public void PlanTiedToATemplateShowsItsCurrentTextReadOnlyAndSavesTheLink()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationUi", Guid.NewGuid().ToString("N"));
+        AutomaticSmsPlanStore store = new(Path.Combine(directory, "plans.json"));
+        PlanTemplateOption[] options = [new("Custom:Vade", "Şablonum: Vade", "Güncel vade metni {AdSoyad}", new DateOnly(2026, 12, 20), 80)];
+        using AutomaticSmsPlanDialog dialog = new(store, new ReminderSettingsStore(Path.Combine(directory, "settings.json")), "db",
+            [new OfficeOption("01", "İzmir")], "Güncel vade metni {AdSoyad}", "", "AllCustomers", options, "Custom:Vade");
+        dialog.Show();
+        Wait(() => Find<Button>(dialog, "automaticPlanSave").Enabled);
+
+        Assert.That(Find<System.Windows.Forms.ComboBox>(dialog, "automaticPlanTemplate").SelectedItem, Is.EqualTo(options[0]));
+        Assert.That(Find<MemoEdit>(dialog, "automaticPlanMessage").Properties.ReadOnly, Is.True);
+        Assert.That(Find<NumericUpDown>(dialog, "automaticPlanRepeat").Enabled, Is.False);
+        Assert.That(Find<Label>(dialog, "automaticPlanTemplateInfo").Text, Does.Contain("20.12.2026").And.Contain("80 günde bir"));
+        Find<Button>(dialog, "automaticPlanSave").PerformClick();
+        Wait(() => Find<Button>(dialog, "automaticPlanSave").Enabled);
+        Assert.That(store.LoadAsync().GetAwaiter().GetResult().Single().TemplateKey, Is.EqualTo("Custom:Vade"));
+
+        Find<System.Windows.Forms.ComboBox>(dialog, "automaticPlanTemplate").SelectedIndex = 0;
+        Assert.That(Find<MemoEdit>(dialog, "automaticPlanMessage").Properties.ReadOnly, Is.False);
+    }
+
+    [Test]
     public void ApplicationSettingsCanDisableAutomaticSendingWithoutLosingOtherPreferences()
     {
         string file = Path.Combine(Path.GetTempPath(), "ERSoftAutomationUi", Guid.NewGuid().ToString("N"), "settings.json");

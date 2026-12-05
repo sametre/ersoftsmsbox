@@ -40,10 +40,16 @@ public partial class Form1
         internal SimpleButton DeselectAll { get; } = new();
         internal SmsMessageEditor Editor { get; set; } = null!;
         internal bool TemplatePopulating { get; set; }
+        /// <summary>The template whose text was last put into the message (see <see cref="PlanTemplates"/>).</summary>
+        internal string? AppliedTemplateKey { get; set; }
+        /// <summary>That template's text at the time; while the message still equals it, the message follows the template.</summary>
+        internal string? AppliedTemplateText { get; set; }
+        /// <summary>The template the message still shows unchanged, or null after the user edited the message.</summary>
+        internal string? UnchangedTemplateKey => Message.Text == AppliedTemplateText ? AppliedTemplateKey : null;
     }
 
     /// <summary>A template the composer picker offers: a category template, one of the user's own, or a preset.</summary>
-    private sealed record TemplateChoice(string Display, string Text)
+    private sealed record TemplateChoice(string Key, string Display, string Text)
     {
         public override string ToString() => Display;
     }
@@ -234,8 +240,12 @@ public partial class Form1
         {
             composer.Category.SelectedIndexChanged += (_, _) => ResetComposerList(composer);
         }
+        // Until the saved templates load this is the built-in text; the message then follows the saved template.
+        MessageCategory first = MessageCategory.WithTemplates.First();
+        composer.Message.Text = templates.TryGetValue(first.Key, out string? saved) && saved.Length > 0 ? saved : MessageTemplateStore.DefaultFor(first);
+        composer.AppliedTemplateKey = PlanTemplates.CategoryKey(first);
+        composer.AppliedTemplateText = composer.Message.Text;
         RefreshTemplatePicker(composer);
-        composer.Message.Text = MessageTemplateStore.DefaultFor(MessageCategory.WithTemplates.First());
         InvalidateComposerPreview(composer);
 
         return layout;
@@ -388,26 +398,38 @@ public partial class Form1
         {
             string text = templates.TryGetValue(category.Key, out string? saved) ? saved : MessageTemplateStore.DefaultFor(category);
             if (text.Length == 0) continue;
-            choices.Add(new TemplateChoice(IntegrationText.Format("TemplateChoiceCategory", category.Name), text));
+            choices.Add(new TemplateChoice(PlanTemplates.CategoryKey(category), IntegrationText.Format("TemplateChoiceCategory", category.Name), text));
         }
-        choices.AddRange(customTemplates.Select(template => new TemplateChoice(IntegrationText.Format("TemplateChoiceCustom", template.Name), template.Text)));
+        choices.AddRange(customTemplates.Select(template => new TemplateChoice(PlanTemplates.CustomKey(template.Name),
+            IntegrationText.Format("TemplateChoiceCustom", template.Name), template.Text)));
         choices.AddRange(SmsPresets.All.Where(preset => !templates.ContainsKey(MessageTemplateStore.PresetKey(preset.Name)))
-            .Select(preset => new TemplateChoice(IntegrationText.Format("TemplateChoicePreset", preset.Name), preset.Text)));
+            .Select(preset => new TemplateChoice(PlanTemplates.PresetKey(preset.Name), IntegrationText.Format("TemplateChoicePreset", preset.Name), preset.Text)));
 
         return choices;
     }
 
+    /// <summary>
+    /// Refills the picker with the current templates. A message that still shows a template unchanged is replaced by that
+    /// template's current text, so edits saved on the template screen appear here; a message the user changed is kept.
+    /// </summary>
     private void RefreshTemplatePicker(SmsComposer composer)
     {
-        string? selected = (composer.Template.SelectedItem as TemplateChoice)?.Display;
+        string? following = composer.UnchangedTemplateKey;
+        string? selected = (composer.Template.SelectedItem as TemplateChoice)?.Key ?? following;
+        List<TemplateChoice> choices = BuildTemplateChoices();
+        if (following is not null && choices.FirstOrDefault(choice => choice.Key == following) is { } current
+            && current.Text != composer.Message.Text)
+        {
+            composer.Message.Text = current.Text;
+            composer.AppliedTemplateText = current.Text;
+        }
         composer.TemplatePopulating = true;
         try
         {
             composer.Template.Properties.Items.Clear();
             composer.Template.Properties.Items.Add(GetText("SmsComposerPresetsPlaceholder"));
-            List<TemplateChoice> choices = BuildTemplateChoices();
             composer.Template.Properties.Items.AddRange(choices.ToArray());
-            int index = selected is null ? -1 : choices.FindIndex(choice => choice.Display == selected);
+            int index = selected is null ? -1 : choices.FindIndex(choice => choice.Key == selected);
             composer.Template.SelectedIndex = index < 0 ? 0 : index + 1;
         }
         finally
@@ -434,6 +456,8 @@ public partial class Form1
             return;
         }
         composer.Message.Text = choice.Text;
+        composer.AppliedTemplateKey = choice.Key;
+        composer.AppliedTemplateText = choice.Text;
     }
 
     private bool ConfirmReplace(string question, string caption)

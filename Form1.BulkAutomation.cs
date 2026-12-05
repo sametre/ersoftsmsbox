@@ -22,7 +22,7 @@ public partial class Form1
     {
         ConfigureToolbarButton(bulkAutomatic, "BulkSmsAutomatic", "AutomaticSmsButton", "Ready");
         bulkAutomatic.Appearance.FontStyleDelta = FontStyle.Bold;
-        bulkAutomatic.Click += (_, _) => ShowBulkAutomation();
+        bulkAutomatic.Click += async (_, _) => await ShowBulkAutomationAsync();
         bulkAutomaticSummary.Name = "BulkSmsAutomaticSummary";
         bulkAutomaticSummary.Text = GetText("AutomaticSmsInitial");
         bulkAutomaticSummary.AutoSizeMode = LabelAutoSizeMode.Vertical;
@@ -30,18 +30,30 @@ public partial class Form1
         bulkAutomaticSummary.Margin = new Padding(3, 4, 3, 5);
     }
 
-    private void ShowBulkAutomation()
+    private async Task ShowBulkAutomationAsync()
     {
-        if (connectedDatabase is not { } database)
+        if (connectedDatabase is null)
         {
             tabStatus["BulkSms"].Text = GetText("OfficeConnectFirst");
             return;
         }
+        await EnsureTemplatesLoadedAsync();
+        if (IsDisposed || connectedDatabase is not { } database) return;
         string category = (bulkSms.Category.SelectedItem as MessageCategory)?.Key ?? "AllCustomers";
         if (category == "MissingPhone") category = "AllCustomers";
+        PlanTemplateOption[] templateOptions = BuildTemplateChoices().Where(choice => PlanTemplates.CanLink(choice.Key))
+            .Select(choice =>
+            {
+                TemplateSchedule schedule = customTemplates.FirstOrDefault(template => PlanTemplates.CustomKey(template.Name) == choice.Key) is { } own
+                    ? new TemplateSchedule(own.SendDate, own.RepeatDays)
+                    : choice.Key.StartsWith(PlanTemplates.CategoryPrefix, StringComparison.Ordinal)
+                        && templateSchedules.TryGetValue(choice.Key[PlanTemplates.CategoryPrefix.Length..], out TemplateSchedule? saved) ? saved
+                    : TemplateSchedule.None;
+                return new PlanTemplateOption(choice.Key, choice.Display, choice.Text, schedule.SendDate, schedule.RepeatDays);
+            }).ToArray();
         using AutomaticSmsPlanDialog dialog = new(automaticPlanStore, reminderStore, AutomationDatabaseScope(database),
             officeSummaries.Select(office => new OfficeOption(office.OfficeCode, office.OfficeDescription)).ToArray(),
-            bulkSms.Message.Text, SelectedOfficeCode(bulkSms.Office), category);
+            bulkSms.Message.Text, SelectedOfficeCode(bulkSms.Office), category, templateOptions, bulkSms.UnchangedTemplateKey);
         dialog.Saved += (_, _) => { StartAutomaticReminders(); _ = RefreshBulkAutomationStatusAsync(); };
         dialog.ShowDialog(this);
         _ = RefreshBulkAutomationStatusAsync();
@@ -65,12 +77,35 @@ public partial class Form1
         { if (!IsDisposed) bulkAutomaticSummary.Text = GetText("AutomaticPlanLoadError"); }
     }
 
+    private async Task<(AutomaticSmsPlan? Plan, string? Reason)> ResolvePlanTemplateAsync(AutomaticSmsPlan plan, CancellationToken token)
+    {
+        if (plan.TemplateKey is null) return (plan, null);
+        try
+        {
+            IReadOnlyDictionary<string, string> categoryTemplates = await templateStore.LoadAsync(token);
+            IReadOnlyList<CustomTemplate> own = await customTemplateStore.LoadAsync(token);
+            IReadOnlyDictionary<string, TemplateSchedule> schedules = await templateScheduleStore.LoadAsync(token);
+            return PlanTemplates.Resolve(plan, categoryTemplates, own, DateOnly.FromDateTime(AutomaticClock()), schedules);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return (null, GetText("TemplateLoadError"));
+        }
+    }
+
     private async Task<bool> RunAutomaticBulkPlansAsync(DatabaseSettings database, IReadOnlyList<AutomaticSmsPlan> plans, CancellationToken token)
     {
         bool ran = false;
-        foreach (AutomaticSmsPlan plan in plans)
+        foreach (AutomaticSmsPlan savedPlan in plans)
         {
             if (token.IsCancellationRequested || connectedDatabase != database) break;
+            // A plan tied to a template sends that template's current text, from its date and with its day count.
+            (AutomaticSmsPlan? current, string? skipped) = await ResolvePlanTemplateAsync(savedPlan, token);
+            if (current is not { } plan)
+            {
+                SetReminderStatus(savedPlan.Name + " · " + skipped);
+                continue;
+            }
             DateTime started = AutomaticClock();
             string window = $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)";
             ReminderRun run = new(started, started, window, GetText("ReminderRunRunning"), 0, 0, 0, 0, 0, "", PlanName: plan.Name, PlanId: plan.Id);

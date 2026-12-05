@@ -57,6 +57,41 @@ public class ReminderPlannerTests
         => Assert.That(ReminderPlanner.Plan([Customer()], new Dictionary<string, string>(),
             [Log(SmsLogStatus.Sent, Now.AddHours(-1), "other")], Settings, Now, "db"), Has.Count.EqualTo(1));
 
+    private static IReadOnlyList<SmsOutgoing> Scheduled(Dictionary<string, TemplateSchedule> schedules, ReminderSettings settings,
+        params SmsLogEntry[] history)
+        => ReminderPlanner.BuildPlan([Customer()], new Dictionary<string, string>(), history, settings, Now, "db", schedules).Messages;
+
+    [Test]
+    public void ADatedDueTemplateWaitsForItsDateThenRepeatsOnlyAfterItsOwnDayCount()
+    {
+        DateOnly today = DateOnly.FromDateTime(Now);
+        Dictionary<string, TemplateSchedule> later = new() { ["Due5"] = new(today.AddDays(1), 80) };
+        Dictionary<string, TemplateSchedule> now = new() { ["Due5"] = new(today, 80) };
+
+        Assert.That(Scheduled(later, Settings), Is.Empty);
+        Assert.That(Scheduled(now, Settings), Has.Count.EqualTo(1));
+        Assert.That(Scheduled(now, Settings, Log(SmsLogStatus.Sent, Now.AddDays(-79))), Is.Empty, "80 days apart, not the general 3.");
+        Assert.That(Scheduled(now, Settings, Log(SmsLogStatus.Sent, Now.AddDays(-80))), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void TheGeneralOverdueDateAndDayCountApplyToGroupsWithoutTheirOwn()
+    {
+        Dictionary<string, TemplateSchedule> schedules = new() { ["Overdue"] = new(DateOnly.FromDateTime(Now), 80) };
+        Assert.That(Scheduled(schedules, Settings, Log(SmsLogStatus.Sent, Now.AddDays(-10))), Is.Empty);
+        Assert.That(ReminderPlanner.HistoryStart(Settings, schedules, Now), Is.EqualTo(Now.AddDays(-80)));
+    }
+
+    [Test]
+    public void WithDueRemindersOffOnlyTemplatesGivenADateAreSent()
+    {
+        ReminderSettings off = Settings with { DueRemindersEnabled = false };
+        Assert.That(Scheduled([], off), Is.Empty);
+        Assert.That(Scheduled(new() { ["Due10"] = new(DateOnly.FromDateTime(Now), 80) }, off), Is.Empty, "The customer is in Due5.");
+        Assert.That(Scheduled(new() { ["Due5"] = new(DateOnly.FromDateTime(Now), 80) }, off), Has.Count.EqualTo(1));
+        Assert.That(ReminderPlanner.HasDatedDueTemplate(new Dictionary<string, TemplateSchedule> { ["Due5"] = new(null, 80) }), Is.False);
+    }
+
     [Test]
     public void DeletedTemplatesAndPaidOrLegalCustomersNeverSend()
     {

@@ -168,7 +168,7 @@ public class Form1Tests
             "batch", "EyfelSoft", "", "Test", "", "", "905321234567", "Test", SmsLogStatus.NotSent, "Skipped")).ToList();
         form.BuildDeliveryChart(rows);
         string summary = form.Controls.Find("dashboardDeliverySummary", true).Single().Text;
-        Assert.That(summary, Does.Contain("Gönderilmeyenler: 115 mesaj").And.Contain("Yanıt alınanlar: 0 mesaj")
+        Assert.That(summary, Does.Contain("Gönderilmeyenler: 115 mesaj").And.Contain("Gönderilenler: 0 mesaj")
             .And.Contain("Başarısız gönderimler: 0 mesaj"));
     }
 

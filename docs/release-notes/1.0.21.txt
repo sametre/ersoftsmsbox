@@ -1,0 +1,10 @@
+ERSoftSMSBox 1.0.21
+
+- Gönderilen SMS'ler artık "Gönderildi" olarak gösterilir. Önceden başarılı gönderimler "Servis yanıtladı" ve "Telefona teslim: Doğrulanmadı" diye görünüyor, gönderim sonunda "Gönderilmedi: 0 · Telefona teslim doğrulanmadı" yazıyordu; bu da gönderilmemiş gibi anlaşılıyordu. Ekranlarda, raporda ve ana sayfada metinler düzeltildi.
+- Ev Dünyası SMS hattında numara servisin beklediği 05… biçiminde gönderilir. 90… biçiminde servis "Mesaj iletilemedi" yanıtı veriyordu.
+- Daha önce "Belirsiz" kaydedilen ama servis yanıtında "Mesaj başarı ile iletildi" yazan gönderimler raporda ve sayaçlarda kendiliğinden "Gönderildi" olarak gösterilir.
+- Teslimat Raporları'na "Gönderildi Olarak İşaretle" düğmesi eklendi: müşteriye ulaştığını bildiğiniz "Belirsiz" mesajları seçip düzeltebilirsiniz. Mesaj yeniden gönderilmez.
+- Şablonlara gönderim (vade) tarihi ve gün sayısı verilebilir. Tüm şablonlarda çalışır: vade grupları, genel şablonlar ve kendi oluşturduğunuz şablonlar. Örneğin tarih ve 80 gün girilirse şablon o tarihte başlar ve aynı müşteriye 80 günde bir tekrar gönderilir.
+- Otomatik gönderim açıkken tarihi verilmiş vade şablonları kendi tarihinden itibaren kendi gün aralığıyla gönderilir. "Vadesi geçenler" genel şablonunun tarihi ve gün sayısı, kendi tarihi olmayan tüm vade gruplarına uygulanır.
+- Toplu SMS otomatik planları bir şablona bağlanabilir. Bağlı plan şablonun güncel metnini, tarihini ve gün sayısını kullanır.
+- Şablonlar güncellendiği halde Yeni SMS ve Toplu SMS ekranlarında eski ya da hazır metnin görünmesi düzeltildi. Ekranlar kaydedilen güncel şablonu gösterir; elle yazdığınız mesaj değiştirilmez.

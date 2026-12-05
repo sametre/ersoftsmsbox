@@ -112,7 +112,10 @@ public partial class Form1
             string databaseScope = AutomationDatabaseScope(database);
             AutomaticSmsPlan[] ready = bulkPlans.Where(plan => plan.DatabaseScope == databaseScope
                 && AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
-            bool dueReady = settings.DueRemindersEnabled && ReminderPlanner.InWindow(settings, AutomaticClock());
+            // Due templates given their own date run even when due reminders as a whole are off.
+            IReadOnlyDictionary<string, TemplateSchedule> schedules = await templateScheduleStore.LoadAsync(cancellation.Token);
+            bool dueReady = (settings.DueRemindersEnabled || ReminderPlanner.HasDatedDueTemplate(schedules))
+                && ReminderPlanner.InWindow(settings, AutomaticClock());
             if (!dueReady && ready.Length == 0) return;
             try { runLock = reminderRuns.Lock(); }
             catch (IOException) { SetReminderStatus(GetText("ReminderOtherInstance")); return; }
@@ -133,9 +136,9 @@ public partial class Form1
             Page<SmsRecipient> page = await ReadAutomaticCustomersAsync(database,
                 new CustomerFilter(database.OfficeCode, "", MessageCategory.Find("Overdue"), false, ""), cancellation.Token);
             string scope = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{database.Server}|{database.Database}|{database.OfficeCode}".ToUpperInvariant())));
-            SmsLogReadResult history = await smsLogStore.ReadAsync(started.AddDays(-settings.RepeatDays), null, cancellation.Token);
+            SmsLogReadResult history = await smsLogStore.ReadAsync(ReminderPlanner.HistoryStart(settings, schedules, started), null, cancellation.Token);
             if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
-            ReminderPlan prepared = ReminderPlanner.BuildPlan(page.Items, savedTemplates, history.Entries, settings, AutomaticClock(), scope);
+            ReminderPlan prepared = ReminderPlanner.BuildPlan(page.Items, savedTemplates, history.Entries, settings, AutomaticClock(), scope, schedules);
             if (!RecordAutomaticCheck("due:" + scope, prepared, started)) { run = null; return; }
             IReadOnlyList<SmsOutgoing> outgoing = prepared.Messages;
             run = run with { Eligible = outgoing.Count, Scanned = prepared.Scanned,

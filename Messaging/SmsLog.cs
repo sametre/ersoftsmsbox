@@ -130,10 +130,22 @@ public sealed class SmsLogStore
             gate.Release();
         }
         // A durable pre-send claim and its completed outcome share an ID. Keep only the last stored state.
-        entries = entries.GroupBy(entry => entry.Id).Select(group => group.Last()).ToList();
+        entries = entries.GroupBy(entry => entry.Id).Select(group => Settled(group.Last())).ToList();
         entries.Sort((left, right) => right.Time.CompareTo(left.Time));
 
         return new SmsLogReadResult(entries.AsReadOnly(), unreadable);
+    }
+
+    /// <summary>
+    /// Earlier versions logged some answers that carried the service's own success sentence as uncertain.
+    /// They were sent, so they are shown and counted as sent; the stored line is left untouched.
+    /// </summary>
+    internal static SmsLogEntry Settled(SmsLogEntry entry)
+    {
+        if (entry.Status != SmsLogStatus.Unknown || !EyfelSoftClient.IsSuccessText(entry.Detail)) return entry;
+        string prefix = IntegrationText.Format("SmsResponseUnconfirmedDetail", IntegrationText.Get("SmsResponseUnconfirmed"), "");
+        string detail = entry.Detail.StartsWith(prefix, StringComparison.Ordinal) ? entry.Detail[prefix.Length..] : entry.Detail;
+        return entry with { Status = SmsLogStatus.Sent, Detail = detail, Retryable = false };
     }
 
     private string FileFor(DateTime time) => Path.Combine(directory, $"sms-{time:yyyy-MM}.log");

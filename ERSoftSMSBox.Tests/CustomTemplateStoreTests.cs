@@ -124,6 +124,24 @@ public class CustomTemplateStoreTests
     }
 
     [Test]
+    public async Task WhenATemplateHasADateAndDayCountThenTheyAreSavedWithIt()
+    {
+        CustomTemplateStore store = new(Path.Combine(directory, "t.json"));
+        CustomTemplate dated = new("Vade", "Sayın {AdSoyad}") { SendDate = new DateOnly(2026, 12, 20), RepeatDays = 80 };
+
+        await store.SaveAsync([dated, new CustomTemplate("Tarihsiz", "Metin")]);
+        IReadOnlyList<CustomTemplate> loaded = await store.LoadAsync();
+
+        Assert.That(loaded, Is.EqualTo(new[] { dated, new CustomTemplate("Tarihsiz", "Metin") }));
+        Assert.That(await File.ReadAllTextAsync(Path.Combine(directory, "t.json")), Does.Contain("2026-12-20").And.Not.Contain("null"));
+    }
+
+    [TestCase(-1)]
+    [TestCase(CustomTemplateStore.MaxRepeatDays + 1)]
+    public void WhenTheDayCountIsOutOfRangeThenSavingIsRefused(int days)
+        => Assert.Throws<ArgumentException>(() => CustomTemplateStore.Validate([new CustomTemplate("Vade", "Metin") { RepeatDays = days }]));
+
+    [Test]
     public async Task WhenTemplatesAreSavedAgainThenThePreviousFileIsKeptAsBackup()
     {
         string path = Path.Combine(directory, "t.json");

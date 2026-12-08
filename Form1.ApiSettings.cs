@@ -310,7 +310,7 @@ public partial class Form1
         }
         apiSaveConnect.Enabled = !apiSettingsBusy && !apiTestInProgress && canCheck;
         apiCancel.Enabled = apiSettingsBusy || apiTestInProgress;
-        apiTestSend.Enabled = !apiTestInProgress;
+        apiTestSend.Enabled = !apiTestInProgress && !updateRestartPending;
         apiTestSend.Text = GetText(apiTestInProgress ? "ApiTestSending" : "ApiTestSend");
         apiTestPhone.Enabled = !apiTestInProgress;
     }
@@ -320,7 +320,7 @@ public partial class Form1
     /// </summary>
     private async Task SendApiTestSmsAsync()
     {
-        if (apiTestInProgress || IsDisposed) return;
+        if (apiTestInProgress || IsDisposed || updateRestartPending) return;
         string? phone = SmsDraftService.NormalizePhone(apiTestPhone.Text);
         if (phone is null)
         {

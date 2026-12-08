@@ -55,12 +55,7 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
         }
         if (string.IsNullOrWhiteSpace(result))
             throw Unconfirmed(body, settings);
-        if (result.StartsWith("Hata", StringComparison.OrdinalIgnoreCase)
-            || result.StartsWith("Error", StringComparison.OrdinalIgnoreCase)
-            || result.StartsWith("ERR", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("Hata :", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("Hata:", StringComparison.OrdinalIgnoreCase)
-            || SearchQuery.Fold(result).Contains("mesaj iletilemedi", StringComparison.Ordinal))
+        if (HasFailureText(result))
             throw new InvalidDataException(IntegrationText.Format("EyfelSoftApiError", Redact(result, settings)));
         // A 200 response or arbitrary text is not a successful send acknowledgement.
         if (!settings.IsAsmx && ReadMessageId(result).Length == 0 && !IsSuccessText(result))
@@ -76,9 +71,30 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
     /// <summary>True when the text holds the PHP service's own "sent successfully" sentence and no failure sentence.</summary>
     internal static bool IsSuccessText(string text)
     {
-        string folded = SearchQuery.Fold(text);
-        return folded.Contains("mesaj basari ile iletildi", StringComparison.Ordinal)
-            && !folded.Contains("iletilemedi", StringComparison.Ordinal);
+        string folded = VisibleReply(text);
+        if (HasFailureText(text)) return false;
+        return new[] { "mesaj basari ile iletildi", "mesaj basariyla iletildi", "mesajiniz basariyla iletildi",
+            "mesaj basariyla gonderildi", "mesajiniz basariyla gonderildi", "sms basariyla gonderildi",
+            "mesaj basarili bir sekilde gonderildi", "mesajiniz basarili bir sekilde gonderildi" }
+            .Any(phrase=>folded.Contains(phrase,StringComparison.Ordinal));
+    }
+
+    private static string VisibleReply(string text)
+    {
+        string visible=HttpUtility.HtmlDecode(text);
+        visible=Regex.Replace(visible,@"<(script|style)\b[^>]*>.*?</\1\s*>"," ",RegexOptions.IgnoreCase|RegexOptions.Singleline,TimeSpan.FromSeconds(1));
+        visible=Regex.Replace(visible,@"<[^>]*>"," ",RegexOptions.Singleline,TimeSpan.FromSeconds(1));
+        return Regex.Replace(SearchQuery.Fold(visible),@"\s+"," ").Trim();
+    }
+
+    internal static bool HasFailureText(string text)
+    {
+        string folded=VisibleReply(text);
+        if (folded.Contains("iletilemedi",StringComparison.Ordinal) || folded.Contains("gonderilemedi",StringComparison.Ordinal)
+            || folded.Contains("gonderilmedi",StringComparison.Ordinal) || folded.Contains("basarisiz",StringComparison.Ordinal)) return true;
+        if (Regex.IsMatch(folded,@"(?:^|[\s""'])(?:hata|error|err)\s*:",RegexOptions.CultureInvariant)
+            || Regex.IsMatch(folded,@"^(?:hata|error|err)\b",RegexOptions.CultureInvariant)) return true;
+        return Regex.IsMatch(folded,@"""(?:success|issuccess|basarili)""\s*:\s*false\b",RegexOptions.CultureInvariant);
     }
 
     internal static string ReadMessageId(string result)

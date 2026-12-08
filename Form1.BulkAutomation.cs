@@ -30,7 +30,8 @@ public partial class Form1
         bulkAutomaticSummary.Margin = new Padding(3, 4, 3, 5);
     }
 
-    private async Task ShowBulkAutomationAsync(AutomaticSmsMode initialMode = AutomaticSmsMode.Periodic, string? paymentSource = null)
+    private async Task ShowBulkAutomationAsync(AutomaticSmsMode initialMode = AutomaticSmsMode.Periodic, string? paymentSource = null,
+        string? categoryOverride=null,string? templateOverride=null,string? officeOverride=null,string? templateKeyOverride=null)
     {
         if (connectedDatabase is null)
         {
@@ -39,7 +40,7 @@ public partial class Form1
         }
         await EnsureTemplatesLoadedAsync();
         if (IsDisposed || connectedDatabase is not { } database) return;
-        string category = (bulkSms.Category.SelectedItem as MessageCategory)?.Key ?? "AllCustomers";
+        string category = categoryOverride ?? (bulkSms.Category.SelectedItem as MessageCategory)?.Key ?? "AllCustomers";
         if (category == "MissingPhone") category = "AllCustomers";
         PlanTemplateOption[] templateOptions = BuildTemplateChoices().Where(choice => PlanTemplates.CanLink(choice.Key))
             .Select(choice =>
@@ -53,12 +54,12 @@ public partial class Form1
             }).ToArray();
         using AutomaticSmsPlanDialog dialog = new(automaticPlanStore, reminderStore, AutomationDatabaseScope(database),
             officeSummaries.Select(office => new OfficeOption(office.OfficeCode, office.OfficeDescription)).ToArray(),
-            initialMode == AutomaticSmsMode.PaymentThanks ? PaymentThanksPlanner.DefaultTemplate : bulkSms.Message.Text,
-            initialMode == AutomaticSmsMode.PaymentThanks ? SelectedOfficeCode(financeOffice) : SelectedOfficeCode(bulkSms.Office),
+            templateOverride ?? (initialMode == AutomaticSmsMode.PaymentThanks ? PaymentThanksPlanner.DefaultTemplate : bulkSms.Message.Text),
+            officeOverride ?? (initialMode == AutomaticSmsMode.PaymentThanks ? SelectedOfficeCode(financeOffice) : SelectedOfficeCode(bulkSms.Office)),
             initialMode == AutomaticSmsMode.PaymentThanks ? "AllCustomers" : category,
             paymentSource ?? screenSettings?.NebimDatabase ?? "", (source, token) => GetReceiptStartAsync(database, source, token), initialMode,
             templateOptions: templateOptions,
-            initialTemplateKey: initialMode == AutomaticSmsMode.PaymentThanks ? null : bulkSms.UnchangedTemplateKey);
+            initialTemplateKey: templateKeyOverride ?? (initialMode == AutomaticSmsMode.PaymentThanks ? null : bulkSms.UnchangedTemplateKey));
         dialog.Saved += (_, _) => { StartAutomaticReminders(); _ = RefreshBulkAutomationStatusAsync(); };
         dialog.ShowDialog(this);
         _ = RefreshBulkAutomationStatusAsync();
@@ -75,7 +76,7 @@ public partial class Form1
             AutomaticSmsPlan[] active = plans.Where(plan => plan.Enabled && plan.DatabaseScope == scope).ToArray();
             bulkAutomaticSummary.Text = settings.Enabled
                 ? active.Length == 0 ? GetText("AutomaticSmsInitial") : "Otomatik gönderim açık · " + string.Join("  |  ",
-                    active.Select(plan => $"{plan.Name}: {plan.StartTime:HH:mm}–{plan.EndTime:HH:mm}")) + " (Türkiye)"
+                    active.Select(plan => $"{plan.Name}: {AutomaticSmsPlanner.WindowText(plan)}"))
                 : GetText("AutomaticSmsOff");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
@@ -117,14 +118,15 @@ public partial class Form1
                 continue;
             }
             DateTime started = AutomaticClock();
-            string window = $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)";
+            string window = AutomaticSmsPlanner.WindowText(plan);
             ReminderRun run = new(started, started, window, GetText("ReminderRunRunning"), 0, 0, 0, 0, 0, "", PlanName: plan.Name, PlanId: plan.Id);
             try
             {
                 MessageCategory category = MessageCategory.Find(plan.CategoryKey);
                 string office = !plan.AllOffices && plan.OfficeCodes.Length == 1 ? plan.OfficeCodes[0] : "";
                 Page<SmsRecipient> customers = await ReadAutomaticCustomersAsync(database,
-                    new CustomerFilter(office, "", category, false, screenSettings?.NebimDatabase ?? ""), token);
+                    new CustomerFilter(office, "", category, false, category.Kind==MessageCategoryKind.DueRange && plan.ReceiptDatabase.Length>0
+                        ? plan.ReceiptDatabase : screenSettings?.NebimDatabase ?? ""), token);
                 SmsLogReadResult history = await smsLogStore.ReadAsync(started.AddDays(-plan.RepeatDays), null, token);
                 if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
                 ReminderPlan prepared = AutomaticSmsPlanner.BuildPlan(customers.Items, plan, history.Entries, AutomaticClock(), AutomationDatabaseScope(database));
@@ -141,7 +143,7 @@ public partial class Form1
                     SmsSendSummary summary = await sender.SendAsync(sendPlan.ToSend,
                         sendPlan.Duplicates.Select(message => sender.NotSent(message, GetText("SmsDuplicateSkipped"))).ToArray(), null, token,
                         () => !IsDisposed && !apiTestInProgress && connectedDatabase == database && AutomaticSmsPlanner.InWindow(plan, AutomaticClock()),
-                        () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"));
+                        () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"),ValidateOutgoingFinanceAsync);
                     run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
                         Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
                     await reminderRuns.SaveAsync(run);

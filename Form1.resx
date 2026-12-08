@@ -430,7 +430,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="TemplateScheduleOverdueHint" xml:space="preserve"><value>günde bir tekrar. Kendi tarihi olmayan tüm vade gruplarına uygulanır: otomatik gönderim açıkken bu tarihten itibaren, aynı müşteriye bu kadar gün arayla gönderilir.</value></data>
   <data name="TemplateScheduleCustomOnly" xml:space="preserve"><value>Hazır metinlere tarih verilemez; metni kendi şablonunuz olarak kaydedip tarih ve gün sayısı verebilirsiniz.</value></data>
   <data name="CustomTemplateRepeatInvalid" xml:space="preserve"><value>'{0}' şablonunun gün sayısı 0 ile {1} arasında olmalıdır.</value></data>
-  <data name="TemplateDefaultDue" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamıza {Gun} günden beri ödeme yapılmamıştır. Toplam bakiyeniz {Borc} TL'dir. Lütfen 15 gün içinde gecikmiş borcunuzu ödeyiniz.</value></data>
+  <data name="TemplateDefaultDue" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamızda vadesi {Gun} gün geçmiş taksitlerinizin kalan tutarı {Borc} {TaksitParaBirimi}'dir. Ödemeniz için mağazamızla iletişime geçebilirsiniz.</value></data>
   <data name="TemplateDefaultBirthday" xml:space="preserve"><value>Sayın {AdSoyad}, doğum gününüzü kutlar, sağlıklı ve mutlu bir yıl dileriz. {Ofis}</value></data>
   <data name="TemplateDefaultGeneral" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamızdaki kayıtlı bakiyeniz {Borc} TL'dir. Bilgi almak için mağazamızla iletişime geçebilirsiniz.</value></data>
   <data name="SmsTemplateInvalid" xml:space="preserve"><value>Şablon boş olamaz, en fazla 1000 karakter olabilir. Yalnız {AdSoyad}, {CariKodu}, {Ofis}, {Borc}, {Gun}, {DogumGunu} alanlarını kullanın.</value></data>
@@ -465,11 +465,11 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="UpdateCheck" xml:space="preserve"><value>Güncelleme Kontrol Et</value></data>
   <data name="UpdateInstall" xml:space="preserve"><value>Şimdi Güncelle</value></data>
   <data name="UpdateCurrentVersion" xml:space="preserve"><value>Yüklü sürüm: {0}</value></data>
-  <data name="UpdateStatusIdle" xml:space="preserve"><value>Güncelleme durumu bilinmiyor. Kontrol etmek için "Güncelleme Kontrol Et" düğmesine basın.</value></data>
+  <data name="UpdateStatusIdle" xml:space="preserve"><value>Güncellemeler açılışta ve 5 dakikada bir otomatik denetlenir. Yeni sürüm indirilir; bildirim gösterilerek program uygun olduğunda otomatik kurulur.</value></data>
   <data name="UpdateChecking" xml:space="preserve"><value>Sunucu kontrol ediliyor…</value></data>
   <data name="UpdateNoRelease" xml:space="preserve"><value>Sunucuda henüz yayımlanmış bir sürüm bulunmuyor.</value></data>
   <data name="UpdateUpToDate" xml:space="preserve"><value>Uygulamanız güncel. (Sunucu sürümü: {0})</value></data>
-  <data name="UpdateAvailable" xml:space="preserve"><value>Yeni sürüm mevcut: {0} ({1}). "Şimdi Güncelle" ile yükleyebilirsiniz.</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Güncelleme var: {0} ({1}). Yeni sürüm otomatik indirilecek ve program yeniden açılacak.</value></data>
   <data name="UpdateReleaseNotes" xml:space="preserve"><value>Sürüm notları</value></data>
   <data name="UpdateNoNotes" xml:space="preserve"><value>Bu sürüm için not girilmemiş.</value></data>
   <data name="UpdateConfirm" xml:space="preserve"><value>Sürüm {0} indirilecek ve kurulacak. Uygulama yeniden başlatılacak. Devam edilsin mi?</value></data>
@@ -718,6 +718,10 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="FinanceTransactionId" xml:space="preserve"><value>İşlem kimliği</value></data>
   <data name="ReceiptDocument" xml:space="preserve"><value>Ödeme belge no</value></data>
   <data name="ReceiptAmount" xml:space="preserve"><value>Ödeme tutarı</value></data>
+  <data name="InstallmentAmount" xml:space="preserve"><value>Taksit tutarı</value></data>
+  <data name="InstallmentCollected" xml:space="preserve"><value>Taksitten tahsil edilen</value></data>
+  <data name="InstallmentReminderPlan" xml:space="preserve"><value>Otomatik Taksit Hatırlatma</value></data>
+  <data name="OverdueInstallmentAmount" xml:space="preserve"><value>Geciken kalan taksit</value></data>
   <data name="ReceiptPlanButton" xml:space="preserve"><value>Otomatik Teşekkür Planı</value></data>
   <data name="DeliveryReceiptThanks" xml:space="preserve"><value>Ödeme fişine teşekkür</value></data>
   <data name="FinanceNote" xml:space="preserve"><value>Borç/alacak hareketi ile gerçek tahsilat ayrı gösterilir. Ödeme fişinde tamamlanma, iade bağlantısı, ödeme türü ve belge dövizi kontrol edilir. Geçmiş fişleri listelemek SMS göndermez; teşekkür planı kaydedildikten sonraki yeni ödemeleri izler.</value></data>

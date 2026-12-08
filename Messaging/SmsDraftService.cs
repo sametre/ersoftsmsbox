@@ -56,7 +56,7 @@ public static class SmsDraftService
     /// Gets the placeholders a template may contain.
     /// </summary>
     public static IReadOnlyList<string> Placeholders { get; } = ["{AdSoyad}", "{CariKodu}", "{Ofis}", "{Borc}", "{Gun}", "{DogumGunu}",
-        "{OdemeTutari}", "{ParaBirimi}", "{OdemeTarihi}", "{OdemeBelgeNo}"];
+        "{OdemeTutari}", "{ParaBirimi}", "{OdemeTarihi}", "{OdemeBelgeNo}", "{GecikenTaksitTutari}", "{GecikenTaksitSayisi}", "{TaksitParaBirimi}"];
     public static IReadOnlyList<string> PaymentPlaceholders { get; } = ["{OdemeTutari}", "{ParaBirimi}", "{OdemeTarihi}", "{OdemeBelgeNo}"];
 
     /// <summary>
@@ -173,7 +173,11 @@ public static class SmsDraftService
         "{AdSoyad}" => recipient.FullName,
         "{CariKodu}" => recipient.CustomerCode,
         "{Ofis}" => recipient.OfficeDescription,
-        "{Borc}" => recipient.Debt.ToString("N2", TurkishCulture),
+        "{Borc}" => (recipient.UseOverdueAmount ? RequireOverdueAmount(recipient) : recipient.Debt).ToString("N2", TurkishCulture),
+        "{GecikenTaksitTutari}" => RequireOverdueAmount(recipient).ToString("N2", TurkishCulture),
+        "{GecikenTaksitSayisi}" when recipient.OverdueAmount > 0 => recipient.OverdueInstallmentCount.ToString(TurkishCulture),
+        "{TaksitParaBirimi}" when recipient.OverdueAmount > 0 => recipient.OverdueCurrency,
+        "{GecikenTaksitSayisi}" or "{TaksitParaBirimi}" => throw new ArgumentException("Geciken taksit tutarı Nebim kayıtlarından doğrulanamadı."),
         "{Gun}" => (recipient.DaysOverdue ?? 0).ToString(TurkishCulture),
         "{DogumGunu}" => recipient.BirthDate?.ToString("dd MMMM", TurkishCulture) ?? "",
         "{OdemeTutari}" when payment is not null => payment.Amount.ToString("#,0.00##", TurkishCulture),
@@ -184,6 +188,10 @@ public static class SmsDraftService
             => throw new ArgumentException("Ödeme alanları yalnızca gerçek ödeme fişiyle çalışan Ödeme sonrası teşekkür planında kullanılabilir."),
         _ => throw new ArgumentException(IntegrationText.Get("SmsTemplateInvalid"), nameof(template))
     });
+
+    private static decimal RequireOverdueAmount(SmsRecipient recipient)
+        => recipient.OverdueAmount is > 0 and decimal amount ? amount
+            : throw new ArgumentException("Geciken taksit tutarı doğrulanamadı; toplam cari borç hatırlatma tutarı olarak kullanılmaz.");
 
     /// <summary>
     /// Rejects empty, oversized or unknown-placeholder templates.

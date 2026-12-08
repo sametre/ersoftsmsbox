@@ -42,7 +42,7 @@ public partial class Form1
         reminderOperation?.Cancel();
         if (reminderTimer is null)
         {
-            reminderTimer = new System.Windows.Forms.Timer(components!) { Interval = 60_000 };
+            reminderTimer = new System.Windows.Forms.Timer(components!) { Interval = 30_000 };
             reminderTimer.Tick += async (_, _) => await CheckAutomaticRemindersAsync();
             Disposed += (_, _) => reminderOperation?.Cancel();
         }
@@ -87,7 +87,7 @@ public partial class Form1
 
     internal async Task CheckAutomaticRemindersAsync()
     {
-        if (IsDisposed || reminderBusy || smsSending || apiTestInProgress) return;
+        if (IsDisposed || reminderBusy || smsSending || apiTestInProgress || updateRestartPending) return;
         reminderBusy = true;
         using CancellationTokenSource cancellation = new();
         reminderOperation = cancellation;
@@ -138,7 +138,7 @@ public partial class Form1
             IReadOnlyDictionary<string, string> savedTemplates = await templateStore.LoadAsync(cancellation.Token);
             // Automatic reminders read all matching customers; the interactive 2,000-row display limit does not apply.
             Page<SmsRecipient> page = await ReadAutomaticCustomersAsync(database,
-                new CustomerFilter(database.OfficeCode, "", MessageCategory.Find("Overdue"), false, ""), cancellation.Token);
+                new CustomerFilter(database.OfficeCode, "", MessageCategory.Find("Overdue"), false, screenSettings?.NebimDatabase ?? ""), cancellation.Token);
             string scope = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{database.Server}|{database.Database}|{database.OfficeCode}".ToUpperInvariant())));
             SmsLogReadResult history = await smsLogStore.ReadAsync(ReminderPlanner.HistoryStart(settings, schedules, started), null, cancellation.Token);
             if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
@@ -157,7 +157,7 @@ public partial class Form1
                 SmsSendSummary summary = await automaticSender.SendAsync(plan.ToSend,
                     plan.Duplicates.Select(message => automaticSender.NotSent(message, GetText("SmsDuplicateSkipped"))).ToArray(),
                     null, cancellation.Token, () => !IsDisposed && !apiTestInProgress && connectedDatabase == database && ReminderPlanner.InWindow(settings, AutomaticClock()),
-                    () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"));
+                    () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"),ValidateOutgoingFinanceAsync);
                 run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
                     Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
                 await reminderRuns.SaveAsync(run);

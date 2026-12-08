@@ -12,7 +12,7 @@ public class ReceiptThanksTests
 {
     internal static readonly DateTime Now = new(2026, 12, 5, 14, 0, 0);
     internal static AutomaticSmsPlan Plan => new() { Name = "Ödeme teşekkürü", DatabaseScope = "bbsoft",
-        Mode = AutomaticSmsMode.PaymentThanks, ReceiptDatabase = "NebimV3", ReceiptSince = Now.AddHours(-1),
+        Mode = AutomaticSmsMode.PaymentThanks, ReceiptDatabase = "NebimV3", ReceiptSince = Now.AddHours(-1), AllDay=false,
         Template = PaymentThanksPlanner.DefaultTemplate };
     internal static PaymentLine Line => new(Guid.NewGuid(), Guid.NewGuid(), Now, Now, "A", "01", "P-1", "BELGE-1", "Tahsilat",
         "TRY", 1, "Nakit", 150m, 1, true, false, null);

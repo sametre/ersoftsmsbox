@@ -37,7 +37,7 @@ public partial class Form1
     private async Task<SmsSendSummary?> RunSmsSendAsync(IReadOnlyList<SmsOutgoing> outgoing, IReadOnlyList<SmsLogEntry> excluded,
         string caption, Action<string> report, bool requireConfirmation = true, CancellationToken cancellationToken = default)
     {
-        if (smsSending || IsDisposed)
+        if (smsSending || IsDisposed || updateRestartPending)
         {
             report(GetText("SmsSendBusy"));
             return null;
@@ -82,7 +82,8 @@ public partial class Form1
                     report(IntegrationText.Format("SmsSendProgress", step.Done, step.Total, step.Sent, step.Failed, step.Unknown));
             });
             SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, progress, cancellation.Token,
-                validateBeforeSend: plan.ToSend.Any(message => message.PaymentEventId.Length > 0) ? ValidateReceiptMessageAsync : null);
+                validateBeforeSend: plan.ToSend.Any(message => message.PaymentEventId.Length > 0 || message.OverdueAmount is not null
+                    || MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange)) ? ValidateOutgoingFinanceAsync : null);
             finished = true;
             deliveryLoaded = false;
             InvalidateDashboard();
@@ -100,6 +101,12 @@ public partial class Form1
         catch (UnauthorizedAccessException) { report(GetText("IntegrationStorageError")); }
         catch (IOException) { report(GetText("IntegrationStorageError")); }
         catch (JsonException) { report(GetText("IntegrationStorageInvalid")); }
+        catch (Microsoft.Data.SqlClient.SqlException)
+        {
+            deliveryLoaded=false;
+            InvalidateDashboard();
+            report("Ödeme/taksit bilgisi doğrulanamadığı için gönderim durdu. Veritabanını ve Teslimat Raporları'nı kontrol edin.");
+        }
         catch (ArgumentException exception) { report(exception.Message); }
         catch (InvalidOperationException exception) { report(exception.Message); }
         finally
@@ -137,10 +144,12 @@ public partial class Form1
                 skipped.Recipient.OfficeCode, skipped.Recipient.OfficeDescription, skipped.Phone, template),
             GetText(skipped.Reason == SmsSkipReason.InvalidPhone ? "SmsSkippedInvalidPhone" : "SmsSkippedSharedPhone"));
 
-    private static SmsOutgoing ToOutgoing(SmsDraft draft)
+    private SmsOutgoing ToOutgoing(SmsDraft draft)
         => new(draft.CustomerCode, draft.Recipient?.FullName ?? "", draft.Recipient?.OfficeCode ?? "",
             draft.Recipient?.OfficeDescription ?? "", draft.Phone, draft.Text,
-            BalanceAtSend: draft.Recipient?.Debt, PaymentDateAtSend: draft.Recipient?.LastPaymentDate);
+            BalanceAtSend: draft.Recipient?.Debt, PaymentDateAtSend: draft.Recipient?.LastPaymentDate,
+            OverdueAmount:draft.Recipient?.UseOverdueAmount==true ? draft.Recipient.OverdueAmount : null,OverdueCurrency:draft.Recipient?.OverdueCurrency ?? "",
+            PaymentSourceDatabase:draft.Recipient?.UseOverdueAmount==true ? screenSettings?.NebimDatabase ?? "" : "");
 
     private async Task SendComposerAsync(SmsComposer composer)
     {

@@ -10,7 +10,7 @@ public class ReminderPlannerTests
     private static readonly ReminderSettings Settings = new() { Enabled = true };
     private static SmsRecipient Customer(string code = "C1", string phone = "05321234567", int days = 5)
         => new(code, "Ali", "01", "Merkez", phone, 500, Now.AddDays(-days), days,
-            DueDate: Now.AddDays(-days));
+            DueDate: Now.AddDays(-days),OverdueAmount:500,OverdueCurrency:"TL",OverdueInstallmentCount:1);
     private static SmsLogEntry Log(SmsLogStatus status, DateTime time, string scope = "db")
         => new(Guid.NewGuid(), time, "batch", "test", "C1", "Ali", "01", "Merkez", "905321234567", "old",
             status, "", Source: "AutomaticDue", Scope: scope);

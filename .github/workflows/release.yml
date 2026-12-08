@@ -153,6 +153,9 @@ jobs:
           Compress-Archive -Path $appFiles -DestinationPath "ERSoftSMSBox.zip" -CompressionLevel Optimal -Force
           $mb = [math]::Round((Get-Item ERSoftSMSBox.zip).Length / 1MB, 1)
           echo "ZIP boyutu: $mb MB"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $pwd 'publish_output'), (Join-Path $pwd 'ERSoftSMSBox-win-x64.zip'))
+          Write-Host 'Tam uygulama paketi de oluşturuldu (Windows x64).'
 
       # Güncelleme sunucusu asıl hedef: GitHub Release adımından önce çalışır, onun hatasından etkilenmez.
       - name: Güncelleme sunucusuna yükle
@@ -201,6 +204,16 @@ jobs:
               throw 'Sunucudan indirilen paket yayımlanan dosyayla eşleşmiyor.'
             }
             Write-Host '✓ İndirilen güncelleme paketinin SHA256 özeti doğrulandı'
+            $clientAssembly=[Reflection.Assembly]::LoadFrom((Join-Path $pwd 'publish_output/ERSoftSMSBox.dll'))
+            $client=[Activator]::CreateInstance($clientAssembly.GetType('ERSoftSMSBox.Updates.UpdateService',$true))
+            try {
+              $clientInfo=$client.CheckForUpdateAsync([Threading.CancellationToken]::None).GetAwaiter().GetResult()
+              if ($clientInfo.Version -ne $ver) { throw 'Uygulamanın kendi güncelleme istemcisi yeni sürümü göremiyor.' }
+              $verifyMethod=$client.GetType().GetMethod('DownloadVerifiedAsync',[Reflection.BindingFlags]'Instance,NonPublic')
+              $clientHash=$verifyMethod.Invoke($client,[object[]]@($verifiedZip,$clientInfo,$null,[Threading.CancellationToken]::None)).GetAwaiter().GetResult()
+              if ($clientHash -ne (Get-FileHash -LiteralPath 'ERSoftSMSBox.zip' -Algorithm SHA256).Hash) { throw 'Uygulamanın paket doğrulaması eşleşmedi.' }
+              Write-Host '✓ Uygulamanın kendi istemcisi de sürümü, indirmeyi ve dört dosyanın sürümlerini doğruladı'
+            } finally { $client.Dispose() }
           } finally {
             Remove-Item -LiteralPath $verifiedZip -Force -ErrorAction SilentlyContinue
           }
@@ -215,6 +228,7 @@ jobs:
           files: |
             installer_output/ERSoftSMSBox-Setup-v${{ steps.version.outputs.VERSION }}.exe
             ERSoftSMSBox.zip
+            ERSoftSMSBox-win-x64.zip
           draft: false
           prerelease: false
 
@@ -225,7 +239,7 @@ jobs:
           # Self-hosted makinede AppKey yazılmış kaynak dosyalar ve çıktılar bırakılmasın.
           git checkout -- AppVersion.cs setup.iss
           $workspaceRoot = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\') + '\'
-          foreach ($relativePath in @('publish_output', 'installer_output', 'ERSoftSMSBox.zip', 'bin', 'obj')) {
+          foreach ($relativePath in @('publish_output', 'installer_output', 'ERSoftSMSBox.zip', 'ERSoftSMSBox-win-x64.zip', 'bin', 'obj')) {
             $targetPath = [IO.Path]::GetFullPath((Join-Path $env:GITHUB_WORKSPACE $relativePath))
             if (-not $targetPath.StartsWith($workspaceRoot, [StringComparison]::OrdinalIgnoreCase)) {
               throw "Temizlik hedefi çalışma alanı dışında."

@@ -32,7 +32,8 @@ public sealed record SmsLogEntry(Guid Id, DateTime Time, string BatchId, string 
     string Detail, bool Retryable = false, int Attempt = 1, Guid? RetryOf = null, string ProviderMessageId = "",
     string Source = "", string CategoryKey = "", string ScheduleWindow = "", string Scope = "",
     Guid? PlanId = null, string PlanName = "", decimal? BalanceAtSend = null, DateTime? PaymentDateAtSend = null,
-    string PaymentEventId = "", decimal? PaymentAmount = null, string PaymentCurrency = "", string PaymentDocument = "", string PaymentSourceDatabase = "")
+    string PaymentEventId = "", decimal? PaymentAmount = null, string PaymentCurrency = "", string PaymentDocument = "", string PaymentSourceDatabase = "",
+    decimal? OverdueAmount = null, string OverdueCurrency = "")
 {
     /// <summary>
     /// Gets the localized status shown in reports.
@@ -143,9 +144,12 @@ public sealed class SmsLogStore
     /// </summary>
     internal static SmsLogEntry Settled(SmsLogEntry entry)
     {
-        if (entry.Status != SmsLogStatus.Unknown || !EyfelSoftClient.IsSuccessText(entry.Detail)) return entry;
+        if (entry.Status is not (SmsLogStatus.Unknown or SmsLogStatus.Failed)) return entry;
         string prefix = IntegrationText.Format("SmsResponseUnconfirmedDetail", IntegrationText.Get("SmsResponseUnconfirmed"), "");
         string detail = entry.Detail.StartsWith(prefix, StringComparison.Ordinal) ? entry.Detail[prefix.Length..] : entry.Detail;
+        string failurePrefix=IntegrationText.Format("EyfelSoftApiError","");
+        if (detail.StartsWith(failurePrefix,StringComparison.Ordinal)) detail=detail[failurePrefix.Length..];
+        if (!EyfelSoftClient.IsSuccessText(detail) && EyfelSoftClient.ReadMessageId(detail).Length==0) return entry;
         return entry with { Status = SmsLogStatus.Sent, Detail = detail, Retryable = false };
     }
 

@@ -28,7 +28,7 @@ public class AutomaticSchedulerTests
     }
 
     private static SmsRecipient Customer(string id, decimal balance, string office, string phone)
-        => new(id, "Ali", office, office, phone, balance, null);
+        => new(id, "Ali", office, office, phone, balance, null,OverdueAmount:balance>0 ? balance : 0,OverdueCurrency:"TL",OverdueInstallmentCount:1);
 
     private AutomaticSmsPlan Plan() => new() { Name = "Akşam / sıfır bakiye", DatabaseScope = Form1.AutomationDatabaseScope(Database),
         Balance = SmsBalanceFilter.Zero,
@@ -136,7 +136,8 @@ public class AutomaticSchedulerTests
         TemplateScheduleStore schedules = new(Path.Combine(directory, "template-schedules.json"));
         DateOnly today = DateOnly.FromDateTime(Now);
         Complete(schedules.SaveAsync(new Dictionary<string, TemplateSchedule> { ["Due5"] = new(today.AddDays(1), 80) }));
-        SmsRecipient due = new("A", "Ali", "01", "Merkez", "05321234567", 500, Now.AddDays(-3), 3, DueDate: Now.AddDays(-3));
+        SmsRecipient due = new("A", "Ali", "01", "Merkez", "05321234567", 500, Now.AddDays(-3), 3, DueDate: Now.AddDays(-3),
+            OverdueAmount:500,OverdueCurrency:"TL",OverdueInstallmentCount:1);
         using Form1 form = Form(() => [due]);
 
         Check(form);

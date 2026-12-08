@@ -44,7 +44,7 @@ public class BBSoftDateSqlTests
             queryCommand.Parameters.AddWithValue(parameter.ParameterName, parameter.Value);
         queryCommand.Parameters.AddWithValue("@Take", 2000);
         queryCommand.Parameters.AddWithValue("@Office", "");
-        queryCommand.Parameters.AddWithValue("@Search", "");
+        BBSoftRepository.AddSearchParameters(queryCommand, "");
         foreach (string flag in new[] { "RequirePhone", "IncludeLegal", "MissingPhone", "DueOnly" })
             queryCommand.Parameters.AddWithValue("@" + flag, flag is "RequirePhone" or "IncludeLegal" ? 1 : 0);
         queryCommand.Parameters.Add("@MinDays", System.Data.SqlDbType.Int).Value = DBNull.Value;

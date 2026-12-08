@@ -15,6 +15,11 @@ public partial class Form1
     private readonly List<CustomTemplate> customTemplates = [];
     private Task? templateLoading;
     private bool templatesLoaded;
+    private void MarkTemplatesUnsaved()
+    {
+        templateChangesPending=true;
+        tabStatus["Templates"].Text=GetText("IntegrationUnsaved");
+    }
     // Set when a saved template file could not be read (locked or no access): the screen then shows defaults or an
     // empty list, and saving that would overwrite the user's own templates.
     private bool templateFilesUnreadable;
@@ -98,7 +103,7 @@ public partial class Form1
             foreach (string key in templates.Where(pair => pair.Value == "").Select(pair => pair.Key).ToArray())
                 templates.Remove(key);
             RebuildTemplateList();
-            tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
+            MarkTemplatesUnsaved();
         };
         templateSave.Appearance.FontStyleDelta = FontStyle.Bold;
         templateNew.Click += (_, _) => AddCustomTemplate(GetText("TemplateNewName"), GetText("TemplateNewText"));
@@ -346,7 +351,7 @@ public partial class Form1
             customTemplates[index] = customTemplates[index] with { SendDate = schedule.SendDate, RepeatDays = schedule.RepeatDays };
         }
         else return;
-        tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
+        MarkTemplatesUnsaved();
     }
 
     private void UpdateTemplateSample()
@@ -389,7 +394,7 @@ public partial class Form1
         {
             customTemplates[index] = customTemplates[index] with { Text = entry.Text };
         }
-        tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
+        MarkTemplatesUnsaved();
     }
 
     private void RenameSelectedTemplate()
@@ -406,7 +411,7 @@ public partial class Form1
         entry.Name = templateName.Text;
         customTemplates[index] = customTemplates[index] with { Name = templateName.Text };
         templateList.Refresh();
-        tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
+        MarkTemplatesUnsaved();
     }
 
     private string UniqueTemplateName(string name)
@@ -432,7 +437,7 @@ public partial class Form1
         CustomTemplate template = new(UniqueTemplateName(name), text);
         customTemplates.Add(template);
         RebuildTemplateList($"{TemplateKind.Custom}:{template.Name}");
-        tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
+        MarkTemplatesUnsaved();
         templateName.Focus();
         templateName.SelectAll();
     }
@@ -449,7 +454,7 @@ public partial class Form1
         else templates[entry.Category?.Key ?? MessageTemplateStore.PresetKey(entry.Name)] = "";
         RebuildTemplateList();
         templateList.SelectedIndex = Math.Min(listIndex, templateList.ItemCount - 1);
-        tabStatus["Templates"].Text = GetText("IntegrationUnsaved");
+        MarkTemplatesUnsaved();
     }
 
     private async Task SaveTemplatesAsync()
@@ -469,6 +474,7 @@ public partial class Form1
             Dictionary<string, string> renames = new(templateRenames);
             templateRenames.Clear();
             string? planError = await FollowRenamedTemplatesAsync(renames);
+            templateChangesPending=false;
             RebuildTemplateList();
             tabStatus["Templates"].Text = planError ?? GetText("TemplateSaved");
             customerTemplateEdited = false;

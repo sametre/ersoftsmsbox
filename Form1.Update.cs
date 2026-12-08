@@ -110,193 +110,80 @@ public partial class Form1
 
     private void HideUpdate()
     {
-        updateOperation?.Cancel();
         updatePanel.Visible = false;
     }
 
     private void UpdatePanelVisibleChanged(object? sender, EventArgs e)
     {
         if (!updatePanel.Visible) return;
-        availableUpdate = null;
-        updateInstall.Enabled = false;
-        updateReleaseNotes.Text = GetText("UpdateNoNotes");
-        updateProgress.Visible = false;
+        if (availableUpdate is null) updateReleaseNotes.Text = GetText("UpdateNoNotes");
         UpdateUpdateControls();
     }
 
-    private async void CheckUpdateAsync(object? sender, EventArgs e)
-    {
-        if (updateBusy || IsDisposed) return;
-        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(30));
-        updateOperation = cts;
-        updateBusy = true;
-        availableUpdate = null;
-        UpdateUpdateControls();
-        SetUpdateMessage(GetText("UpdateChecking"));
-        try
-        {
-            VersionInfo? info = await updateService.CheckForUpdateAsync(cts.Token);
-            if (IsDisposed) return;
-            if (info is null)
-            {
-                SetUpdateMessage(GetText("UpdateNoRelease"));
-                return;
-            }
-            bool isNewer = IsNewerVersion(info.Version);
-            if (!isNewer)
-            {
-                SetUpdateMessage(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                    GetText("UpdateUpToDate"), info.Version));
-                return;
-            }
-            availableUpdate = info;
-            updateReleaseNotes.Text = string.IsNullOrWhiteSpace(info.ReleaseNotes)
-                ? GetText("UpdateNoNotes") : info.ReleaseNotes;
-            SetUpdateMessage(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                GetText("UpdateAvailable"), info.Version, info.ReleaseDate));
-            ShowUpdateBadge(info.Version);
-        }
-        catch (OperationCanceledException) { SetUpdateMessage(GetText("UpdateCancelled")); }
-        catch (HttpRequestException ex) { SetUpdateMessage(string.Format(System.Globalization.CultureInfo.CurrentCulture, GetText("UpdateNetworkError"), ex.Message)); }
-        catch (System.Text.Json.JsonException) { SetUpdateMessage(GetText("UpdateParseError")); }
-        finally
-        {
-            updateOperation = null;
-            updateBusy = false;
-            if (!IsDisposed) UpdateUpdateControls();
-        }
-    }
+    private async void CheckUpdateAsync(object? sender, EventArgs e) => await CheckAndDownloadUpdateAsync();
 
     private async void InstallUpdateAsync(object? sender, EventArgs e)
     {
-        if (updateBusy || IsDisposed || availableUpdate is null) return;
-        DialogResult confirm = XtraMessageBox.Show(this,
-            string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                GetText("UpdateConfirm"), availableUpdate.Version),
-            GetText("AppUpdate"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (confirm != DialogResult.Yes) return;
-
-        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(5));
-        updateOperation = cts;
-        updateBusy = true;
-        updateProgress.Visible = true;
-        updateProgress.EditValue = 0;
-        UpdateUpdateControls();
-        SetUpdateMessage(GetText("UpdateDownloading"));
-
-        string zipPath = Path.Combine(Path.GetTempPath(), $"ERSoftUpdate_{availableUpdate.Version}.zip");
-        try
-        {
-            Progress<int> progress = new(pct =>
-            {
-                if (!IsDisposed) updateProgress.EditValue = pct;
-            });
-            await updateService.DownloadUpdateAsync(zipPath, progress, cts.Token);
-            if (IsDisposed) return;
-            updateProgress.EditValue = 100;
-            SetUpdateMessage(GetText("UpdateApplying"));
-            ApplyUpdate(zipPath, availableUpdate.Version);
-        }
-        catch (OperationCanceledException)
-        {
-            SetUpdateMessage(GetText("UpdateCancelled"));
-            updateProgress.Visible = false;
-        }
-        catch (HttpRequestException ex)
-        {
-            SetUpdateMessage(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                GetText("UpdateNetworkError"), ex.Message));
-            updateProgress.Visible = false;
-        }
-        catch (IOException ex)
-        {
-            SetUpdateMessage(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                GetText("UpdateIOError"), ex.Message));
-            updateProgress.Visible = false;
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            SetUpdateMessage(ex.NativeErrorCode == 1223 ? GetText("UpdateCancelled") : ex.Message);
-            updateProgress.Visible = false;
-        }
-        finally
-        {
-            updateOperation = null;
-            updateBusy = false;
-            if (!IsDisposed) UpdateUpdateControls();
-        }
+        if (!updateRestartPending || updateBusy) return;
+        updateReadyAt=UpdateClock();
+        await AutomaticUpdateTickAsync();
     }
 
-    private static void ApplyUpdate(string zipPath, string version)
+    private async Task ApplyUpdateAsync(string zipPath,string version,string hash)
     {
-        string installDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
-        string operationId = Guid.NewGuid().ToString("N");
-        string scriptPath = Path.Combine(Path.GetTempPath(), $"ERSoftApplyUpdate_{operationId}.ps1");
-        string exePath = Path.Combine(installDir, "ERSoftSMSBox.exe");
-        string extractDir = Path.Combine(Path.GetTempPath(), $"ERSoftExtract_{operationId}");
-        int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
-        bool requiresElevation = !CanWriteUpdateTo(installDir);
-
-        string script = CreateUpdateScript(zipPath, installDir, exePath, extractDir, pid);
-        File.WriteAllText(scriptPath, script, System.Text.Encoding.UTF8);
+        string installDir=AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\','/');
+        string id=Guid.NewGuid().ToString("N");
+        string scriptPath=Path.Combine(Path.GetTempPath(),"ERSoftApplyUpdate_"+id+".ps1");
+        string exePath=Path.Combine(installDir,"ERSoftSMSBox.exe");
+        string extractDir=Path.Combine(Path.GetTempPath(),"ERSoftExtract_"+id);
+        string readyFile=Path.Combine(Path.GetTempPath(),"ERSoftApplyUpdate_"+id+".ready");
+        string abortFile=Path.Combine(Path.GetTempPath(),"ERSoftApplyUpdate_"+id+".abort");
+        string script=CreateUpdateScript(zipPath,installDir,exePath,extractDir,Environment.ProcessId,version,hash,
+            StartInBackground || !Visible || WindowState==FormWindowState.Minimized,ContinuousRunSupport.CooldownFile,readyFile,abortFile);
+        File.WriteAllText(scriptPath,script,System.Text.Encoding.UTF8);
+        bool elevation=!CanWriteUpdateTo(installDir);
         ContinuousRunSupport.PauseForUpdate();
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        try
         {
-            FileName = "powershell.exe",
-            Arguments = $"-NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
-            UseShellExecute = true,
-            Verb = requiresElevation ? "runas" : "",
-            WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
-        });
+            using System.Diagnostics.Process? helper=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName="powershell.exe",
+                Arguments=$"-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
+                UseShellExecute=true,Verb=elevation ? "runas" : "",WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden
+            });
+            if (helper is null) throw new InvalidOperationException("Güncelleme yardımcısı başlatılamadı.");
+            using CancellationTokenSource readyTimeout=CancellationTokenSource.CreateLinkedTokenSource(updateLifetime.Token);
+            readyTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            while(!File.Exists(readyFile))
+            {
+                if(helper.HasExited) throw new InvalidOperationException("Güncelleme yardımcısı hazırlanamadı.");
+                await Task.Delay(100,readyTimeout.Token);
+            }
+            readyTimeout.Token.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            try { File.WriteAllText(abortFile,"abort"); } catch(IOException) { } catch(UnauthorizedAccessException) { }
+            ContinuousRunSupport.ResumeAfterUpdate(); throw;
+        }
         Application.Exit();
     }
 
     private static bool CanWriteUpdateTo(string directory)
     {
-        string probe = Path.Combine(directory, $".ersoft-update-{Guid.NewGuid():N}.tmp");
+        string probe=Path.Combine(directory,".ersoft-update-"+Guid.NewGuid().ToString("N")+".tmp");
         try
         {
-            using FileStream stream = new(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                1, FileOptions.DeleteOnClose);
+            using FileStream stream=new(probe,FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose);
             return true;
         }
         catch (UnauthorizedAccessException) { return false; }
         catch (IOException) { return false; }
     }
 
-    internal static string CreateUpdateScript(string zipPath, string installDir, string exePath, string extractDir, int pid)
-    {
-        static string Quote(string value) => value.Replace("'", "''");
-        zipPath = Quote(zipPath);
-        installDir = Quote(installDir);
-        exePath = Quote(exePath);
-        extractDir = Quote(extractDir);
-        return $@"
-Add-Type -AssemblyName System.Windows.Forms
-$ErrorActionPreference = 'Stop'
-try {{
-    $proc = Get-Process -Id {pid} -ErrorAction SilentlyContinue
-    if ($proc) {{
-        Wait-Process -Id {pid} -Timeout 30 -ErrorAction Stop
-    }}
-    Start-Sleep -Milliseconds 500
-    Expand-Archive -LiteralPath '{zipPath}' -DestinationPath '{extractDir}' -Force
-    foreach ($required in @('ERSoftSMSBox.exe', 'ERSoftSMSBox.dll', 'ERSoftSMSBox.runtimeconfig.json', 'ERSoftSMSBox.deps.json')) {{
-        if (-not (Test-Path -LiteralPath (Join-Path '{extractDir}' $required))) {{
-            throw ""Guncelleme paketi eksik: $required""
-        }}
-    }}
-    Get-ChildItem -LiteralPath '{extractDir}' | Copy-Item -Destination '{installDir}' -Recurse -Force -ErrorAction Stop
-    Remove-Item -LiteralPath '{extractDir}' -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath '{zipPath}' -Force -ErrorAction SilentlyContinue
-    Start-Process -FilePath '{exePath}'
-}} catch {{
-    $msg = ""Guncelleme uygulanamadi:`n$($_.Exception.Message)`n`nUygulama yeniden baslatiliyor.""
-    [System.Windows.Forms.MessageBox]::Show($msg, ""ERSoftSMSBox Guncelleme Hatasi"", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
-    if (Test-Path '{exePath}') {{ Start-Process -FilePath '{exePath}' }}
-}}
-";
-    }
+    internal static string CreateUpdateScript(string zipPath,string installDir,string exePath,string extractDir,int pid,
+        string version="",string hash="",bool background=false,string cooldown="",string readyFile="",string abortFile="")
+        => UpdateInstallerScript.Create(zipPath,installDir,exePath,extractDir,pid,version,hash,background,cooldown,readyFile:readyFile,abortFile:abortFile);
 
     private BarButtonItem CreateUpdateBadge()
     {
@@ -313,18 +200,10 @@ try {{
         return updateBadge;
     }
 
-    private async Task CheckUpdateSilentlyAsync()
+    private Task CheckUpdateSilentlyAsync()
     {
-        await Task.Delay(3000);
-        if (IsDisposed) return;
-        try
-        {
-            using System.Threading.CancellationTokenSource cts = new(TimeSpan.FromSeconds(15));
-            Updates.VersionInfo? info = await updateService.CheckForUpdateAsync(cts.Token);
-            if (IsDisposed || info is null) return;
-            if (IsNewerVersion(info.Version)) ShowUpdateBadge(info.Version);
-        }
-        catch { /* arka plan kontrolü sessizce başarısız olabilir */ }
+        if (ConnectDatabaseOnStartup) StartAutomaticUpdates();
+        return Task.CompletedTask;
     }
 
     internal static bool IsNewerVersion(string remote) =>
@@ -338,15 +217,15 @@ try {{
         updateBadge.Visibility = BarItemVisibility.Always;
     }
 
-    private void CancelUpdateOperation(object? sender, EventArgs e) => updateOperation?.Cancel();
+    private void CancelUpdateOperation(object? sender, EventArgs e) => PostponeAutomaticUpdate();
 
-    private void UpdateResourcesDisposed(object? sender, EventArgs e) => updateOperation?.Cancel();
+    private void UpdateResourcesDisposed(object? sender, EventArgs e) => StopAutomaticUpdates();
 
     private void UpdateUpdateControls()
     {
-        updateCheck.Enabled = !updateBusy;
-        updateInstall.Enabled = !updateBusy && availableUpdate is not null;
-        updateCancel.Enabled = updateBusy;
+        updateCheck.Enabled = !updateBusy && !updateRestartPending && !updateHandoffStarted;
+        updateInstall.Enabled = !updateBusy && updateRestartPending && !updateHandoffStarted;
+        updateCancel.Enabled = (updateBusy || updateRestartPending) && !updateHandoffStarted;
     }
 
     private void SetUpdateMessage(string text)

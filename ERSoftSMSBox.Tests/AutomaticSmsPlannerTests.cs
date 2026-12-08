@@ -12,7 +12,7 @@ public class AutomaticSmsPlannerTests
     private static readonly DateTime Now = new(2026, 12, 5, 12, 0, 0);
     private static AutomaticSmsPlan Plan() => new() { Name = "Sıfır bakiye", DatabaseScope = "db", Balance = SmsBalanceFilter.Zero, Template = "Sayın {AdSoyad}: {Borc} TL" };
     private static SmsRecipient Customer(string code, decimal debt = 0, string office = "01", string phone = "05321234567")
-        => new(code, "Ali", office, "Mağaza " + office, phone, debt, Now.AddDays(-5), 5, DueDate: Now.AddDays(-5));
+        => new(code, "Ali", office, "Mağaza " + office, phone, debt, Now.AddDays(-5), 5, DueDate: Now.AddDays(-5),OverdueAmount:debt>0 ? debt : 0,OverdueCurrency:"TL",OverdueInstallmentCount:1);
 
     [Test]
     public void ExplicitZeroBalanceFilterSendsOnlyToZeroBalancesIncludingPersonalizedOfficeAndBalance()

@@ -4,7 +4,8 @@ internal static class AutomaticSmsPlanner
 {
     internal static bool IsAutomatic(string source) => source is "AutomaticDue" or "AutomaticBulk" or "AutomaticPayment" or "AutomaticReceipt";
     internal static bool InWindow(AutomaticSmsPlan plan, DateTime now)
-        => plan.Enabled && TimeOnly.FromDateTime(now) >= plan.StartTime && TimeOnly.FromDateTime(now) < plan.EndTime;
+        => plan.Enabled && (plan.RunsAllDay || TimeOnly.FromDateTime(now) >= plan.StartTime && TimeOnly.FromDateTime(now) < plan.EndTime);
+    internal static string WindowText(AutomaticSmsPlan plan)=>plan.RunsAllDay ? "24 saat (Türkiye)" : $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)";
 
     internal static ReminderPlan BuildPlan(IReadOnlyList<SmsRecipient> customers, AutomaticSmsPlan plan,
         IReadOnlyList<SmsLogEntry> history, DateTime now, string databaseScope)
@@ -27,11 +28,12 @@ internal static class AutomaticSmsPlanner
         int invalid = 0, conflicts = 0, repeats = 0, ineligible = 0, duplicates = 0;
         foreach (SmsRecipient customer in scoped)
         {
-            bool balanceMatches = plan.Balance switch { SmsBalanceFilter.Zero => customer.Debt == 0, SmsBalanceFilter.Positive => customer.Debt > 0, _ => true };
+            decimal balance=category.Kind==MessageCategoryKind.DueRange ? customer.OverdueAmount ?? 0 : customer.Debt;
+            bool balanceMatches = plan.Balance switch { SmsBalanceFilter.Zero => balance == 0, SmsBalanceFilter.Positive => balance > 0, _ => true };
             bool categoryMatches = category.Kind switch
             {
                 MessageCategoryKind.All => true,
-                MessageCategoryKind.DueRange => !customer.LegalFollowUp && customer.Debt > 0 && customer.DueDate is not null
+                MessageCategoryKind.DueRange => !customer.LegalFollowUp && customer.OverdueAmount > 0 && customer.DueDate is not null
                     && customer.DaysOverdue >= category.MinDays && (category.MaxDays is null || customer.DaysOverdue <= category.MaxDays),
                 MessageCategoryKind.Birthday => customer.DaysToBirthday >= 0 && customer.DaysToBirthday <= category.BirthdayWindowDays,
                 _ => false
@@ -45,12 +47,14 @@ internal static class AutomaticSmsPlanner
             bool paymentChanged = HasNewPayment(customer, previous, now);
             if (previous.Length > 0 && !paymentChanged) { repeats++; continue; }
             if (!planned.Add(phone)) { duplicates++; continue; }
-            string text = SmsDraftService.Render(customer, plan.Template);
+            string text = SmsDraftService.Render(customer with { UseOverdueAmount = category.Kind == MessageCategoryKind.DueRange }, plan.Template);
             if (text.Length > 1000) throw new ArgumentException(Integrations.IntegrationText.Get("SmsDraftTooLong"));
             messages.Add(new SmsOutgoing(customer.CustomerCode, customer.FullName, customer.OfficeCode, customer.OfficeDescription,
                 phone, text, Source: paymentChanged ? "AutomaticPayment" : "AutomaticBulk", CategoryKey: category.Key,
-                ScheduleWindow: $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)", Scope: databaseScope, PlanId: plan.Id, PlanName: plan.Name,
-                BalanceAtSend: customer.Debt, PaymentDateAtSend: customer.LastPaymentDate));
+                ScheduleWindow: WindowText(plan), Scope: databaseScope, PlanId: plan.Id, PlanName: plan.Name,
+                BalanceAtSend: customer.Debt, PaymentDateAtSend: customer.LastPaymentDate,
+                OverdueAmount:category.Kind==MessageCategoryKind.DueRange ? customer.OverdueAmount : null,OverdueCurrency:customer.OverdueCurrency,
+                PaymentSourceDatabase:category.Kind==MessageCategoryKind.DueRange ? plan.ReceiptDatabase : ""));
         }
         return new(messages, scoped.Length, invalid, conflicts, repeats, 0, ineligible, duplicates);
     }

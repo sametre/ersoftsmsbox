@@ -9,6 +9,7 @@ namespace ERSoftSMSBox.Messaging;
 /// </summary>
 public sealed class MessageTemplateStore
 {
+    internal const string LegacyDueDefault="Sayın {AdSoyad}, {Ofis} mağazamıza {Gun} günden beri ödeme yapılmamıştır. Toplam bakiyeniz {Borc} TL'dir. Lütfen 15 gün içinde gecikmiş borcunuzu ödeyiniz.";
     private readonly string filePath;
     internal string FilePath => filePath;
     internal static string PresetKey(string name) => "Preset:" + name;
@@ -63,7 +64,8 @@ public sealed class MessageTemplateStore
                 && property.Value.GetString() is { } template
                 && (template.Length == 0 || !string.IsNullOrWhiteSpace(template) && template.Length <= 1000))
             {
-                templates[property.Name] = template;
+                templates[property.Name] = template==LegacyDueDefault && MessageCategory.WithTemplates.Any(category=>category.Key==property.Name && category.Kind==MessageCategoryKind.DueRange)
+                    ? DefaultFor(MessageCategory.Find(property.Name)) : template;
             }
         }
 

@@ -9,7 +9,8 @@ public sealed record SmsOutgoing(string CustomerCode, string FullName, string Of
     string Phone, string Text, Guid? RetryOf = null, int Attempt = 1,
     string Source = "", string CategoryKey = "", string ScheduleWindow = "", string Scope = "",
     Guid? PlanId = null, string PlanName = "", decimal? BalanceAtSend = null, DateTime? PaymentDateAtSend = null,
-    string PaymentEventId = "", decimal? PaymentAmount = null, string PaymentCurrency = "", string PaymentDocument = "", string PaymentSourceDatabase = "")
+    string PaymentEventId = "", decimal? PaymentAmount = null, string PaymentCurrency = "", string PaymentDocument = "", string PaymentSourceDatabase = "",
+    decimal? OverdueAmount = null, string OverdueCurrency = "")
 {
     public override string ToString() => $"SmsOutgoing {{ Attempt = {Attempt} }}";
 }
@@ -117,7 +118,8 @@ public sealed class SmsSendService
             ScheduleWindow: message.ScheduleWindow, Scope: message.Scope, PlanId: message.PlanId, PlanName: message.PlanName,
             BalanceAtSend: message.BalanceAtSend, PaymentDateAtSend: message.PaymentDateAtSend,
             PaymentEventId: message.PaymentEventId, PaymentAmount: message.PaymentAmount,
-            PaymentCurrency: message.PaymentCurrency, PaymentDocument: message.PaymentDocument, PaymentSourceDatabase: message.PaymentSourceDatabase);
+            PaymentCurrency: message.PaymentCurrency, PaymentDocument: message.PaymentDocument, PaymentSourceDatabase: message.PaymentSourceDatabase,
+            OverdueAmount:message.OverdueAmount,OverdueCurrency:message.OverdueCurrency);
 
     /// <summary>
     /// Sends <paramref name="messages"/> sequentially and logs each outcome immediately.
@@ -176,7 +178,8 @@ public sealed class SmsSendService
             if (cancellationToken.IsCancellationRequested || !withinWindow || !recordValid)
             {
                 status = SmsLogStatus.NotSent;
-                detail = !recordValid ? "Ödeme fişi değişmiş, tamamlanmamış veya iadeye bağlanmış; gönderim yapılmadı."
+                detail = !recordValid ? message.OverdueAmount is not null ? "Geciken taksit tutarı değişmiş veya kapanmış; mesaj yeniden hesaplanmadan gönderilmedi."
+                    : "Ödeme fişi değişmiş, tamamlanmamış veya iadeye bağlanmış; gönderim yapılmadı."
                     : !withinWindow ? guardReason?.Invoke() ?? IntegrationText.Get("ReminderOutsideWindow") : IntegrationText.Get("SmsStoppedBeforeSend");
                 retryable = true;
             }
@@ -194,7 +197,7 @@ public sealed class SmsSendService
                         BalanceAtSend: message.BalanceAtSend, PaymentDateAtSend: message.PaymentDateAtSend,
                         PaymentEventId: message.PaymentEventId, PaymentAmount: message.PaymentAmount,
                         PaymentCurrency: message.PaymentCurrency, PaymentDocument: message.PaymentDocument,
-                        PaymentSourceDatabase: message.PaymentSourceDatabase)], cancellationToken).ConfigureAwait(false);
+                        PaymentSourceDatabase: message.PaymentSourceDatabase,OverdueAmount:message.OverdueAmount,OverdueCurrency:message.OverdueCurrency)], cancellationToken).ConfigureAwait(false);
                 }
                 try
                 {
@@ -255,7 +258,7 @@ public sealed class SmsSendService
                 detail, retryable, message.Attempt, message.RetryOf, providerMessageId, message.Source,
                 message.CategoryKey, message.ScheduleWindow, message.Scope, message.PlanId, message.PlanName,
                 message.BalanceAtSend, message.PaymentDateAtSend, message.PaymentEventId, message.PaymentAmount,
-                message.PaymentCurrency, message.PaymentDocument, message.PaymentSourceDatabase)).ConfigureAwait(false);
+                message.PaymentCurrency, message.PaymentDocument, message.PaymentSourceDatabase,message.OverdueAmount,message.OverdueCurrency)).ConfigureAwait(false);
             if (logFailed && AutomaticSmsPlanner.IsAutomatic(message.Source)) break;
             progress?.Report(new SmsSendProgress(index + 1, messages.Count, sent, failed, unknown));
             if (Pause > TimeSpan.Zero && index < messages.Count - 1 && !cancellationToken.IsCancellationRequested)

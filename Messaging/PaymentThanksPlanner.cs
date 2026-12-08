@@ -43,7 +43,7 @@ internal static class PaymentThanksPlanner
             string office = officeNames?.GetValueOrDefault(receipt.OfficeCode) ?? receipt.OfficeCode;
             SmsOutgoing draft = new(receipt.CustomerCode, customer?.FullName ?? "", receipt.OfficeCode, office, phone, plan.Template,
                 Source: "AutomaticReceipt", CategoryKey: "AllCustomers", Scope: scope, PlanId: plan.Id, PlanName: plan.Name,
-                ScheduleWindow: $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)", BalanceAtSend: customer?.Debt,
+                ScheduleWindow: AutomaticSmsPlanner.WindowText(plan), BalanceAtSend: customer?.Debt,
                 PaymentDateAtSend: receipt.Time, PaymentEventId: eventId, PaymentAmount: receipt.Amount,
                 PaymentCurrency: receipt.Currency, PaymentDocument: receipt.DocumentNumber.Length > 0 ? receipt.DocumentNumber : receipt.PaymentNumber,
                 PaymentSourceDatabase: plan.ReceiptDatabase);

@@ -41,11 +41,23 @@ public partial class Form1
             && receipt.EventKey(source) == message.PaymentEventId;
     }
 
+    private async Task<bool> ValidateOutgoingFinanceAsync(SmsOutgoing message,CancellationToken token)
+    {
+        if (message.PaymentEventId.Length>0) return await ValidateReceiptMessageAsync(message,token);
+        if (message.OverdueAmount is null) return !MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
+        if (connectedDatabase is not { } database) return false;
+        string source=message.PaymentSourceDatabase.Length>0 ? message.PaymentSourceDatabase : screenSettings?.NebimDatabase ?? "";
+        Page<SmsRecipient> page=await ReadAutomaticCustomersAsync(database,
+            new CustomerFilter(message.OfficeCode,message.CustomerCode,MessageCategory.Find(message.CategoryKey.Length>0 ? message.CategoryKey : "Overdue"),true,source),token);
+        return page.Items.Any(customer=>customer.CustomerCode==message.CustomerCode && customer.OfficeCode==message.OfficeCode
+            && customer.OverdueAmount>0 && customer.OverdueAmount==message.OverdueAmount && customer.OverdueCurrency==message.OverdueCurrency);
+    }
+
     private async Task<bool> RunPaymentThanksAsync(DatabaseSettings database, AutomaticSmsPlan plan, CancellationToken token)
     {
         DateTime started = AutomaticClock();
         string scope = AutomationDatabaseScope(database with { Database = plan.ReceiptDatabase });
-        ReminderRun run = new(started, started, $"{plan.StartTime:HH:mm}–{plan.EndTime:HH:mm} (Türkiye)",
+        ReminderRun run = new(started, started, AutomaticSmsPlanner.WindowText(plan),
             GetText("ReminderRunRunning"), 0, 0, 0, 0, 0, "", PlanName: plan.Name, PlanId: plan.Id);
         bool recorded = false;
         try

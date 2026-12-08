@@ -72,7 +72,7 @@ public partial class Form1
 
     /// <summary>Customer shown in the live sample before a recipient is chosen.</summary>
     private static SmsRecipient SampleRecipient { get; } = new("C0001", IntegrationText.Get("SmsSampleName"), "01",
-        IntegrationText.Get("SmsSampleOffice"), "05321234567", 1250m, null, 15, BirthDate: new DateTime(1990, 6, 20));
+        IntegrationText.Get("SmsSampleOffice"), "05321234567", 1250m, null, 15, BirthDate: new DateTime(1990, 6, 20), OverdueAmount:1250m,OverdueCurrency:"TL",OverdueInstallmentCount:2);
 
     private Control CreateSmsComposer(SmsComposer composer)
     {
@@ -117,6 +117,8 @@ public partial class Form1
         AddColumn(composer.View, nameof(SmsRecipient.CustomerCode), "DatabaseCustomerCode");
         AddColumn(composer.View, nameof(SmsRecipient.OfficeDescription), "DatabaseOffice").Width = 150;
         AddColumn(composer.View, nameof(SmsRecipient.Debt), "DatabaseDebt", "n2");
+        AddColumn(composer.View, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
+        AddColumn(composer.View, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
         AddColumn(composer.View, nameof(SmsRecipient.DaysOverdue), "CustomerDaysOverdue", "n0");
         AddColumn(composer.View, nameof(SmsRecipient.Stage), "CustomerStage");
         AddCustomerDateColumns(composer.View);
@@ -331,11 +333,12 @@ public partial class Form1
             return composer.View.GetFocusedRow() is SmsRecipient recipient ? [recipient] : [];
         }
 
-        return [.. SelectedRows<SmsRecipient>(gridSearches[composer.Key])];
+        bool due = composer.Category.SelectedItem is MessageCategory { Kind: MessageCategoryKind.DueRange };
+        return [.. SelectedRows<SmsRecipient>(gridSearches[composer.Key]).Select(row=>row with { UseOverdueAmount = due })];
     }
 
     private bool CanPrepareComposer(SmsComposer composer, SmsRecipient[] recipients)
-        => !officeBusy && !smsSending && recipients.Length is > 0 and <= SmsSendService.MaxBatchSize
+        => !officeBusy && !smsSending && !updateRestartPending && recipients.Length is > 0 and <= SmsSendService.MaxBatchSize
             && !string.IsNullOrWhiteSpace(composer.Message.Text)
             && recipients.Any(recipient => SmsDraftService.NormalizePhone(recipient.Phone) is not null);
 

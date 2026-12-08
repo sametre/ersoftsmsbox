@@ -2,14 +2,15 @@ namespace ERSoftSMSBox.Messaging;
 
 /// <summary>
 /// Holds a read-only customer snapshot used to prepare an SMS preview, not proof of messaging consent.
-/// <paramref name="DaysOverdue"/> counts days since the BBSoft reference date; <paramref name="BirthDate"/> comes from Nebim when available.
+/// <paramref name="DaysOverdue"/> uses the actual unpaid installment's due date for due lists, otherwise the BBSoft reference date.
 /// </summary>
 public sealed record SmsRecipient(string CustomerCode, string FullName, string OfficeCode,
     string OfficeDescription, string Phone, decimal Debt, DateTime? ReferenceDate,
     int? DaysOverdue = null, int PhoneCount = 0, string? Stage = null, DateTime? LastSentDate = null,
     int SentCount = 0, bool LegalFollowUp = false, DateTime? BirthDate = null, int? DaysToBirthday = null,
     DateTime? LastPaymentDate = null, DateTime? DueDate = null, DateTime? RecordedPaymentDate = null,
-    DateTime? LastReminderDate = null)
+    DateTime? LastReminderDate = null, decimal? OverdueAmount = null, string OverdueCurrency = "", int OverdueInstallmentCount = 0,
+    bool UseOverdueAmount = false)
 {
     /// <summary>
     /// Preserves the legacy IS NOT NULL check, including an empty but non-null SSMMesaj value.

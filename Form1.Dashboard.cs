@@ -379,6 +379,7 @@ public partial class Form1
 
     internal void BuildDeliveryChart(IReadOnlyList<SmsLogEntry> entries)
     {
+        entries=SmsHistory.Threads(entries).Select(thread=>thread.Result).ToArray();
         kpiSentValue.Text = entries.Count(entry => entry.Status == SmsLogStatus.Sent).ToString("n0");
         kpiUnsentValue.Text = entries.Count(entry => entry.Status is SmsLogStatus.NotSent or SmsLogStatus.Failed).ToString("n0");
         kpiAutomaticValue.Text = entries.Count(entry => AutomaticSmsPlanner.IsAutomatic(entry.Source) && entry.Status == SmsLogStatus.Sent).ToString("n0");

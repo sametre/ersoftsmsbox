@@ -9,7 +9,8 @@ namespace ERSoftSMSBox;
 
 internal sealed record FinanceDisplayRow(Guid Id, DateTime Time, string CustomerCode, string FullName, string OfficeCode,
     string Document, string Currency, decimal? Debit, decimal? Credit, decimal? Payment, string Kind,
-    string Description, string State, string SmsState)
+    string Description, string State, string SmsState, DateTime? DueDate = null, int? DaysOverdue = null,
+    decimal? InstallmentAmount = null, decimal? CollectedAmount = null, decimal? OverdueAmount = null)
 {
     public decimal? Difference => Debit - Credit;
 }
@@ -24,24 +25,39 @@ public partial class Form1
     private readonly DateEdit financeTo = new();
     private readonly SimpleButton financeList = new();
     private readonly SimpleButton financeThanks = new();
+    private readonly SimpleButton financeReminder = new();
     private readonly SimpleButton customerMovements = new();
     private readonly GridControl financeGrid = new();
     private readonly GridView financeView = new();
     private GridPager financePager = null!;
     internal Task FinanceCompletion { get; private set; } = Task.CompletedTask;
     internal Func<DatabaseSettings, string, FinanceFilter, CancellationToken, Task<Page<AccountMovement>>>? FinanceMovementReader { get; set; }
+    internal Func<DatabaseSettings, string, FinanceFilter, CancellationToken, Task<Page<OverdueInstallment>>>? FinanceInstallmentReader { get; set; }
 
     private Control CreateAccountMovementsTab()
     {
         financeOffice.Properties.TextEditStyle = financeKind.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-        financeKind.Properties.Items.AddRange(new object[] { "Cari borç / alacak hareketleri", "Ödeme fişleri ve teşekkür durumu" });
+        financeKind.Properties.Items.AddRange(new object[] { "Cari borç / alacak hareketleri", "Ödeme fişleri ve teşekkür durumu", "Geciken taksitler — kalan tutar" });
         financeKind.SelectedIndex = 0;
+        financeKind.SelectedIndexChanged += (_,_)=>
+        {
+            if (financeKind.SelectedIndex==2) { financeFrom.EditValue=null; financeTo.EditValue=null; }
+        };
         financeDatabase.Properties.MaxLength = 128;
         financeCustomer.Properties.MaxLength = 50;
         financeFrom.DateTime = DateTime.Today.AddDays(-30);
         financeTo.DateTime = DateTime.Today;
         ConfigureToolbarButton(financeList, "financeList", "DatabaseRead", "Contacts");
         ConfigureToolbarButton(financeThanks, "financeThanks", "ReceiptPlanButton", "NewSms");
+        ConfigureToolbarButton(financeReminder,"financeReminder","InstallmentReminderPlan","NewSms");
+        financeReminder.Click += async (_,_)=>
+        {
+            string source=financeDatabase.Text.Trim();
+            if(!BBSoftRepository.IsSafeIdentifier(source)) {tabStatus["AccountMovements"].Text="Nebim veritabanı adını girin.";return;}
+            await EnsureTemplatesLoadedAsync();
+            string text=templates.GetValueOrDefault("Overdue") ?? MessageTemplateStore.DefaultFor(MessageCategory.Find("Overdue"));
+            await ShowBulkAutomationAsync(AutomaticSmsMode.Periodic,source,"Overdue",text,SelectedOfficeCode(financeOffice),PlanTemplates.CategoryPrefix+"Overdue");
+        };
         financeList.Click += (_, _) => FinanceCompletion = LoadAccountMovementsAsync();
         financeThanks.Click += async (_, _) => await ShowBulkAutomationAsync(AutomaticSmsMode.PaymentThanks, financeDatabase.Text.Trim());
         ConfigureGrid(financeGrid, financeView, "financeGrid");
@@ -55,6 +71,11 @@ public partial class Form1
         AddColumn(financeView, nameof(FinanceDisplayRow.Credit), "FinanceCredit", "n2");
         AddColumn(financeView, nameof(FinanceDisplayRow.Difference), "FinanceDifference", "n2");
         AddColumn(financeView, nameof(FinanceDisplayRow.Payment), "ReceiptAmount", "n2");
+        AddColumn(financeView, nameof(FinanceDisplayRow.DueDate), "CustomerDueDate", "dd.MM.yyyy");
+        AddColumn(financeView, nameof(FinanceDisplayRow.DaysOverdue), "CustomerDaysOverdue", "n0");
+        AddColumn(financeView, nameof(FinanceDisplayRow.InstallmentAmount), "InstallmentAmount", "n2");
+        AddColumn(financeView, nameof(FinanceDisplayRow.CollectedAmount), "InstallmentCollected", "n2");
+        AddColumn(financeView, nameof(FinanceDisplayRow.OverdueAmount), "OverdueInstallmentAmount", "n2");
         AddColumn(financeView, nameof(FinanceDisplayRow.Kind), "FinanceKind").Width = 170;
         AddColumn(financeView, nameof(FinanceDisplayRow.State), "FinanceState").Width = 270;
         AddColumn(financeView, nameof(FinanceDisplayRow.SmsState), "FinanceSmsState").Width = 230;
@@ -62,11 +83,14 @@ public partial class Form1
         AddColumn(financeView, nameof(FinanceDisplayRow.Id), "FinanceTransactionId").Width = 240;
         LabelControl note = new() { Text = GetText("FinanceNote"), AutoSizeMode = LabelAutoSizeMode.Vertical,
             Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 2, 3, 6) };
+        financeKind.SelectedIndexChanged += (_,_)=>note.Text=financeKind.SelectedIndex==2
+            ? "Geciken taksitler, vadesi geçmiş ödenmemiş tutarı gösterir; tarih aralığı vade tarihini süzer. Taksitten tamamlanmış tahsilatlar düşülür. Genel cari bakiye bu tutara eklenmez."
+            :GetText("FinanceNote");
         financePager = new GridPager(financeGrid, "finance") { Unit = "hareket" };
         Control layout = CreateTabLayout("AccountMovements", note,
             CreateToolbar(Labeled("FinanceDatabase", financeDatabase, 170), Labeled("FinanceCustomer", financeCustomer, 140),
                 Labeled("DatabaseOffice", financeOffice, 160), Labeled("FinanceKind", financeKind, 250)),
-            CreateToolbar(Labeled("SentFrom", financeFrom, 120), Labeled("SentTo", financeTo, 120), financeList, financeThanks), financePager.Host);
+            CreateToolbar(Labeled("SentFrom", financeFrom, 120), Labeled("SentTo", financeTo, 120), financeList, financeThanks,financeReminder), financePager.Host);
         financeDatabase.Name = "financeDatabase";
         financeCustomer.Name = "financeCustomer";
         financeOffice.Name = "financeOffice";
@@ -85,6 +109,7 @@ public partial class Form1
         if (!BBSoftRepository.IsSafeIdentifier(source)) { tabStatus["AccountMovements"].Text = "Nebim veritabanı adını girin."; return; }
         FinanceFilter filter = new(financeFrom.EditValue as DateTime?, financeTo.EditValue as DateTime?, financeCustomer.Text.Trim(), SelectedOfficeCode(financeOffice));
         bool payments = financeKind.SelectedIndex == 1;
+        bool installments = financeKind.SelectedIndex == 2;
         await RunOfficeOperationAsync("AccountMovements", async token =>
         {
             filter.Validate();
@@ -94,7 +119,16 @@ public partial class Form1
             List<FinanceDisplayRow> rows;
             bool more;
             int unreadable = 0;
-            if (payments)
+            if (installments)
+            {
+                Page<OverdueInstallment> page = FinanceInstallmentReader is { } reader ? await reader(database,source,filter,token)
+                    : await financeRepository.ReadOverdueInstallmentsAsync(database,source,filter,token);
+                more = page.HasMore;
+                rows = page.Items.Select(row=>new FinanceDisplayRow(row.Id,row.Time,row.CustomerCode,names.GetValueOrDefault(row.CustomerCode,""),row.OfficeCode,
+                    row.Document,row.Currency,null,null,null,"Geciken taksit",row.Description,row.State,"",
+                    row.DueDate,row.DaysOverdue,row.OriginalAmount,row.PaidAmount,row.RemainingAmount)).ToList();
+            }
+            else if (payments)
             {
                 IReadOnlyList<PaymentReceipt> receipts = await ReadPaymentReceiptsAsync(database, source, filter, token);
                 SmsLogReadResult history = await smsLogStore.ReadAsync(null, null, token);
@@ -127,8 +161,14 @@ public partial class Form1
             }
             if (IsDisposed || token.IsCancellationRequested || connectedDatabase != database) return;
             financePager.Bind(rows);
-            foreach (string field in new[] { nameof(FinanceDisplayRow.Debit), nameof(FinanceDisplayRow.Credit), nameof(FinanceDisplayRow.Difference) }) financeView.Columns[field].Visible = !payments;
+            foreach (string field in new[] { nameof(FinanceDisplayRow.Debit), nameof(FinanceDisplayRow.Credit), nameof(FinanceDisplayRow.Difference) }) financeView.Columns[field].Visible = !payments && !installments;
+            foreach (string field in new[] { nameof(FinanceDisplayRow.DueDate),nameof(FinanceDisplayRow.DaysOverdue),nameof(FinanceDisplayRow.InstallmentAmount),nameof(FinanceDisplayRow.CollectedAmount),nameof(FinanceDisplayRow.OverdueAmount) }) financeView.Columns[field].Visible = installments;
             financeView.Columns[nameof(FinanceDisplayRow.Payment)].Visible = financeView.Columns[nameof(FinanceDisplayRow.SmsState)].Visible = payments;
+            string[] order=installments
+                ? [nameof(FinanceDisplayRow.CustomerCode),nameof(FinanceDisplayRow.FullName),nameof(FinanceDisplayRow.DueDate),nameof(FinanceDisplayRow.DaysOverdue),nameof(FinanceDisplayRow.Currency),nameof(FinanceDisplayRow.InstallmentAmount),nameof(FinanceDisplayRow.CollectedAmount),nameof(FinanceDisplayRow.OverdueAmount),nameof(FinanceDisplayRow.State),nameof(FinanceDisplayRow.OfficeCode),nameof(FinanceDisplayRow.Document),nameof(FinanceDisplayRow.Description),nameof(FinanceDisplayRow.Id),nameof(FinanceDisplayRow.Time)]
+                : [nameof(FinanceDisplayRow.Time),nameof(FinanceDisplayRow.CustomerCode),nameof(FinanceDisplayRow.FullName),nameof(FinanceDisplayRow.OfficeCode),nameof(FinanceDisplayRow.Document),nameof(FinanceDisplayRow.Currency),nameof(FinanceDisplayRow.Debit),nameof(FinanceDisplayRow.Credit),nameof(FinanceDisplayRow.Difference),nameof(FinanceDisplayRow.Payment),nameof(FinanceDisplayRow.Kind),nameof(FinanceDisplayRow.State),nameof(FinanceDisplayRow.SmsState),nameof(FinanceDisplayRow.Description),nameof(FinanceDisplayRow.Id)];
+            int visibleIndex=0;
+            foreach(string field in order) if(financeView.Columns[field].Visible) financeView.Columns[field].VisibleIndex=visibleIndex++;
             tabLoaded["AccountMovements"] = true;
             tabStatus["AccountMovements"].Text = $"{rows.Count:n0} kayıt · Kaynak: {source}" + (more ? " · İlk 2.000 kayıt gösteriliyor; tarih/cari filtresini daraltın." : "")
                 + (unreadable > 0 ? $" · {unreadable} SMS kaydı okunamadı; gönderim durumları eksik olabilir." : "");
@@ -140,7 +180,7 @@ public partial class Form1
         if (customerView.GetFocusedRow() is not SmsRecipient customer) { tabStatus["Customers"].Text = "Cari hareketlerini görmek için bir müşteri seçin."; return; }
         financeCustomer.Text = customer.CustomerCode;
         financeOffice.SelectedIndex = 0;
-        financeKind.SelectedIndex = 0;
+        financeKind.SelectedIndex = 2;
         ShowModule("AccountMovements");
     }
 }

@@ -21,6 +21,12 @@ internal sealed record AccountMovement(Guid Id, DateTime Time, string CustomerCo
     public string CurrencyState => Debit is null || Credit is null ? "Döviz tutarı doğrulanamadı" : "";
 }
 
+internal sealed record OverdueInstallment(Guid Id, DateTime Time, string CustomerCode, string OfficeCode, string Document,
+    string Description, DateTime DueDate, int DaysOverdue, string Currency, decimal? OriginalAmount, decimal? PaidAmount, decimal? RemainingAmount)
+{
+    public string State => RemainingAmount is null ? "İade/ters kayıt veya eksik döviz tutarı var; kalan taksit doğrulanamadı." : "Vadesi geçmiş ödenmemiş taksit";
+}
+
 internal sealed record PaymentLine(Guid HeaderId, Guid LineId, DateTime Time, DateTime Created,
     string CustomerCode, string OfficeCode, string PaymentNumber, string DocumentNumber, string Description,
     string Currency, int TypeCode, string TypeDescription, decimal? Amount, int CurrencyRows,
@@ -59,6 +65,31 @@ internal sealed record PaymentReceipt(Guid Id, DateTime Time, DateTime Created, 
 /// <summary>Read-only Nebim queries using the column contract supplied from the customer's database.</summary>
 internal sealed class NebimFinanceRepository
 {
+    internal static string InstallmentsSql => "WITH " + InstallmentSql.Ctes() + """
+
+        SELECT TOP (@Take) DebitLineID,DocumentDate,DocumentTime,CurrAccCode,OfficeCode,
+          COALESCE(NULLIF(DocumentNumber,N''),DebitNumber),Description,LineDescription,DueDate,DaysOverdue,CurrencyCode,
+          OriginalAmount,PaidAmount,RemainingAmount
+        FROM OverdueInstallments
+        WHERE (@Customer=N'' OR CurrAccCode=@Customer) AND (@Office=N'' OR OfficeCode=@Office)
+          AND (@From IS NULL OR DueDate>=@From) AND (@To IS NULL OR DueDate<@To)
+        ORDER BY DueDate,CurrAccCode,OfficeCode,DebitLineID;
+        """;
+
+    internal async Task<Page<OverdueInstallment>> ReadOverdueInstallmentsAsync(DatabaseSettings settings, string database, FinanceFilter filter, CancellationToken token)
+    {
+        await using SqlConnection connection = await OpenAsync(settings, database, token).ConfigureAwait(false);
+        using SqlCommand command = Command(connection, InstallmentsSql, filter);
+        command.Parameters.Add("@Take", SqlDbType.Int).Value = filter.ReadAll ? int.MaxValue : BBSoftRepository.PageSize + 1;
+        await using SqlDataReader reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+        List<OverdueInstallment> rows = [];
+        while (await reader.ReadAsync(token).ConfigureAwait(false))
+            rows.Add(new(reader.GetGuid(0),reader.GetDateTime(1).Date.Add(reader.GetTimeSpan(2)),Text(reader,3),Text(reader,4),Text(reader,5),
+                string.Join(" · ",new[]{Text(reader,6),Text(reader,7)}.Where(value=>value.Length>0)),reader.GetDateTime(8),reader.GetInt32(9),
+                Text(reader,10),Money(reader,11),Money(reader,12),Money(reader,13)));
+        bool more = !filter.ReadAll && rows.Count>BBSoftRepository.PageSize;
+        return new(rows.Take(more ? BBSoftRepository.PageSize : rows.Count).ToArray(),more);
+    }
     internal const string MovementsSql = """
         WITH CurrencyRows AS (
             SELECT CurrAccBookID, CurrencyCode, COUNT_BIG(*) AS CurrencyRowCount,

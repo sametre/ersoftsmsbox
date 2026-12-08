@@ -248,6 +248,7 @@ public partial class Form1
             else if (sender == databaseSave)
             {
                 await databaseStore.SaveAsync(ReadDatabaseSettings(), cancellation.Token);
+                databaseChangesPending=false;
                 SetDatabaseMessage(GetText("DatabaseSaved"));
             }
             else if (sender == databaseConnect)
@@ -258,6 +259,7 @@ public partial class Form1
                 if (IsDisposed) return;
                 // A working connection is kept permanently so the next start connects by itself.
                 await databaseStore.SaveAsync(settings, cancellation.Token);
+                databaseChangesPending=false;
                 SetDatabaseMessage(connected + Environment.NewLine + GetText("DatabaseConnectionKept"));
             }
         }
@@ -395,6 +397,7 @@ public partial class Form1
     private void DatabaseProfileChanged(object? sender, EventArgs e)
     {
         if (databasePopulating) return;
+        if (databaseLoaded) databaseChangesPending=true;
         connectedDatabase = null;
         screenSettings = null;
         officeSummaries = [];

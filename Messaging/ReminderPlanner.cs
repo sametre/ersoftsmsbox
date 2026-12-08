@@ -75,8 +75,8 @@ internal static class ReminderPlanner
         HashSet<string> plannedPhones = [];
         foreach (SmsRecipient customer in customers)
         {
-            if (customer.LegalFollowUp || customer.DueDate is null || customer.ReferenceDate is null) { ineligible++; continue; }
-            MessageCategory? category = MessageCategory.FindDueBucket(customer.DaysOverdue, customer.Debt);
+            if (customer.LegalFollowUp || customer.DueDate is null || customer.OverdueAmount is null or <= 0) { ineligible++; continue; }
+            MessageCategory? category = MessageCategory.FindDueBucket(customer.DaysOverdue, customer.OverdueAmount.Value);
             string? phone = SmsDraftService.NormalizePhone(customer.Phone);
             if (category is null) { ineligible++; continue; }
             if (phone is null) { invalid++; continue; }
@@ -94,12 +94,13 @@ internal static class ReminderPlanner
             if (template == MessageTemplateStore.DefaultFor(category)
                 && templates.TryGetValue("Overdue", out string? general) && general.Length > 0)
                 template = general;
-            string text = SmsDraftService.Render(customer, template);
+            string text = SmsDraftService.Render(customer with { UseOverdueAmount = true }, template);
             if (text.Length > 1000) throw new ArgumentException(Integrations.IntegrationText.Get("SmsDraftTooLong"));
             if (!plannedPhones.Add(phone)) { duplicate++; continue; }
             messages.Add(new SmsOutgoing(customer.CustomerCode, customer.FullName, customer.OfficeCode,
                 customer.OfficeDescription, phone, text, Source: "AutomaticDue", CategoryKey: category.Key,
-                ScheduleWindow: $"{settings.StartTime:HH:mm}–{settings.EndTime:HH:mm} (Türkiye)", Scope: scope));
+                ScheduleWindow: $"{settings.StartTime:HH:mm}–{settings.EndTime:HH:mm} (Türkiye)", Scope: scope,
+                OverdueAmount:customer.OverdueAmount,OverdueCurrency:customer.OverdueCurrency));
         }
         return new(messages, customers.Count, invalid, sharedCount, recentCount, deleted, ineligible, duplicate);
     }

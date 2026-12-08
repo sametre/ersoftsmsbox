@@ -21,31 +21,36 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
 {
     public SmsLogEntry Entry { get; } = entry;
     public SmsLogEntry? Retry { get; } = retry;
+    public SmsLogEntry Result => Retry ?? Entry;
     public DateTime Time => Entry.Time;
-    public SmsLogStatus Status => Entry.Status;
-    public string StatusText => AutomaticSmsPlanner.IsAutomatic(Entry.Source) && Entry.Status == SmsLogStatus.Sent
-        ? IntegrationText.Get("SmsAutomaticSent") : Entry.StatusText;
-    public string DeliveryText => Entry.Status switch
+    public SmsLogStatus Status => Result.Status;
+    public string StatusText => AutomaticSmsPlanner.IsAutomatic(Result.Source) && Result.RetryOf is null && Status == SmsLogStatus.Sent
+        ? IntegrationText.Get("SmsAutomaticSent") : Result.StatusText;
+    public string DeliveryText => Status switch
     {
         SmsLogStatus.Sent => IntegrationText.Get("SmsDeliveryForwarded"),
         SmsLogStatus.Unknown => IntegrationText.Get("SmsDeliveryUnconfirmed"),
         _ => "—"
     };
-    public string ProviderMessageId => Entry.ProviderMessageId;
+    public string ProviderMessageId => Result.ProviderMessageId;
     public string FullName => Entry.FullName;
     public string CustomerCode => Entry.CustomerCode;
     public string Phone => FormatPhone(Entry.Phone);
     public string OfficeDescription => Entry.OfficeDescription;
     public string Message => Entry.Message;
     public int Parts => Entry.Message.Length == 0 ? 0 : Entry.Message.Length <= 160 ? 1 : (Entry.Message.Length + 152) / 153;
-    public string Detail => Entry.Detail;
+    private bool LegacyDue => Result.OverdueAmount is null && MessageCategory.All.Any(category=>category.Key==Result.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
+    public string Detail => (Retry is null ? Entry.Detail : Result.Detail + " · İlk deneme: " + Entry.StatusText + " — " + Entry.Detail)
+        + (LegacyDue && Status is SmsLogStatus.Failed or SmsLogStatus.NotSent ? " · Güncel geciken taksit tutarıyla mesajı yeniden hazırlayın." : "");
     public string Provider => Entry.Provider;
-    public int Attempt => Entry.Attempt;
+    public int Attempt => Result.Attempt;
     public string RetryText => Retry is null ? "" : $"{Retry.StatusText} ({Retry.Time:dd.MM.yyyy HH:mm})";
     public string SourceText => IntegrationText.Get(Entry.Source switch { "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", "AutomaticPayment" => "DeliveryAutomaticPayment", "AutomaticReceipt" => "DeliveryReceiptThanks", "Test" => "DeliveryTest", _ => "DeliveryManual" });
     public decimal? PaymentAmount => Entry.PaymentAmount;
     public string PaymentCurrency => Entry.PaymentCurrency;
     public string PaymentDocument => Entry.PaymentDocument;
+    public decimal? OverdueAmount => Result.OverdueAmount;
+    public string OverdueCurrency => Result.OverdueCurrency;
     public string PlanName => Entry.PlanName;
     public string Category => Entry.CategoryKey.Length == 0 ? "" : MessageCategory.All.FirstOrDefault(category => category.Key == Entry.CategoryKey)?.Name ?? Entry.CategoryKey;
     public string ScheduleWindow => Entry.ScheduleWindow;
@@ -54,7 +59,7 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     /// <summary>
     /// A row can be resent when it failed or was stopped before sending, and it has not been retried yet.
     /// </summary>
-    public bool CanRetry => Entry.Retryable && Retry is null && Entry.Phone.Length > 0;
+    public bool CanRetry => !LegacyDue && Result.Retryable && Status is SmsLogStatus.Failed or SmsLogStatus.NotSent && Result.Phone.Length > 0;
 
     internal static string FormatPhone(string phone)
         => phone.Length == 12 && phone.StartsWith("90", StringComparison.Ordinal)
@@ -196,6 +201,8 @@ public partial class Form1
         AddColumn(deliveryView, nameof(DeliveryReportRow.SourceText), "DeliverySource").Width = 130;
         AddColumn(deliveryView, nameof(DeliveryReportRow.PlanName), "AutomaticPlanName").Width = 180;
         AddColumn(deliveryView, nameof(DeliveryReportRow.PaymentAmount), "ReceiptAmount", "n2").Width = 120;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.OverdueAmount), "OverdueInstallmentAmount", "n2").Width=140;
+        AddColumn(deliveryView, nameof(DeliveryReportRow.OverdueCurrency), "FinanceCurrency").Width=85;
         AddColumn(deliveryView, nameof(DeliveryReportRow.PaymentCurrency), "FinanceCurrency").Width = 90;
         AddColumn(deliveryView, nameof(DeliveryReportRow.PaymentDocument), "ReceiptDocument").Width = 150;
         AddColumn(deliveryView, nameof(DeliveryReportRow.Category), "CustomerCategory").Width = 150;
@@ -331,14 +338,9 @@ public partial class Form1
             IReadOnlyList<ReminderRun> runs = await reminderRuns.ReadAsync(from, to, cancellation.Token);
             if (IsDisposed || cancellation.IsCancellationRequested) return;
             deliveryRunsPager.Bind(runs);
-            Dictionary<Guid, SmsLogEntry> latestRetry = [];
-            foreach (SmsLogEntry entry in result.Entries.Where(entry => entry.RetryOf is not null).OrderBy(entry => entry.Time))
-            {
-                latestRetry[entry.RetryOf!.Value] = entry;
-            }
             DateTime? end = to?.Date.AddDays(1);
-            deliveryRows = result.Entries.Where(entry => end is null || entry.Time < end)
-                .Select(entry => new DeliveryReportRow(entry, latestRetry.GetValueOrDefault(entry.Id))).ToList();
+            deliveryRows = SmsHistory.Threads(result.Entries).Where(thread => end is null || thread.Original.Time < end)
+                .Select(thread => new DeliveryReportRow(thread.Original,thread.Result.Id==thread.Original.Id ? null : thread.Result)).ToList();
             deliveryLoaded = true;
             BindDeliveryRows();
             if (result.UnreadableCount > 0)
@@ -423,13 +425,14 @@ public partial class Form1
             deliveryResult.Text = IntegrationText.Format("DeliveryRetryLimit", SmsSendService.MaxBatchSize);
             return;
         }
-        List<SmsOutgoing> outgoing = candidates.Select(row => new SmsOutgoing(row.Entry.CustomerCode, row.Entry.FullName,
-            row.Entry.OfficeCode, row.Entry.OfficeDescription, row.Entry.Phone, row.Entry.Message, row.Entry.Id,
-            row.Entry.Attempt + 1, CategoryKey: row.Entry.CategoryKey, ScheduleWindow: row.Entry.ScheduleWindow,
+        List<SmsOutgoing> outgoing = candidates.Select(row => new SmsOutgoing(row.Result.CustomerCode, row.Result.FullName,
+            row.Result.OfficeCode, row.Result.OfficeDescription, row.Result.Phone, row.Result.Message, row.Result.Id,
+            row.Result.Attempt + 1, Source:row.Result.Source, CategoryKey: row.Entry.CategoryKey, ScheduleWindow: row.Entry.ScheduleWindow,
             Scope: row.Entry.Scope, PlanId: row.Entry.PlanId, PlanName: row.Entry.PlanName,
             BalanceAtSend: row.Entry.BalanceAtSend, PaymentDateAtSend: row.Entry.PaymentDateAtSend,
             PaymentEventId: row.Entry.PaymentEventId, PaymentAmount: row.Entry.PaymentAmount, PaymentCurrency: row.Entry.PaymentCurrency,
-            PaymentDocument: row.Entry.PaymentDocument, PaymentSourceDatabase: row.Entry.PaymentSourceDatabase)).ToList();
+            PaymentDocument: row.Entry.PaymentDocument, PaymentSourceDatabase: row.Entry.PaymentSourceDatabase,
+            OverdueAmount:row.Result.OverdueAmount,OverdueCurrency:row.Result.OverdueCurrency)).ToList();
         SmsSendSummary? summary = await RunSmsSendAsync(outgoing, [], GetText("DeliveryRetry"), SetDeliveryMessage);
         if (summary is not null && !IsDisposed)
         {
@@ -457,9 +460,9 @@ public partial class Form1
         }
         if (!ConfirmSms(IntegrationText.Format("DeliveryMarkSentConfirm", selected.Count), GetText("DeliveryMarkSent"))) return;
         string note = IntegrationText.Format("DeliveryMarkedSentNote", DateTime.Now);
-        SmsLogEntry[] corrected = selected.Select(row => row.Entry with
+        SmsLogEntry[] corrected = selected.Select(row => row.Result with
         {
-            Status = SmsLogStatus.Sent, Retryable = false, Detail = note + " " + row.Entry.Detail
+            Status = SmsLogStatus.Sent, Retryable = false, Detail = note + " " + row.Result.Detail
         }).ToArray();
         deliveryBusy = true;
         UpdateSmsSendControls();
@@ -510,14 +513,15 @@ public partial class Form1
                 GetText("DatabasePhone"), GetText("DatabaseCustomerCode"), GetText("DatabaseOffice"), GetText("DeliveryMessage"),
                 GetText("DeliveryParts"), GetText("DeliveryDetail"), GetText("DeliveryRetryStatus"), GetText("DeliveryAttempt"),
                 GetText("DeliveryProvider"), GetText("DeliverySource"), GetText("CustomerCategory"), GetText("DeliveryWindow"), GetText("DeliveryBatchId"), GetText("AutomaticPlanName"),
-                GetText("ReceiptAmount"), GetText("FinanceCurrency"), GetText("ReceiptDocument")));
+                GetText("ReceiptAmount"), GetText("FinanceCurrency"), GetText("ReceiptDocument"),GetText("OverdueInstallmentAmount"),GetText("FinanceCurrency")));
             foreach (DeliveryReportRow row in rows)
             {
                 csv.AppendLine(string.Join(';', row.Time.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
                     Csv(row.StatusText), Csv(row.DeliveryText), Csv(row.ProviderMessageId), Csv(row.FullName), Csv(row.Phone), Csv(row.CustomerCode), Csv(row.OfficeDescription),
                     Csv(row.Message), row.Parts.ToString(CultureInfo.InvariantCulture), Csv(row.Detail), Csv(row.RetryText),
                     row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider), Csv(row.SourceText), Csv(row.Category), Csv(row.ScheduleWindow), Csv(row.BatchId), Csv(row.PlanName),
-                    row.PaymentAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "", Csv(row.PaymentCurrency), Csv(row.PaymentDocument)));
+                    row.PaymentAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "", Csv(row.PaymentCurrency), Csv(row.PaymentDocument),
+                    row.OverdueAmount?.ToString("0.00",CultureInfo.InvariantCulture) ?? "",Csv(row.OverdueCurrency)));
             }
             File.WriteAllText(dialog.FileName, csv.ToString(), new UTF8Encoding(true));
             deliveryResult.Text = IntegrationText.Format("PhoneExported", rows.Count, Path.GetFileName(dialog.FileName));

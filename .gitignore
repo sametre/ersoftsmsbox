@@ -32,6 +32,7 @@ C:\ERSoftSMSBox/
 publish_output/
 installer_output/
 ERSoftSMSBox.zip
+ERSoftSMSBox-win-x64.zip
 
 # NuGet
 *.nupkg

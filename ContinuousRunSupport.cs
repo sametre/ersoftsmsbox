@@ -10,7 +10,11 @@ internal static class ContinuousRunSupport
 {
     private static readonly string UserId = WindowsIdentity.GetCurrent().User!.Value;
     internal static string TaskName => "ERSoftSMSBox-" + UserId;
-    private static string CooldownFile => Path.Combine(Messaging.ReminderRunStore.DirectoryPath, "update-cooldown.txt");
+    internal static string CooldownFile => Path.Combine(Messaging.ReminderRunStore.DirectoryPath, "update-cooldown.txt");
+    internal static void ResumeAfterUpdate()
+    {
+        try { File.Delete(CooldownFile); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
 
     [DllImport("kernel32.dll")]
     private static extern uint SetThreadExecutionState(uint flags);

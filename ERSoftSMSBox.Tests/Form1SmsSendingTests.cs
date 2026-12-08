@@ -120,9 +120,11 @@ public class Form1SmsSendingTests
         Assert.Multiple(() =>
         {
             Assert.That(handler.Requests, Has.Count.EqualTo(2));
-            Assert.That(statuses, Is.EquivalentTo(new[] { "Gönderilemedi", "Gönderildi" }));
-            int failedRow = statuses.IndexOf("Gönderilemedi");
-            Assert.That((string)view.GetRowCellValue(failedRow, "RetryText"), Does.StartWith("Gönderildi"));
+            Assert.That(statuses, Is.EqualTo(new[] { "Gönderildi" }));
+            Assert.That((string)view.GetRowCellValue(0, "RetryText"), Does.StartWith("Gönderildi"));
+            status.SelectedIndex=3;
+            UiTestPump.DoEvents();
+            Assert.That(view.RowCount,Is.Zero,"A successful retry must leave the failed filter.");
             Assert.That(retry.Enabled, Is.False, "A message that was resent successfully cannot be resent again.");
         });
     }

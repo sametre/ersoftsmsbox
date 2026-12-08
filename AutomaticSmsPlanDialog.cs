@@ -51,6 +51,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     private readonly Label receiptSince = new() { Name = "automaticReceiptSince", AutoSize = true, Dock = DockStyle.Fill };
     private readonly Button receiptTemplate = new() { Name = "automaticReceiptTemplate", Text = "Teşekkür şablonunu kullan", AutoSize = true };
     private readonly DateTimePicker from = new() { Name = "automaticPlanFrom", Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 90 };
+    private readonly CheckBox allDay = new() { Name="automaticPlanAllDay",Text="24 saat açık",AutoSize=true };
     private readonly DateTimePicker to = new() { Name = "automaticPlanTo", Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 90 };
     private readonly NumericUpDown repeat = new() { Name = "automaticPlanRepeat", Minimum = 1, Maximum = 365, Width = 65 };
     private readonly MemoEdit message = new() { Name = "automaticPlanMessage", Dock = DockStyle.Fill };
@@ -136,7 +137,8 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         AddField("Şablon", templateLink);
         AddField("", templateInfo, 46);
         FlowLayoutPanel timeRow = new() { AutoSize = true, Dock = DockStyle.Fill };
-        timeRow.Controls.AddRange([from, new Label { Text = "–", AutoSize = true, Padding = new Padding(3, 6, 3, 0) }, to,
+        allDay.CheckedChanged += (_,_)=>from.Enabled=to.Enabled=!allDay.Checked;
+        timeRow.Controls.AddRange([allDay,from, new Label { Text = "–", AutoSize = true, Padding = new Padding(3, 6, 3, 0) }, to,
             new Label { Text = "Türkiye saati", AutoSize = true, Padding = new Padding(3, 6, 0, 0) }]);
         AddField("Gönderim saatleri", timeRow);
         FlowLayoutPanel repeatRow = new() { AutoSize = true, Dock = DockStyle.Fill };
@@ -177,7 +179,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
                 plans.AddRange((await store.LoadAsync(lifetime.Token)).Where(plan => plan.DatabaseScope == databaseScope));
                 settings = await settingsStore.LoadAsync(lifetime.Token);
                 if (lifetime.IsCancellationRequested) return;
-                masterEnabled.Checked = settings.Enabled;
+                masterEnabled.Checked = settings.Enabled || initialMode==AutomaticSmsMode.PaymentThanks && plans.All(plan=>plan.Mode!=AutomaticSmsMode.PaymentThanks);
                 save.Enabled = masterEnabled.Enabled = add.Enabled = delete.Enabled = true;
                 if (plans.Count == 0 || initialMode == AutomaticSmsMode.PaymentThanks && plans.All(plan => plan.Mode != initialMode)) AddPlan();
                 else RebuildList(initialMode == AutomaticSmsMode.PaymentThanks ? plans.FindIndex(plan => plan.Mode == initialMode) : 0);
@@ -211,7 +213,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
             AllOffices = allOffices.Checked,
             OfficeCodes = allOffices.Checked ? [] : offices.CheckedItems.Cast<OfficeOption>().Select(option => option.Code).ToArray(),
             CategoryKey = (category.SelectedItem as MessageCategory)?.Key ?? "AllCustomers", Balance = (SmsBalanceFilter)Math.Max(0, balance.SelectedIndex),
-            Template = message.Text, StartTime = TimeOnly.FromDateTime(from.Value), EndTime = TimeOnly.FromDateTime(to.Value), RepeatDays = (int)repeat.Value,
+            Template = message.Text, StartTime = TimeOnly.FromDateTime(from.Value), EndTime = TimeOnly.FromDateTime(to.Value), RepeatDays = (int)repeat.Value, AllDay=allDay.Checked,
             TemplateKey = (templateLink.SelectedItem as PlanTemplateOption)?.Key
         };
     }
@@ -264,6 +266,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
             category.SelectedItem = MessageCategory.Find(plan.CategoryKey);
             balance.SelectedIndex = (int)plan.Balance;
             from.Value = new DateTime(2000, 1, 1).Add(plan.StartTime.ToTimeSpan());
+            allDay.Checked=plan.RunsAllDay;
             to.Value = new DateTime(2000, 1, 1).Add(plan.EndTime.ToTimeSpan());
             repeat.Value = plan.RepeatDays;
             mode.SelectedIndex = (int)plan.Mode;

@@ -52,7 +52,10 @@ internal sealed class SmsMessageEditor : XtraUserControl
             new SmsField("{Borc}", IntegrationText.Get("SmsFieldDebt")),
             new SmsField("{Gun}", IntegrationText.Get("SmsFieldDays")),
             new SmsField("{Ofis}", IntegrationText.Get("SmsFieldOffice")),
-            new SmsField("{DogumGunu}", IntegrationText.Get("SmsFieldBirthday"))
+            new SmsField("{DogumGunu}", IntegrationText.Get("SmsFieldBirthday")),
+            new SmsField("{GecikenTaksitTutari}", "Geciken taksit tutarı"),
+            new SmsField("{GecikenTaksitSayisi}", "Geciken taksit sayısı"),
+            new SmsField("{TaksitParaBirimi}", "Taksit para birimi")
         });
         Fields.SelectedIndexChanged += (_, _) =>
         {

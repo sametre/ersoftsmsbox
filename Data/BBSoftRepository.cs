@@ -201,11 +201,13 @@ internal sealed class BBSoftRepository
     {
         filter.Validate();
         bool birthday = filter.Category.Kind == MessageCategoryKind.Birthday;
+        bool installments = filter.Category.Kind == MessageCategoryKind.DueRange;
+        if (installments && filter.NebimDatabase.Length == 0) throw new InvalidDataException("Geciken taksit tutarını okumak için Nebim kaynak veritabanını seçin.");
         bool useNebimBirthday = birthday && filter.NebimDatabase.Length > 0;
         bool useBBSoftBirthday = birthday && !useNebimBirthday;
         await using SqlConnection connection = await OpenAsync(settings, cancellationToken).ConfigureAwait(false);
         using SqlCommand command = CreateCommand(connection,
-            BuildCustomerQuery(useNebimBirthday ? filter.NebimDatabase : "", useBBSoftBirthday));
+            BuildCustomerQuery(useNebimBirthday || installments ? filter.NebimDatabase : "", useBBSoftBirthday, installmentAmounts: installments));
         command.Parameters.Add("@Take", SqlDbType.Int).Value = readAll ? int.MaxValue : PageSize + 1;
         AddCustomerParameters(command, filter);
         await using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -221,9 +223,11 @@ internal sealed class BBSoftRepository
         filter.Validate();
         page.Validate();
         bool birthday = filter.Category.Kind == MessageCategoryKind.Birthday;
+        bool installments = filter.Category.Kind == MessageCategoryKind.DueRange;
+        if (installments && filter.NebimDatabase.Length == 0) throw new InvalidDataException("Geciken taksit tutarını okumak için Nebim kaynak veritabanını seçin.");
         await using SqlConnection connection = await OpenAsync(settings, cancellationToken).ConfigureAwait(false);
-        using SqlCommand command = CreateCommand(connection, BuildCustomerQuery(birthday ? filter.NebimDatabase : "",
-            birthday && filter.NebimDatabase.Length == 0, paged: true));
+        using SqlCommand command = CreateCommand(connection, BuildCustomerQuery(birthday || installments ? filter.NebimDatabase : "",
+            birthday && filter.NebimDatabase.Length == 0, paged: true, installmentAmounts: installments));
         AddCustomerParameters(command, filter);
         command.Parameters.Add("@Skip", SqlDbType.BigInt).Value = page.Skip;
         command.Parameters.Add("@Take", SqlDbType.Int).Value = page.Size;
@@ -261,7 +265,9 @@ internal sealed class BBSoftRepository
                 birthday ? ReadDate(reader, reader.GetOrdinal("BirthDate")) : null,
                 birthday ? ReadNullableInt(reader, reader.GetOrdinal("DaysToBirthday")) : null,
                 ReadDate(reader, reader.GetOrdinal("LastPaymentDate")), ReadDate(reader, reader.GetOrdinal("DueDate")),
-                ReadDate(reader, reader.GetOrdinal("RecordedPaymentDate")), ReadDate(reader, reader.GetOrdinal("LastReminderDate")));
+                ReadDate(reader, reader.GetOrdinal("RecordedPaymentDate")), ReadDate(reader, reader.GetOrdinal("LastReminderDate")),
+                HasColumn(reader,"OverdueAmount") && !reader.IsDBNull(reader.GetOrdinal("OverdueAmount")) ? ReadDecimal(reader,reader.GetOrdinal("OverdueAmount")) : null,
+                ReadOptionalText(reader,"OverdueCurrency"),ReadOptionalInt(reader,"OverdueInstallmentCount"),HasColumn(reader,"OverdueAmount"));
 
     internal async Task<Page<PhoneEntry>> ReadPhonesAsync(DatabaseSettings settings, string officeCode, string search,
         CancellationToken cancellationToken)
@@ -697,6 +703,8 @@ internal sealed class BBSoftRepository
         yield return ("CustomerPage", BuildCustomerQuery("", paged: true));
         yield return ("CustomerPageWithBirthday", BuildCustomerQuery("NebimV3", paged: true));
         yield return ("CustomerPageWithBBSoftBirthday", BuildCustomerQuery("", true, paged: true));
+        yield return ("CustomersWithInstallments", BuildCustomerQuery("NebimV3", installmentAmounts: true));
+        yield return ("CustomerPageWithInstallments", BuildCustomerQuery("NebimV3", paged: true, installmentAmounts: true));
         yield return ("Phones", PhoneQuery);
         yield return ("SentSummary", SentSummaryQuery);
         yield return ("SentDetail", SentDetailQuery);
@@ -732,9 +740,9 @@ internal sealed class BBSoftRepository
         ORDER BY a.OfficeCode;
         """;
 
-    private static string BuildCustomerQuery(string nebimDatabase, bool bbsoftBirthday = false, bool paged = false)
+    private static string BuildCustomerQuery(string nebimDatabase, bool bbsoftBirthday = false, bool paged = false, bool installmentAmounts = false)
     {
-        bool hasNebim = nebimDatabase.Length > 0;
+        bool hasNebim = nebimDatabase.Length > 0 && !installmentAmounts;
         bool hasBirthday = hasNebim || bbsoftBirthday;
 
         string birthdaySelectColumns = !hasBirthday ? "" : hasNebim
@@ -764,17 +772,26 @@ internal sealed class BBSoftRepository
 
         string birthdayFilter = !hasBirthday ? "" : "AND (@BirthdayDays IS NULL OR DaysToBirthday <= @BirthdayDays)";
         string finalBirthdayColumns = hasBirthday ? ", BirthDate, DaysToBirthday" : "";
+        string installmentCtes = installmentAmounts ? InstallmentSql.Ctes($"[{nebimDatabase}].dbo.") + "," : "";
+        string installmentColumns = installmentAmounts ? ", i.OverdueAmount, i.CurrencyCode AS OverdueCurrency, i.InstallmentCount AS OverdueInstallmentCount" : "";
+        string installmentJoin = installmentAmounts ? "JOIN OverdueSummary i ON i.CurrAccCode COLLATE DATABASE_DEFAULT=a.CurrAccCode AND i.OverdueAmount>0" : "";
+        string dueDateExpression = installmentAmounts ? "i.OldestDueDate" : $"NULLIF({AsDate("pd.VadeTarihi")}, CONVERT(date, '19650620', 112))";
+        string referenceExpression = $"NULLIF({AsDate("pd.KontrolTarihi")}, CONVERT(date, '19650620', 112))";
+        string agingDate=installmentAmounts ? "DueDate" : "ReferenceDate";
+        string dueCondition=installmentAmounts ? "(@DueOnly = 0 OR (OverdueAmount > 0 AND DueDate IS NOT NULL AND DaysOverdue IS NOT NULL))"
+            : "(@DueOnly = 0 OR (Debt > 0 AND DueDate IS NOT NULL AND DaysOverdue IS NOT NULL))";
 
         string columns = "CustomerCode, FullName, OfficeCode, OfficeDescription, Phone, PhoneCount, Debt, "
             + "ReferenceDate, DaysOverdue, Stage, LastReminderDate, SentCount, LegalFollowUp, "
-            + "LastPaymentDate, DueDate, RecordedPaymentDate" + finalBirthdayColumns;
+            + "LastPaymentDate, DueDate, RecordedPaymentDate" + finalBirthdayColumns
+            + (installmentAmounts ? ", OverdueAmount, OverdueCurrency, OverdueInstallmentCount" : "");
         string conditions = $"""
             WHERE (@Office = N'' OR OfficeCode = @Office)
               AND {SearchCondition("CONCAT(CustomerCode, N' ', FullName, N' ', OfficeDescription)", "Phone")}
               AND (@RequirePhone = 0 OR Phone <> N'')
               AND (@MissingPhone = 0 OR Phone = N'')
               AND (@IncludeLegal = 1 OR LegalFollowUp = 0)
-              AND (@DueOnly = 0 OR (Debt > 0 AND DueDate IS NOT NULL AND DaysOverdue IS NOT NULL))
+              AND {dueCondition}
               AND (@MinDays IS NULL OR DaysOverdue >= @MinDays)
               AND (@MaxDays IS NULL OR DaysOverdue <= @MaxDays)
               {birthdayFilter}
@@ -797,7 +814,7 @@ internal sealed class BBSoftRepository
             """;
 
         return $"""
-            WITH Phones AS (
+            WITH {installmentCtes} Phones AS (
                 SELECT CurrAccCode, MIN(TelefonNo) AS Phone, COUNT(*) AS PhoneCount
                 FROM dbo.MusteriTelefonNo WHERE TelefonNo IS NOT NULL GROUP BY CurrAccCode
             ),
@@ -821,14 +838,15 @@ internal sealed class BBSoftRepository
                        COALESCE(p.PhoneCount, 0) AS PhoneCount,
                        COALESCE(b.Debit, 0) AS Debt,
                        NULLIF({AsDate("pd.SonOdemeTarihi")}, CONVERT(date, '19650620', 112)) AS LastPaymentDate,
-                       NULLIF({AsDate("pd.VadeTarihi")}, CONVERT(date, '19650620', 112)) AS DueDate,
-                       NULLIF({AsDate("pd.KontrolTarihi")}, CONVERT(date, '19650620', 112)) AS ReferenceDate,
+                       {dueDateExpression} AS DueDate,
+                       {referenceExpression} AS ReferenceDate,
                        a.SSMMesaj AS Stage,
                        g.LastReminderDate,
                        COALESCE(gs.SentCount, 0) AS SentCount,
                        {AsDate("a.PaymentDate")} AS RecordedPaymentDate,
                        CASE WHEN l.CurrAccCode IS NULL THEN 0 ELSE 1 END AS LegalFollowUp
                        {birthdaySelectColumns}
+                       {installmentColumns}
                 FROM dbo.MusteriAdSoyad AS a
                 LEFT JOIN Phones AS p ON p.CurrAccCode = a.CurrAccCode
                 LEFT JOIN (SELECT CurrAccCode, SUM(Debit) AS Debit FROM dbo.MusteriKalanBorc GROUP BY CurrAccCode) AS b
@@ -840,11 +858,12 @@ internal sealed class BBSoftRepository
                            FROM dbo.GonderilenSSMler GROUP BY CurrAccCode) AS gs ON gs.CurrAccCode = a.CurrAccCode
                 LEFT JOIN (SELECT DISTINCT CurrAccCode FROM dbo.AvukatlikKarti) AS l ON l.CurrAccCode = a.CurrAccCode
                 {birthdayJoin}
+                {installmentJoin}
             ),
             FinalData AS (
                 SELECT *,
-                       CASE WHEN ReferenceDate IS NULL THEN NULL
-                            ELSE DATEDIFF(day, ReferenceDate, CAST(GETDATE() AS date)) END AS DaysOverdue
+                       CASE WHEN {agingDate} IS NULL THEN NULL
+                            ELSE DATEDIFF(day, {agingDate}, CAST(GETDATE() AS date)) END AS DaysOverdue
                 FROM BaseData
             )
             {select}

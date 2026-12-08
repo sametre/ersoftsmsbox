@@ -32,6 +32,9 @@ public sealed record AutomaticSmsPlan
     public AutomaticSmsMode Mode { get; init; }
     public string ReceiptDatabase { get; init; } = "";
     public DateTime? ReceiptSince { get; init; }
+    public bool? AllDay { get; init; }
+    [JsonIgnore]
+    public bool RunsAllDay => AllDay ?? Mode==AutomaticSmsMode.PaymentThanks;
     public override string ToString() => (Enabled ? "● " : "○ ") + Name + (Mode == AutomaticSmsMode.PaymentThanks ? " — ödeme teşekkürü" : "");
 
     public void Validate()
@@ -39,7 +42,7 @@ public sealed record AutomaticSmsPlan
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || Name.Length > 100 || string.IsNullOrWhiteSpace(DatabaseScope)
             || OfficeCodes is null || !AllOffices && OfficeCodes.Length == 0
             || OfficeCodes.Any(code => string.IsNullOrWhiteSpace(code) || code.Length > 50)
-            || !Enum.IsDefined(Balance) || RepeatDays is < 1 or > 365 || StartTime >= EndTime
+            || !Enum.IsDefined(Balance) || RepeatDays is < 1 or > 365 || !RunsAllDay && StartTime >= EndTime
             || StartTime.Ticks % TimeSpan.TicksPerMinute != 0 || EndTime.Ticks % TimeSpan.TicksPerMinute != 0
             || TemplateKey is not null && !PlanTemplates.CanLink(TemplateKey))
             throw new ArgumentException(IntegrationText.Get("AutomaticPlanInvalid"));

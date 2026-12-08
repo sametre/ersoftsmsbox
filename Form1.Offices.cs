@@ -273,6 +273,8 @@ public partial class Form1
         AddColumn(customerView, nameof(SmsRecipient.Phone), "DatabasePhone");
         AddColumn(customerView, nameof(SmsRecipient.PhoneCount), "CustomerPhoneCount", "n0").Width = 70;
         AddColumn(customerView, nameof(SmsRecipient.Debt), "DatabaseDebt", "n2", SummaryItemType.Sum);
+        AddColumn(customerView, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
+        AddColumn(customerView, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
         AddCustomerDateColumns(customerView);
         AddColumn(customerView, nameof(SmsRecipient.DaysOverdue), "CustomerDaysOverdue", "n0").Width = 80;
         AddColumn(customerView, nameof(SmsRecipient.DueBucket), "CustomerDueBucket").Width = 140;
@@ -798,7 +800,8 @@ public partial class Form1
         try
         {
             SmsRecipient[] selected = [.. SelectedRows<SmsRecipient>(gridSearches["Customers"])];
-            SmsDraftBatch batch = SmsDraftService.Prepare(selected, customerTemplate.Text);
+            bool due = customerCategory.SelectedItem is MessageCategory { Kind: MessageCategoryKind.DueRange };
+            SmsDraftBatch batch = SmsDraftService.Prepare(selected.Select(row=>row with { UseOverdueAmount = due }).ToArray(), customerTemplate.Text);
             customerPreview.Text = string.Join(Environment.NewLine + Environment.NewLine,
                 batch.Messages.Select(message => $"{message.Phone}: {message.Text}"));
             tabStatus["Customers"].Text = IntegrationText.Format("DatabaseDraftSummary", batch.Messages.Count,
@@ -916,7 +919,7 @@ public partial class Form1
     {
         bool ready = !officeBusy && connectedDatabase is not null;
         officeRefresh.Enabled = customerList.Enabled = phoneList.Enabled = sentList.Enabled = ready;
-        financeList.Enabled = financeThanks.Enabled = ready;
+        financeList.Enabled = financeThanks.Enabled = financeReminder.Enabled = ready;
         customerMovements.Enabled = ready && customerView.DataRowCount > 0;
         officeShowCustomers.Enabled = ready && officeView.GetFocusedRow() is OfficeSummary;
         customerPrepare.Enabled = !officeBusy && gridSearches.TryGetValue("Customers", out GridSearch? customers) && customers.Selection is { Count: > 0 };

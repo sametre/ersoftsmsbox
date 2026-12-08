@@ -210,7 +210,11 @@ jobs:
               $clientInfo=$client.CheckForUpdateAsync([Threading.CancellationToken]::None).GetAwaiter().GetResult()
               if ($clientInfo.Version -ne $ver) { throw 'Uygulamanın kendi güncelleme istemcisi yeni sürümü göremiyor.' }
               $verifyMethod=$client.GetType().GetMethod('DownloadVerifiedAsync',[Reflection.BindingFlags]'Instance,NonPublic')
-              $clientHash=$verifyMethod.Invoke($client,[object[]]@($verifiedZip,$clientInfo,$null,[Threading.CancellationToken]::None)).GetAwaiter().GetResult()
+              $verifyArguments=[object[]]@($verifiedZip,$clientInfo,$null,[Threading.CancellationToken]::None)
+              for ($i=0; $i -lt $verifyArguments.Length; $i++) {
+                if ($null -ne $verifyArguments[$i]) { $verifyArguments[$i]=$verifyArguments[$i].PSObject.BaseObject }
+              }
+              $clientHash=$verifyMethod.Invoke($client,$verifyArguments).GetAwaiter().GetResult()
               if ($clientHash -ne (Get-FileHash -LiteralPath 'ERSoftSMSBox.zip' -Algorithm SHA256).Hash) { throw 'Uygulamanın paket doğrulaması eşleşmedi.' }
               Write-Host '✓ Uygulamanın kendi istemcisi de sürümü, indirmeyi ve dört dosyanın sürümlerini doğruladı'
             } finally { $client.Dispose() }

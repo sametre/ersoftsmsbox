@@ -137,7 +137,7 @@ public class Form1SmsSendingTests
         form.ConfirmSmsOverride = _ => true;
         form.Ribbon.Items["ConnectionSettings"].PerformClick();
         Wait(() => form.ApiSettingsCompletion);
-        Assert.That(Find<TextEdit>(form, "apiUrl").Properties.NullValuePrompt, Does.Contain("yerleşik"));
+        Assert.That(Find<TextEdit>(form, "apiUrl").Text, Is.EqualTo(EyfelSoftSettings.ApiUrl));
         Assert.That(Find<CheckEdit>(form, "apiEnabled").Checked, Is.True);
 
         Find<TextEdit>(form, "apiTestPhone").Text = "0533 987 65 43";

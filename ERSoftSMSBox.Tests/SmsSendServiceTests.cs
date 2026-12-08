@@ -12,27 +12,26 @@ namespace ERSoftSMSBox.Tests;
 public class SmsSendServiceTests
 {
     [Test]
-    public async Task WhenAjansWebSmsIsConfiguredThenSendingUsesItsCredentialsAndLogsTheActualProvider()
+    public async Task WhenAnOlderAjansWebSmsProfileIsSavedThenSendingStillUsesOnlyEvDunyasi()
     {
         string directory = NewDirectory();
-        EyfelSoftProvider provider = new(directory);
-        await provider.SaveSettingsAsync(new(true, EyfelSoftSettings.AjansWebSmsApiUrl, "TEST", "test-user", "test-password", "test-vendor"));
-        ScriptedHandler handler = new(_ => Ok("<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>"));
+        Directory.CreateDirectory(directory);
+        byte[] plain = Encoding.UTF8.GetBytes("""{"IsActive":true,"ApiUrl":"http://g.ajanswebsms.com/sms_soap/sms.asmx/send_sms","Sender":"TEST","Username":"test-user","Password":"test-password","Vendor":"test-vendor","SchemaVersion":2}""");
+        await File.WriteAllBytesAsync(Path.Combine(directory, "eyfelsoft.dat"),
+            System.Security.Cryptography.ProtectedData.Protect(plain, null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+        ScriptedHandler handler = new(_ => Ok(Accepted));
         SmsLogStore log = new(Path.Combine(directory, "log"));
-        SmsSendService service = new(provider, new HttpClient(handler), log);
+        SmsSendService service = new(new EyfelSoftProvider(directory), new HttpClient(handler), log);
         await service.SendAsync([Message("905321234567", "Türkçe test")], [], null, CancellationToken.None);
         Uri sent = handler.Requests.Single();
         var query = HttpUtility.ParseQueryString(sent.Query);
-        Assert.That(sent.GetLeftPart(UriPartial.Path), Is.EqualTo(EyfelSoftSettings.AjansWebSmsApiUrl));
-        Assert.That(query["username"], Is.EqualTo("test-user"));
-        Assert.That(query["password"], Is.EqualTo("test-password"));
-        Assert.That(query["vendor"], Is.EqualTo("test-vendor"));
-        Assert.That(query["header"], Is.EqualTo("TEST"));
-        Assert.That(query["message"], Is.EqualTo("Türkçe test"));
-        Assert.That(query["charset"], Is.EqualTo("turkish"));
+        Assert.That(sent.GetLeftPart(UriPartial.Path), Is.EqualTo(EyfelSoftSettings.ApiUrl));
+        Assert.That(query.AllKeys, Is.EquivalentTo(new[] { "gsm", "mesaj" }));
+        Assert.That(query["gsm"], Is.EqualTo("05321234567"));
+        Assert.That(query["mesaj"], Is.EqualTo("Türkçe test"));
         SmsLogEntry entry = (await log.ReadAsync(null, null)).Entries.Single();
-        Assert.That(entry.Provider, Is.EqualTo("AjansWebSMS"));
-        Assert.That(entry.ProviderMessageId, Is.EqualTo("12345678"));
+        Assert.That(entry.Provider, Is.EqualTo("Eyfelsoft — Ev Dünyası"));
+        Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Sent));
     }
 
     private const string Accepted = "905321234567\"Mesaj basari ile iletildi pencereyi kapatabilirsiniz.\"";
@@ -125,17 +124,14 @@ public class SmsSendServiceTests
     }
 
     [Test]
-    public async Task WhenTheServiceReturnsAMessageIdThenItIsStoredWithoutClaimingDelivery()
+    public async Task WhenTheServiceAnswersWithSomethingOtherThanItsSuccessSentenceThenTheResultStaysUncertain()
     {
         (SmsSendService service, SmsLogStore log, _) = Create(_ => Ok(
             "<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>"));
         await service.SendAsync([Message("905321234567")], [], null, CancellationToken.None);
         SmsLogEntry entry = (await log.ReadAsync(null, null)).Entries.Single();
-        DeliveryReportRow row = new(entry, null);
-        Assert.That(entry.ProviderMessageId, Is.EqualTo("12345678"));
-        Assert.That(entry.StatusText, Is.EqualTo("Gönderildi"));
-        Assert.That(row.DeliveryText, Is.EqualTo("İletildi"));
-        Assert.That(row.CanRetry, Is.False);
+        Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Unknown));
+        Assert.That(entry.ProviderMessageId, Is.Empty);
     }
 
     [Test]

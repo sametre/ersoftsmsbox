@@ -60,7 +60,6 @@ public partial class Form1
                 report(GetText("SmsProviderInactive"));
                 return null;
             }
-            settings.Validate();
             SmsSendPlan plan = await smsSendService.PlanAsync(outgoing, cancellation.Token);
             if (plan.ToSend.Count == 0)
             {
@@ -219,8 +218,7 @@ public partial class Form1
     {
         string provider = smsProviderSettings is null ? GetText(smsProviderLoadFailed ? "SmsServiceUnreadable" : "SmsServiceLoading")
             : smsProviderSettings.IsActive
-                ? IntegrationText.Format("SmsServiceActive", smsProviderSettings.ServiceName, smsProviderSettings.EndpointHost,
-                    GetText(smsProviderSettings.UsesBuiltInEndpoint ? "SmsServiceBuiltIn" : "SmsServiceCustom"))
+                ? IntegrationText.Format("SmsServiceActive", smsProviderSettings.ServiceName, smsProviderSettings.EndpointHost)
                 : IntegrationText.Format("SmsServiceInactive", smsProviderSettings.ServiceName);
         string data = connectedDatabase is null ? GetText("SmsDataDisconnected")
             : IntegrationText.Format("SmsDataConnected", connectedDatabase.Server, connectedDatabase.Database,

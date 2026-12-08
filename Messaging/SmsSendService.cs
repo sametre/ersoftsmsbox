@@ -137,7 +137,6 @@ public sealed class SmsSendService
         EyfelSoftSettings settings = await provider.LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
         if (!settings.IsActive)
             throw new InvalidOperationException(IntegrationText.Get("SmsProviderInactive"));
-        settings.Validate();
         sendingProviderName = settings.ServiceName;
 
         string batchId = Clock().ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture)
@@ -210,7 +209,6 @@ public sealed class SmsSendService
                     else
                     {
                         detail = await client.SendAsync(settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
-                        providerMessageId = EyfelSoftClient.ReadMessageId(detail);
                         status = SmsLogStatus.Sent;
                     }
                 }

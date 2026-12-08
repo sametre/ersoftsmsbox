@@ -176,52 +176,25 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="ImportContactsHint" xml:space="preserve"><value>Rehber içe aktarma çalışma alanını açar.</value></data>
   <data name="SentMessagesHint" xml:space="preserve"><value>Gönderilen mesajların çalışma alanını açar.</value></data>
   <data name="DeliveryReportsHint" xml:space="preserve"><value>Hangi SMS&apos;lerin gittiğini, hangilerinin gitmediğini ve nedenini gösterir.</value></data>
-  <data name="ConnectionSettingsHint" xml:space="preserve"><value>Eyfelsoft veya AjansWebSMS servisini seçin, hesabı kaydedin ve test SMS&apos;i gönderin.</value></data>
+  <data name="ConnectionSettingsHint" xml:space="preserve"><value>SMS&apos;ler Eyfelsoft Ev Dünyası servisiyle gönderilir. Gönderimi açıp kapatabilir ve test SMS&apos;i gönderebilirsiniz.</value></data>
   <data name="ApplicationSettingsHint" xml:space="preserve"><value>Uygulama tercihlerinin çalışma alanını açar.</value></data>
   <data name="ExitHint" xml:space="preserve"><value>Pencereyi sistem tepsisine gizler; uygulama açık kalır.</value></data>
   <data name="SelectThemeHint" xml:space="preserve"><value>DevExpress tema galerisinden uygulamanın görünümünü değiştirir.</value></data>
   <data name="MissingMenuIcon" xml:space="preserve"><value>Menü ikonu yüklenemedi: {0}</value></data>
   <data name="IntegrationsPage" xml:space="preserve"><value>Entegrasyonlar</value></data>
-  <data name="IntegrationsGroup" xml:space="preserve"><value>SMS Sağlayıcıları</value></data>
-  <data name="IntegrationProvider" xml:space="preserve"><value>SMS Sağlayıcısı</value></data>
-  <data name="IntegrationDescription" xml:space="preserve"><value>SMS sağlayıcısını seçin, hesap bilgilerini girin ve Bağlantıyı Kontrol Et ile doğrulayın. Her sağlayıcının ayarları ayrı saklanır; bağlantı kontrolü yalnız bakiye ve onaylı başlıkları okur, SMS göndermez.</value></data>
-  <data name="IntegrationSwitchUnsaved" xml:space="preserve"><value>Kaydedilmemiş değişiklikler var. {0} sağlayıcısına geçilirse bu değişiklikler kaybolacak. Devam edilsin mi?</value></data>
-  <data name="IletiMerkezi" xml:space="preserve"><value>İletişim Merkezi</value></data>
-  <data name="IletiMerkeziHint" xml:space="preserve"><value>İletişim Merkezi bağlantısını yapılandırın ve aktif/pasif durumunu yönetin.</value></data>
-  <data name="IletiMerkeziDescription" xml:space="preserve"><value>API anahtarı ve hash değerini İletişim Merkezi panelinden alın. Panelde API erişim iznini açın. Bağlantı kontrolü yalnız bakiye ve onaylı başlıkları okur; SMS göndermez.</value></data>
-  <data name="IletiMerkeziIdentifier" xml:space="preserve"><value>API Anahtarı</value></data>
-  <data name="IletiMerkeziSecret" xml:space="preserve"><value>API Hash</value></data>
-  <data name="IletiMerkeziAuthError" xml:space="preserve"><value>Kimlik doğrulanamadı (401). API anahtarını, hash değerini ve paneldeki API erişim iznini kontrol edin.</value></data>
-  <data name="IletiMerkeziNoSenders" xml:space="preserve"><value>Onaylı gönderici başlığı yok. İletişim Merkezi panelinden başlık onayı alın.</value></data>
-  <data name="NetGsm" xml:space="preserve"><value>NetGSM</value></data>
-  <data name="NetGsmHint" xml:space="preserve"><value>NetGSM bağlantısını yapılandırın ve aktif/pasif durumunu yönetin.</value></data>
-  <data name="NetGsmDescription" xml:space="preserve"><value>NetGSM portalında (Abonelik İşlemleri &gt; API İşlemleri) API erişimini açın ve bir API alt kullanıcısı oluşturun. Kullanıcı adı genellikle abone numaranızdır. Bağlantı kontrolü yalnız bakiye ve kayıtlı başlıkları okur; SMS göndermez.</value></data>
-  <data name="NetGsmIdentifier" xml:space="preserve"><value>Kullanıcı Adı (Abone No)</value></data>
-  <data name="NetGsmSecret" xml:space="preserve"><value>API Şifresi</value></data>
-  <data name="NetGsmAuthError" xml:space="preserve"><value>Kimlik doğrulanamadı (401). Kullanıcı adını, API şifresini, portaldaki API erişim iznini ve IP kısıtlamasını kontrol edin.</value></data>
-  <data name="NetGsmNoSenders" xml:space="preserve"><value>Kullanılabilir gönderici başlığı yok. NetGSM portalından başlık tanımlayın ve yönlendirme kodunu kontrol edin.</value></data>
-  <data name="NetGsmApiError" xml:space="preserve"><value>NetGSM isteği reddetti. HTTP {0}, hata kodu: {1}</value></data>
-  <data name="EyfelSoft" xml:space="preserve"><value>Eyfelsoft</value></data>
-  <data name="AjansWebSms" xml:space="preserve"><value>AjansWebSMS</value></data>
+  <data name="IntegrationsGroup" xml:space="preserve"><value>SMS Servisi</value></data>
+  <data name="EyfelSoft" xml:space="preserve"><value>Eyfelsoft — Ev Dünyası</value></data>
   <data name="EyfelSoftEvDunyasi" xml:space="preserve"><value>Eyfelsoft — Ev Dünyası</value></data>
-  <data name="AjansWebSmsHint" xml:space="preserve"><value>AjansWebSMS hesabını ayarlayın ve SMS gönderin.</value></data>
   <data name="ApiServiceChoice" xml:space="preserve"><value>SMS servisi</value></data>
-  <data name="AjansWebSmsUrlRequired" xml:space="preserve"><value>AjansWebSMS için sağlayıcının .asmx veya /send_sms servis adresini girin.</value></data>
-  <data name="EyfelSoftHint" xml:space="preserve"><value>Eyfelsoft SMS API bağlantısını yapılandırın.</value></data>
-  <data name="EyfelSoftDescription" xml:space="preserve"><value>Eyfelsoft SMS servisi doğrudan kullanılır. Servis adresi aşağıda açık olarak gösterilir; adres, kullanıcı adı veya parola girmeniz gerekmez.</value></data>
+  <data name="EyfelSoftHint" xml:space="preserve"><value>Eyfelsoft Ev Dünyası SMS servisini açın veya kapatın.</value></data>
+  <data name="EyfelSoftDescription" xml:space="preserve"><value>Tüm SMS&apos;ler Eyfelsoft Ev Dünyası servisiyle gönderilir. Servis adresi sabittir; kullanıcı adı veya parola gerekmez.</value></data>
   <data name="EyfelSoftIdentifier" xml:space="preserve"><value>Eyfelsoft servis adresi</value></data>
-  <data name="EyfelSoftSecret" xml:space="preserve"><value>SMS parolası (ASMX)</value></data>
-  <data name="EyfelSoftUsername" xml:space="preserve"><value>SMS kullanıcı adı (ASMX)</value></data>
-  <data name="EyfelSoftVendor" xml:space="preserve"><value>Vendor kodu (ASMX)</value></data>
-  <data name="EyfelSoftCredentialsRequired" xml:space="preserve"><value>ASMX servisi için kullanıcı adı, parola, vendor ve gönderen başlığını doldurun.</value></data>
-  <data name="EyfelSoftInvalidResponse" xml:space="preserve"><value>SMS servisi beklenen biçimde yanıt vermedi. Servis adresini kontrol edin.</value></data>
+  <data name="EyfelSoftInvalidResponse" xml:space="preserve"><value>SMS servisi beklenen biçimde yanıt vermedi.</value></data>
   <data name="EyfelSoftInvalidPhone" xml:space="preserve"><value>Geçerli bir Türkiye cep telefonu numarası girin.</value></data>
   <data name="EyfelSoftHttpError" xml:space="preserve"><value>SMS servisi HTTP {0} hatası verdi. Gönderim otomatik tekrarlanmadı.</value></data>
-  <data name="EyfelSoftHostError" xml:space="preserve"><value>SMS servisine ulaşılamıyor: {0}. Servis adresini ve internet bağlantısını kontrol edin.</value></data>
-  <data name="EyfelSoftConnectionAvailable" xml:space="preserve"><value>Servis erişilebilir. Bu kontrol SMS göndermez; hesap bakiyesini, parolayı veya teslimatı doğrulamaz.</value></data>
-  <data name="EyfelSoftSender" xml:space="preserve"><value>Gönderen başlık</value></data>
+  <data name="EyfelSoftHostError" xml:space="preserve"><value>SMS servisine ulaşılamıyor: {0}. İnternet bağlantısını kontrol edin.</value></data>
+  <data name="EyfelSoftConnectionAvailable" xml:space="preserve"><value>Servis erişilebilir. Bu kontrol SMS göndermez; hesap bakiyesini veya teslimatı doğrulamaz.</value></data>
   <data name="EyfelSoftApiError" xml:space="preserve"><value>Eyfelsoft API hatası: {0}</value></data>
-  <data name="EyfelSoftUrlRequired" xml:space="preserve"><value>API adresi geçerli bir http/https adresi değil. Alanı boş bırakırsanız yerleşik Eyfelsoft servisi kullanılır.</value></data>
   <data name="EyfelSoftApiSection" xml:space="preserve"><value>Eyfelsoft SMS API</value></data>
   <data name="EyfelSoftApiUrl" xml:space="preserve"><value>API adresi (URL)</value></data>
   <data name="BulkSelectAll" xml:space="preserve"><value>Tümünü Seç</value></data>
@@ -256,26 +229,19 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="IntegrationActive" xml:space="preserve"><value>Aktif</value></data>
   <data name="IntegrationInactive" xml:space="preserve"><value>Pasif — API isteği yapılmaz.</value></data>
   <data name="IntegrationUnsaved" xml:space="preserve"><value>Değişiklikler henüz kaydedilmedi.</value></data>
-  <data name="IntegrationSender" xml:space="preserve"><value>Gönderici Başlığı</value></data>
   <data name="IntegrationSave" xml:space="preserve"><value>Kaydet</value></data>
   <data name="IntegrationTest" xml:space="preserve"><value>Bağlantıyı Kontrol Et</value></data>
   <data name="IntegrationCancel" xml:space="preserve"><value>İşlemi İptal Et</value></data>
   <data name="IntegrationSaved" xml:space="preserve"><value>Ayarlar bu Windows kullanıcısı için şifrelenerek kaydedildi. Durum: {0}</value></data>
   <data name="IntegrationBusy" xml:space="preserve"><value>İşlem devam ediyor…</value></data>
-  <data name="IntegrationSuccess" xml:space="preserve"><value>Bağlantı başarılı. Bakiye: {0:N3} TL | SMS: {1:N0} | Onaylı başlık: {2}</value></data>
   <data name="IntegrationCancelled" xml:space="preserve"><value>İşlem iptal edildi. Kaydedilmemiş değişiklikler uygulanmadı.</value></data>
-  <data name="IntegrationCredentialsRequired" xml:space="preserve"><value>Aktif entegrasyon için {0} ve {1} alanları zorunludur.</value></data>
   <data name="IntegrationDisabledError" xml:space="preserve"><value>Entegrasyon pasif. API isteği yapılmadı.</value></data>
-  <data name="IntegrationApiError" xml:space="preserve"><value>{0} isteği reddetti. Durum kodu: {1}</value></data>
-  <data name="IntegrationInvalidResponse" xml:space="preserve"><value>{0} beklenen biçimde yanıt vermedi.</value></data>
   <data name="IntegrationNetworkError" xml:space="preserve"><value>Sunucuya ulaşılamadı. İnternet bağlantısını kontrol edin ve yeniden deneyin.</value></data>
-  <data name="IntegrationHttpError" xml:space="preserve"><value>Sunucu HTTP {0} hatası döndürdü.</value></data>
   <data name="IntegrationTimeout" xml:space="preserve"><value>İstek zaman aşımına uğradı. Yeniden deneyebilirsiniz.</value></data>
   <data name="IntegrationStorageInvalid" xml:space="preserve"><value>Kaydedilen entegrasyon ayarları geçerli değil.</value></data>
   <data name="IntegrationStorageError" xml:space="preserve"><value>Ayarlar okunamadı veya kaydedilemedi. Dosya erişim izinlerini kontrol edin.</value></data>
   <data name="IntegrationDecryptError" xml:space="preserve"><value>Ayarların şifresi bu Windows hesabıyla çözülemedi. Bilgileri yeniden girip kaydedin.</value></data>
-  <data name="IntegrationSecurityNote" xml:space="preserve"><value>Bilgiler yalnız bu Windows hesabıyla açılabilir. Aktif/pasif değişikliklerini kalıcı yapmak için Kaydet düğmesini kullanın. Bağlantı kontrolü ekrandaki bilgilerle çalışır.</value></data>
-  <data name="IntegrationSenderInvalid" xml:space="preserve"><value>Gönderici başlığı onaylı başlık listesinde bulunmuyor. Listeden bir başlık seçin.</value></data>
+  <data name="IntegrationSecurityNote" xml:space="preserve"><value>Aktif/pasif değişikliğini kalıcı yapmak için Kaydet düğmesini kullanın. Bağlantı kontrolü SMS göndermez.</value></data>
   <data name="OfficesPage" xml:space="preserve"><value>Ofis Yönetimi</value></data>
   <data name="OfficesGroup" xml:space="preserve"><value>Şube İşlemleri</value></data>
   <data name="Offices" xml:space="preserve"><value>Ofisler</value></data>
@@ -497,9 +463,8 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DashboardStatus" xml:space="preserve"><value>Son güncelleme: {0}</value></data>
   <data name="DashboardColOffice" xml:space="preserve"><value>Ofis</value></data>
   <data name="DatabaseDebtors" xml:space="preserve"><value>Borçlu</value></data>
-  <data name="ApiSettingsUrlPrompt" xml:space="preserve"><value>Boş bırakılırsa yerleşik Eyfelsoft servisi kullanılır</value></data>
   <data name="ApiSettingsState" xml:space="preserve"><value>SMS bağlantısı</value></data>
-  <data name="ApiSettingsHelp" xml:space="preserve"><value>SMS servisini seçin. AjansWebSMS için servis adresi, kullanıcı adı, parola, vendor ve başlığı girin; hesap bilgileri bu Windows kullanıcısına özel şifreli saklanır. Bağlantı kontrolü SMS göndermez. Servis kayıt numarası telefona teslim onayı değildir.</value></data>
+  <data name="ApiSettingsHelp" xml:space="preserve"><value>SMS&apos;ler Eyfelsoft Ev Dünyası servisiyle gönderilir; servis adresi sabittir. Bağlantı kontrolü SMS göndermez. Test SMS&apos;i gerçek bir mesaj gönderir ve Teslimat Raporları ekranına yazılır.</value></data>
   <data name="ApiSettingsSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="ApiSettingsSaveConnect" xml:space="preserve"><value>Kaydet ve Bağlantıyı Kontrol Et</value></data>
   <data name="ApiSettingsIdle" xml:space="preserve"><value>Eyfelsoft bağlantı adresi hazırdır. Gönderim sonuçları Teslimat Raporları ekranında gösterilir.</value></data>
@@ -537,9 +502,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="SmsSeeDeliveryReport" xml:space="preserve"><value>Ayrıntılar: Raporlar &gt; Teslimat Raporları.</value></data>
   <data name="SmsServiceLoading" xml:space="preserve"><value>SMS servisi bilgisi yükleniyor…</value></data>
   <data name="SmsServiceUnreadable" xml:space="preserve"><value>SMS servisi ayarları okunamadı. Ayarlar &gt; SMS API Ayarları ekranını açın.</value></data>
-  <data name="SmsServiceActive" xml:space="preserve"><value>SMS servisi: {0} · Aktif · {1} ({2})</value></data>
-  <data name="SmsServiceBuiltIn" xml:space="preserve"><value>yerleşik</value></data>
-  <data name="SmsServiceCustom" xml:space="preserve"><value>özel adres</value></data>
+  <data name="SmsServiceActive" xml:space="preserve"><value>SMS servisi: {0} · Aktif · {1}</value></data>
   <data name="SmsServiceInactive" xml:space="preserve"><value>SMS servisi: {0} · Pasif — Ayarlar &gt; SMS API Ayarları ekranından etkinleştirin.</value></data>
   <data name="SmsDataConnected" xml:space="preserve"><value>Nebim/BBSoft verisi: Bağlı · {0} / {1} · {2} ofis</value></data>
   <data name="SmsDataDisconnected" xml:space="preserve"><value>Nebim/BBSoft verisi: Bağlı değil — müşteri listesi için Ofisler &gt; Veritabanı Ayarları. Yeni SMS ekranında numara yazarak yine de gönderebilirsiniz.</value></data>

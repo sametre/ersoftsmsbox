@@ -243,7 +243,7 @@ internal sealed class BBSoftRepository
         return new(customers.AsReadOnly(), total, page.Number, page.Size);
     }
 
-    private static void AddCustomerParameters(SqlCommand command, CustomerFilter filter)
+    internal static void AddCustomerParameters(SqlCommand command, CustomerFilter filter)
     {
         bool birthday = filter.Category.Kind == MessageCategoryKind.Birthday;
         command.Parameters.Add("@Office", SqlDbType.NVarChar, 50).Value = filter.OfficeCode;
@@ -258,7 +258,7 @@ internal sealed class BBSoftRepository
         command.Parameters.Add("@BirthdayDays", SqlDbType.Int).Value = (object?)filter.Category.BirthdayWindowDays ?? DBNull.Value;
     }
 
-    private static SmsRecipient ReadCustomer(SqlDataReader reader, bool birthday)
+    internal static SmsRecipient ReadCustomer(SqlDataReader reader, bool birthday)
         => new(ReadText(reader, 0), ReadText(reader, 1), ReadText(reader, 2), ReadText(reader, 3),
                 ReadText(reader, 4), ReadDecimal(reader, 6), ReadDate(reader, 7), ReadNullableInt(reader, 8), ReadInt(reader, 5),
                 reader.IsDBNull(9) ? null : ReadText(reader, 9), ReadDate(reader, 10), ReadInt(reader, 11), ReadInt(reader, 12) == 1,

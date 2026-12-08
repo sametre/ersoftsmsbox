@@ -42,7 +42,7 @@ public class BBSoftIniImporterTests
     [Test]
     public void WhenIniOmitsKeysThenCurrentValuesAreKept()
     {
-        DatabaseSettings current = new("OLD", "EVDUNYASI", "user", "pw", OfficeCode: "007", TrustServerCertificate: true);
+        DatabaseSettings current = new("OLD", "EVDUNYASI", "user", "pw", WindowsAuthentication:false, OfficeCode: "007", TrustServerCertificate: true);
 
         DatabaseSettings settings = BBSoftIniImporter.Parse("[SQL]\r\nServerName=NEW\r\n", current);
 

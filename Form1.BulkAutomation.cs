@@ -129,7 +129,7 @@ public partial class Form1
                         ? plan.ReceiptDatabase : screenSettings?.NebimDatabase ?? ""), token);
                 SmsLogReadResult history = await smsLogStore.ReadAsync(started.AddDays(-plan.RepeatDays), null, token);
                 if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
-                ReminderPlan prepared = AutomaticSmsPlanner.BuildPlan(customers.Items, plan, history.Entries, AutomaticClock(), AutomationDatabaseScope(database));
+                ReminderPlan prepared = AutomaticSmsPlanner.BuildPlan(customers.Items, plan, NormalizeLegacyAutomationHistory(history.Entries,database), AutomaticClock(), AutomationDatabaseScope(database));
                 if (!RecordAutomaticCheck(plan.Id.ToString(), prepared, started)) continue;
                 run = run with { Eligible = prepared.Messages.Count, Scanned = prepared.Scanned,
                     Excluded = prepared.Scanned - prepared.Messages.Count, Detail = prepared.Detail };

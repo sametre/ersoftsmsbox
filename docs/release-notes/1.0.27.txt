@@ -1,0 +1,13 @@
+ERSoftSMSBox 1.0.27 — ERSoftSMS veritabanı ve Windows hesabıyla otomatik kurulum
+
+- Ana müşteri/ofis/telefon kaynağı artık ERSoftSMS'tir. BBSoft bağlantısı ve Ayarlar.INI dosyasından otomatik bağlanma kaldırıldı. dbo.EkranTanimlama veya diğer BBSoft tabloları ERSoftSMS'te aranmaz.
+- Veritabanı Ayarları ekranına Veritabanını Otomatik Ayarla düğmesi eklendi. Girilen SQL sunucusunda Windows hesabıyla ERSoftSMS oluşturulur, EVDUNYASI müşteri/telefon/ofis verileri aktarılır ve başarılı bağlantı kullanıcıya özel DPAPI şifrelemesiyle saklanır. Windows girişinde SQL kullanıcı adı ve parolası kaydedilmez.
+- Sunucu alanı boşsa bu bilgisayardaki SQL instance'ları kontrol edilir. Tek bir erişilebilir EVDUNYASI bulunursa kullanılır; yoksa veya birden çok eşleşme varsa SSMS'teki sunucu adı istenir. Uzak SQL sunucusunun adı ekrandan girilmelidir. Kurulum için Windows hesabının gerekli SQL yetkileri bulunmalıdır.
+- Mevcut ERSoftSMS kurulumu yeniden çalıştırılabilir. Kaynak EVDUNYASI tablolarına yazılmaz. İlk aktarım ve şema işlemleri uygulama paketinin içinde bulunur; ek PowerShell modülü veya SQL dosyası gerekmez.
+- Program açıkken müşteri/telefon/ofis aktarımı dakikada bir yenilenir. SQL Server Agent gerekmez. Başarısız veya beş dakikadan eski aktarımın alıcıları otomatik SMS kapsamına alınmaz. Program kapalıyken de veri kopyası yenilenecekse ayrı SQL Server Agent betiği kullanılabilir.
+- Cari hareketler, tahsilatlar ve geciken taksitler EVDUNYASI'na bağlı canlı SQL görünümlerinden okunur. Genel bakiye ile geciken taksitin kalan tutarı ayrı hesaplanır. Tamamlanmış ödeme taksit kalanı hesabına anında yansır; iade/eksik döviz gibi belirsiz durumlar tahmin edilmez.
+- Cari adı, ofis, telefon araması ve sayfalama ERSoftSMS'in kendi tablolarına uyarlandı. Kaynaktaki engel, SMS'e uygunluk, doğrulama ve ham izin alanları korunur. Müşterinin kişi/kefil telefonları müşterinin kendi telefonu sayılmaz.
+- Gönderilen SMS ekranı ve ana ekran sayaçları artık uygulamanın kendi şifreli gönderim kayıtlarını kullanır. Başarılı tekrarların eski başarısız denemeleri ayrı hata olarak sayılmaz.
+- Aynı sunucuda BBSoft kapsamına kayıtlı otomatik planlar ERSoftSMS kapsamına aktarılır. Plan kimliği, şablonu, saatleri ve açık/kapalı tercihi korunur. Eski gönderim geçmişi tekrar kontrolünde kullanılmaya devam eder; kayıt dosyaları değiştirilmez.
+- Bağlan ve Ayarları Kaydet işlemleri bağlantıyı doğrular. Kayıtlı bağlantı sonraki açılışta yeniden kullanılır. Önceden BBSoft seçilmiş bağlantı yeni ERSoftSMS/Windows varsayılanına geçirilir.
+- Bu sürüm ilk kez açıldığında Ofisler > Veritabanı Ayarları > Veritabanını Otomatik Ayarla ile kurulumu tamamlayın. Mevcut şablonlar ve mesaj planları korunur.

@@ -4,14 +4,12 @@ using ERSoftSMSBox.Integrations;
 namespace ERSoftSMSBox.Data;
 
 /// <summary>
-/// Mirrors the BBSoft <c>Ayarlar.INI</c> layout: <c>[SQL] ServerName / GenelDatabaseName / SQLUserName / SQLPassword</c>
-/// and <c>[Dizin] OfficeCode</c>. The connection reproduces the BDE parameters of BBSoft's <c>Tdm::DatabaseAc</c>
-/// (<c>MAX QUERY TIME=300</c>, <c>TDS PACKET SIZE=4096</c>, <c>NATIONAL LANG NAME=Turkish</c>, no forced encryption).
-/// No schema changes are made.
+/// ERSoftSMS connection profile. Windows authentication is the default; SQL credentials are optional.
+/// DatabaseSettingsStore encrypts the persisted profile for the current Windows user.
 /// </summary>
 internal sealed record DatabaseSettings(
-    string Server = "", string Database = "BBSoft", string UserName = "", string Password = "",
-    bool WindowsAuthentication = false, bool TrustServerCertificate = false, string OfficeCode = "")
+    string Server = "", string Database = "ERSoftSMS", string UserName = "", string Password = "",
+    bool WindowsAuthentication = true, bool TrustServerCertificate = false, string OfficeCode = "")
 {
     /// <summary>BBSoft's <c>MAX QUERY TIME</c>, in seconds.</summary>
     internal const int QueryTimeoutSeconds = 300;

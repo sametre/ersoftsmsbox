@@ -141,7 +141,7 @@ public partial class Form1
             string scope = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{database.Server}|{database.Database}|{database.OfficeCode}".ToUpperInvariant())));
             SmsLogReadResult history = await smsLogStore.ReadAsync(ReminderPlanner.HistoryStart(settings, schedules, started), null, cancellation.Token);
             if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
-            ReminderPlan prepared = ReminderPlanner.BuildPlan(page.Items, savedTemplates, history.Entries, settings, AutomaticClock(), scope, schedules);
+            ReminderPlan prepared = ReminderPlanner.BuildPlan(page.Items, savedTemplates, NormalizeLegacyAutomationHistory(history.Entries,database), settings, AutomaticClock(), scope, schedules);
             if (!RecordAutomaticCheck("due:" + scope, prepared, started)) { run = null; return; }
             IReadOnlyList<SmsOutgoing> outgoing = prepared.Messages;
             run = run with { Eligible = outgoing.Count, Scanned = prepared.Scanned,

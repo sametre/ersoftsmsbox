@@ -23,11 +23,16 @@ public partial class Form1
     private readonly SimpleButton databaseImport = new();
     private readonly SimpleButton databaseConnect = new();
     private readonly SimpleButton databaseSave = new();
+    private readonly SimpleButton databaseAutoSetup = new();
     private readonly SimpleButton databaseCancel = new();
     private readonly LabelControl databaseResult = new();
     private readonly MemoEdit databaseScreenInfo = new();
-    private readonly DatabaseSettingsStore databaseStore = new();
-    private readonly BBSoftRepository repository = new();
+    private DatabaseSettingsStore databaseStore = new();
+    internal void UseDatabaseStore(DatabaseSettingsStore store)=>databaseStore=store;
+    private readonly ErSoftRepository repository;
+    private System.Windows.Forms.Timer? databaseCacheTimer;
+    private readonly CancellationTokenSource databaseCacheLifetime=new();
+    private bool databaseCacheBusy;
     private TableLayoutPanel? databaseFields;
     private DatabaseSettings? connectedDatabase;
     private BBSoftScreenSettings? screenSettings;
@@ -61,7 +66,8 @@ public partial class Form1
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         }
 
-        databaseName.Text = "BBSoft";
+        databaseName.Text = "ERSoftSMS";
+        databaseWindows.Checked = true;
         databasePassword.Properties.UseSystemPasswordChar = true;
         databaseOfficeCode.Properties.MaxLength = 50;
         databaseWindows.Text = GetText("DatabaseWindows");
@@ -83,11 +89,14 @@ public partial class Form1
         ConfigureIntegrationButton(databaseConnect, "databaseConnect", "DatabaseConnect", "ConnectionSettings", 1);
         ConfigureIntegrationButton(databaseSave, "databaseSave", "DatabaseSave", "Ready", 2);
         ConfigureIntegrationButton(databaseCancel, "databaseCancel", "IntegrationCancel", "Exit", 3);
+        ConfigureIntegrationButton(databaseAutoSetup,"databaseAutoSetup","DatabaseAutoSetup","ConnectionSettings",0);
+        databaseAutoSetup.Click += DatabaseActionAsync;
+        databaseImport.Visible=false;
         databaseImport.Click += ImportDatabaseSettings;
         databaseConnect.Click += DatabaseActionAsync;
         databaseSave.Click += DatabaseActionAsync;
         databaseCancel.Click += CancelDatabaseOperation;
-        buttons.Controls.AddRange([databaseImport, databaseConnect, databaseSave, databaseCancel]);
+        buttons.Controls.AddRange([databaseAutoSetup,databaseConnect,databaseSave,databaseCancel]);
         root.Controls.Add(buttons, 0, 1);
 
         databaseResult.Name = "databaseResult";
@@ -231,7 +240,9 @@ public partial class Form1
         {
             return;
         }
-        using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(60));
+        if(sender!=databasePanel && (smsSending || apiTestInProgress || reminderBusy || databaseCacheBusy))
+        { SetDatabaseMessage("Devam eden gönderim veya veritabanı işlemi tamamlanınca tekrar deneyin.");return; }
+        using CancellationTokenSource cancellation = new(TimeSpan.FromMinutes(sender==databaseAutoSetup ? 15 : 5));
         databaseOperation = cancellation;
         databaseBusy = true;
         UpdateDatabaseControls();
@@ -245,11 +256,30 @@ public partial class Form1
                 databaseLoaded = true;
                 databaseResult.Text = GetText("DatabaseSafetyNote");
             }
+            else if(sender==databaseAutoSetup)
+            {
+                DatabaseSettings settings=ReadDatabaseSettings() with { WindowsAuthentication=true,UserName="",Password="" };
+                if(string.IsNullOrWhiteSpace(settings.Server))
+                {
+                    SetDatabaseMessage("Bu bilgisayarda EVDUNYASI bulunan SQL sunucusu aranıyor…");
+                    settings=settings with {Server=await ErSoftDatabaseSetup.DiscoverLocalServerAsync(settings,cancellation.Token)};
+                }
+                settings=settings with {Database=ErSoftDatabaseSetup.IsTarget(settings.Database) ? settings.Database : "ERSoftSMS"};
+                PopulateDatabaseSettings(settings);
+                SetDatabaseMessage("ERSoftSMS kuruluyor; EVDUNYASI müşteri ve iletişim kayıtları aktarılıyor…");
+                await ErSoftDatabaseSetup.SetupAsync(settings,"EVDUNYASI",cancellation.Token);
+                string connected=await ConnectDatabaseAsync(settings,cancellation.Token);
+                await databaseStore.SaveAsync(settings,cancellation.Token);
+                databaseChangesPending=false;
+                SetDatabaseMessage(connected+Environment.NewLine+"Windows hesabı ile bağlantı kaydedildi. Program açıkken veriler dakikada bir yenilenir.");
+            }
             else if (sender == databaseSave)
             {
-                await databaseStore.SaveAsync(ReadDatabaseSettings(), cancellation.Token);
+                DatabaseSettings settings=ReadDatabaseSettings();
+                string connected=await ConnectDatabaseAsync(settings,cancellation.Token);
+                await databaseStore.SaveAsync(settings, cancellation.Token);
                 databaseChangesPending=false;
-                SetDatabaseMessage(GetText("DatabaseSaved"));
+                SetDatabaseMessage(connected+Environment.NewLine+GetText("DatabaseSaved"));
             }
             else if (sender == databaseConnect)
             {
@@ -284,14 +314,16 @@ public partial class Form1
     }
 
     /// <summary>
-    /// Reads the server time, BBSoft screen settings and offices, then makes <paramref name="settings"/> the active connection.
+    /// Validates the native ERSoftSMS schema, refreshes the cache and makes the settings the active connection.
     /// Returns the connection summary text.
     /// </summary>
     private async Task<string> ConnectDatabaseAsync(DatabaseSettings settings, CancellationToken cancellationToken)
     {
-        DateTime serverTime = await repository.ReadServerTimeAsync(settings, cancellationToken);
         BBSoftScreenSettings screen = await repository.ReadScreenSettingsAsync(settings, cancellationToken);
+        await repository.SynchronizeAsync(settings,cancellationToken);
+        DateTime serverTime = await repository.ReadServerTimeAsync(settings, cancellationToken);
         IReadOnlyList<OfficeSummary> offices = await repository.ReadOfficesAsync(settings, cancellationToken);
+        await MigrateLegacyPlansAsync(settings,cancellationToken);
         if (IsDisposed) return "";
         connectedDatabase = settings;
         screenSettings = screen;
@@ -301,6 +333,7 @@ public partial class Form1
         statusText.Caption = GetText("DatabaseConnectedStatus");
         OnDatabaseConnected();
         if (dashboardPanel.Visible) ShowDashboard();
+        StartDatabaseCacheRefresh();
 
         return IntegrationText.Format("DatabaseConnected", offices.Count, offices.Sum(office => office.CustomerCount),
             serverTime.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture));
@@ -315,7 +348,7 @@ public partial class Form1
     internal Task StartupDatabaseCompletion { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// Connects with the saved database settings; when nothing is saved yet, imports BBSoft's own Ayarlar.INI.
+    /// Connects with the saved ERSoftSMS database settings. A new installation is configured from the database page.
     /// Failures only update the status line: the user can still open Veritabanı Ayarları and connect by hand.
     /// </summary>
     private async Task ConnectSavedDatabaseAsync()
@@ -326,20 +359,13 @@ public partial class Form1
         databaseBusy = true;
         UpdateDatabaseControls();
         statusText.Caption = GetText("DatabaseAutoConnecting");
-        bool imported = false;
         try
         {
             DatabaseSettings settings = await databaseStore.LoadAsync(cancellation.Token);
             if (string.IsNullOrWhiteSpace(settings.Server))
             {
-                string? ini = BBSoftIniImporter.FindInstalledIni();
-                if (ini is null)
-                {
-                    statusText.Caption = GetText("DatabaseDisconnected");
-                    return;
-                }
-                settings = BBSoftIniImporter.ReadFile(ini, settings);
-                imported = true;
+                statusText.Caption = GetText("DatabaseDisconnected");
+                return;
             }
             if (IsDisposed) return;
             if (!databaseLoaded)
@@ -349,7 +375,7 @@ public partial class Form1
             }
             string connected = await ConnectDatabaseAsync(settings, cancellation.Token);
             if (IsDisposed) return;
-            if (imported) await databaseStore.SaveAsync(settings, cancellation.Token);
+            await databaseStore.SaveAsync(settings, cancellation.Token);
             SetDatabaseMessage(connected);
             statusText.Caption = GetText("DatabaseAutoConnected");
         }
@@ -375,16 +401,30 @@ public partial class Form1
 
     private string DescribeScreenSettings(BBSoftScreenSettings screen)
     {
-        List<string> lines = [];
-        for (int stage = 0; stage < screen.StageDays.Count; stage++)
-        {
-            lines.Add(IntegrationText.Format("DatabaseStageLine", stage + 1, screen.StageDays[stage],
-                string.IsNullOrWhiteSpace(screen.StageMessages[stage]) ? GetText("DatabaseStageNoText") : screen.StageMessages[stage]));
-        }
-        lines.Add(IntegrationText.Format("DatabaseNebimLine", screen.NebimDatabase.Length == 0 ? GetText("DatabaseNebimMissing") : screen.NebimDatabase));
-        lines.Add(GetText(screen.SendToGuarantor ? "DatabaseGuarantorOn" : "DatabaseGuarantorOff"));
+        return $"Uygulama veritabanı: {screen.NebimDatabase}"+Environment.NewLine
+            +"Ödeme ve taksitler: EVDUNYASI canlı görünümleri"+Environment.NewLine
+            +"Müşteri / telefon / ofis: program açıkken dakikada bir yenilenir"+Environment.NewLine
+            +"Şablonlar ve otomatik gönderim planları: uygulamada kayıtlı ayarlar"+Environment.NewLine
+            +(connectedDatabase?.WindowsAuthentication==true ? "Windows kullanıcısı: "+System.Security.Principal.WindowsIdentity.GetCurrent().Name
+                +Environment.NewLine+"SQL kullanıcı adı ve parolası kullanılmıyor." : "SQL kullanıcısı: "+connectedDatabase?.UserName);
+    }
 
-        return string.Join(Environment.NewLine, lines);
+    private void StartDatabaseCacheRefresh()
+    {
+        if(databaseCacheTimer is not null || !ConnectDatabaseOnStartup) return;
+        databaseCacheTimer=new System.Windows.Forms.Timer(components!){Interval=60_000};
+        databaseCacheTimer.Tick+=async (_,_)=>
+        {
+            if(databaseCacheBusy || databaseBusy || smsSending || reminderBusy || apiTestInProgress || updateRestartPending || connectedDatabase is not {} settings) return;
+            databaseCacheBusy=true;
+            using CancellationTokenSource cancellation=CancellationTokenSource.CreateLinkedTokenSource(databaseCacheLifetime.Token);
+            cancellation.CancelAfter(TimeSpan.FromMinutes(5));
+            try { await repository.SynchronizeAsync(settings,cancellation.Token); }
+            catch(Exception e) when(e is SqlException or IOException or OperationCanceledException or InvalidOperationException)
+            { if(!IsDisposed && connectedDatabase==settings)SetDatabaseMessage("Veriler yenilenemedi. Bağlantıyı kontrol edin; güncel olmayan alıcılar otomatik gönderime alınmaz."); }
+            finally { databaseCacheBusy=false; }
+        };
+        databaseCacheTimer.Start();
     }
 
     private static string FirstLine(string message)
@@ -414,6 +454,7 @@ public partial class Form1
         if (databaseFields is not null) databaseFields.Enabled = !databaseBusy;
         databaseUser.Enabled = databasePassword.Enabled = !databaseBusy && !databaseWindows.Checked;
         databaseImport.Enabled = databaseConnect.Enabled = databaseSave.Enabled = !databaseBusy;
+        databaseAutoSetup.Enabled=!databaseBusy && !updateRestartPending;
         databaseCancel.Enabled = databaseBusy;
     }
 
@@ -430,6 +471,7 @@ public partial class Form1
 
     private void DatabaseResourcesDisposed(object? sender, EventArgs e)
     {
+        databaseCacheLifetime.Cancel();
         databaseOperation?.Cancel();
         startupDatabaseOperation?.Cancel();
     }

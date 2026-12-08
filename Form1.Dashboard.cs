@@ -270,7 +270,7 @@ public partial class Form1
             if (IsDisposed) return;
 
             // KPI calculations
-            int totalSms = officeSummaries.Sum(o => o.SentCount);
+            int totalSms = (await repository.ReadSentSummaryAsync(settings,new SentMessageFilter("","",null,null),cts.Token)).Sum(r=>r.Count);
             int monthSms = monthlySummary.Sum(r => r.Count);
             int activeOffices = officeSummaries.Count;
             int totalCustomers = officeSummaries.Sum(o => o.CustomerCount);

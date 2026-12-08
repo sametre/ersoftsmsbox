@@ -34,6 +34,7 @@ public partial class Form1 : RibbonForm
         this.apiSettingsProvider = apiSettingsProvider;
         this.apiSettingsHttpClient = apiSettingsHttpClient;
         smsLogStore = smsLog ?? new SmsLogStore();
+        repository=new Data.ErSoftRepository(smsLogStore);
         smsSendService = new SmsSendService(apiSettingsProvider, apiSettingsHttpClient, smsLogStore);
         InitializeComponent();
         menuImages = CreateMenuImages(components ??= new Container());

@@ -7,9 +7,10 @@ namespace ERSoftSMSBox.Data;
 
 internal sealed class DatabaseSettingsStore
 {
-    private readonly string filePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "ERSoftSMSBox", "database.dat");
+    private readonly string filePath;
+
+    internal DatabaseSettingsStore(string? path = null) => filePath = path ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ERSoftSMSBox", "database.dat");
 
     internal async Task<DatabaseSettings> LoadAsync(CancellationToken cancellationToken)
     {
@@ -23,8 +24,10 @@ internal sealed class DatabaseSettingsStore
         byte[] plain = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
         try
         {
-            return JsonSerializer.Deserialize<DatabaseSettings>(plain)
+            DatabaseSettings settings=JsonSerializer.Deserialize<DatabaseSettings>(plain)
                 ?? throw new InvalidDataException(IntegrationText.Get("DatabaseStorageError"));
+            return string.Equals(settings.Database,"BBSoft",StringComparison.OrdinalIgnoreCase)
+                ? settings with { Database="ERSoftSMS",WindowsAuthentication=true,UserName="",Password="" } : settings;
         }
         finally
         {

@@ -252,23 +252,23 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="CustomersDescription" xml:space="preserve"><value>Ofis ve kategori seçin: vadesi geçmiş borç, 5/10/15/20/30/45/60 gün vade aralıkları, doğum günü veya telefonu eksik müşteriler. Seçtiğiniz kayıtlardan kategoriye özel şablonla SMS taslağı hazırlanır; bu ekran SMS göndermez.</value></data>
   <data name="PhoneBook" xml:space="preserve"><value>Telefon Rehberi</value></data>
   <data name="PhoneBookHint" xml:space="preserve"><value>Müşteri telefon numaralarını ofislere göre gruplar ve dışa aktarır.</value></data>
-  <data name="PhoneBookDescription" xml:space="preserve"><value>BBSoft'un Nebim'den aktardığı tüm müşteri telefonları ofis bazında gruplanır. Listeyi CSV olarak dışa aktarabilirsiniz.</value></data>
+  <data name="PhoneBookDescription" xml:space="preserve"><value>EVDUNYASI kaynağından alınan SMS için uygun müşteri telefonlarını ofise göre listeleyin.</value></data>
   <data name="SentSms" xml:space="preserve"><value>Gönderilen SMS'ler</value></data>
   <data name="SentSmsHint" xml:space="preserve"><value>Kime, hangi ofisten, ne zaman SMS gittiğini gösterir.</value></data>
-  <data name="SentSmsDescription" xml:space="preserve"><value>BBSoft gönderim günlüğü (GonderilenSSMler). Üstte ofis ve tarih bazında özet, altta müşteri detayı. Özetten bir satır seçince detay o ofis ve güne süzülür.</value></data>
+  <data name="SentSmsDescription" xml:space="preserve"><value>Bu uygulamada başarıyla gönderilen SMS kayıtlarını ofis ve tarihe göre inceleyin. Ayrıntılı durumlar Teslimat Raporları ekranındadır.</value></data>
   <data name="Templates" xml:space="preserve"><value>Mesaj Şablonları</value></data>
   <data name="TemplatesHint" xml:space="preserve"><value>Vade, doğum günü ve genel SMS şablonlarını düzenler.</value></data>
   <data name="TemplatesDescription" xml:space="preserve"><value>Kategori şablonları, kendi şablonlarınız ve hazır mesajlar. Kalın yazı, müşteri alanları ve canlı örnek ile düzenleyin; Yeni SMS ekranında tek tıkla kullanın.</value></data>
   <data name="DatabaseSettings" xml:space="preserve"><value>Veritabanı Ayarları</value></data>
-  <data name="DatabaseSettingsHint" xml:space="preserve"><value>BBSoft ile aynı SQL sunucusu, veritabanı ve kullanıcı bilgileri.</value></data>
-  <data name="DatabaseDescription" xml:space="preserve"><value>BBSoft ile aynı yol izlenir: program klasöründeki Ayarlar.INI'den [Dizin] SabitlerDizini okunur, [SQL] ServerName / GenelDatabaseName / SQLUserName / SQLPassword değerleri SabitlerDizini\Ayarlar.INI'den alınır. Bağlantı BBSoft'un BDE parametreleriyle (sorgu süresi 300 sn, paket 4096, Türkçe dil) kurulur; veritabanına yazılmaz.</value></data>
-  <data name="DatabaseServer" xml:space="preserve"><value>SQL sunucusu (ServerName)</value></data>
-  <data name="DatabaseName" xml:space="preserve"><value>Veritabanı (GenelDatabaseName)</value></data>
-  <data name="DatabaseUser" xml:space="preserve"><value>SQL kullanıcı (SQLUserName)</value></data>
-  <data name="DatabasePassword" xml:space="preserve"><value>SQL parola (SQLPassword)</value></data>
+  <data name="DatabaseSettingsHint" xml:space="preserve"><value>ERSoftSMS veritabanına bağlantı ve otomatik kurulum.</value></data>
+  <data name="DatabaseDescription" xml:space="preserve"><value>SQL sunucusunu girin; Windows hesabıyla ERSoftSMS veritabanına bağlanın. Veritabanını Otomatik Ayarla düğmesi kurulumu ve EVDUNYASI üzerinden ilk aktarımı yapar.</value></data>
+  <data name="DatabaseServer" xml:space="preserve"><value>SQL sunucusu</value></data>
+  <data name="DatabaseName" xml:space="preserve"><value>Uygulama veritabanı</value></data>
+  <data name="DatabaseUser" xml:space="preserve"><value>SQL kullanıcı adı</value></data>
+  <data name="DatabasePassword" xml:space="preserve"><value>SQL parola</value></data>
   <data name="DatabaseOfficeCode" xml:space="preserve"><value>Ofis kodu</value></data>
   <data name="DatabaseAuthentication" xml:space="preserve"><value>Kimlik doğrulama</value></data>
-  <data name="DatabaseWindows" xml:space="preserve"><value>Windows hesabını kullan (BBSoft SQL kullanıcısı yerine)</value></data>
+  <data name="DatabaseWindows" xml:space="preserve"><value>Windows hesabını kullan</value></data>
   <data name="DatabaseSecurity" xml:space="preserve"><value>Bağlantı güvenliği</value></data>
   <data name="DatabaseTrustCertificate" xml:space="preserve"><value>Sunucu sertifikasına güven (şifreleme isteyen sunucular için)</value></data>
   <data name="DatabaseTrustCertificateHelp" xml:space="preserve"><value>BBSoft gibi şifreleme zorunlu tutulmaz. Sunucu şifreleme isterse ve sertifikası geçersizse bu seçeneği açın.</value></data>
@@ -280,9 +280,9 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="DatabaseRead" xml:space="preserve"><value>Listele</value></data>
   <data name="DatabaseDisconnected" xml:space="preserve"><value>Veritabanına bağlı değil</value></data>
-  <data name="DatabaseConnectedStatus" xml:space="preserve"><value>BBSoft veritabanına bağlı — salt okunur</value></data>
-  <data name="DatabaseScreenSettings" xml:space="preserve"><value>BBSoft Ekran Tanımlama (EkranTanimlama)</value></data>
-  <data name="DatabaseScreenSettingsHelp" xml:space="preserve"><value>Bağlandıktan sonra BBSoft'un mesaj aşamaları, vade günleri, Nebim veritabanı adı ve kefil ayarı burada gösterilir.</value></data>
+  <data name="DatabaseConnectedStatus" xml:space="preserve"><value>ERSoftSMS veritabanına bağlı</value></data>
+  <data name="DatabaseScreenSettings" xml:space="preserve"><value>ERSoftSMS bağlantı bilgileri</value></data>
+  <data name="DatabaseScreenSettingsHelp" xml:space="preserve"><value>Bağlantı, EVDUNYASI kaynağı ve veri yenileme bilgileri burada gösterilir.</value></data>
   <data name="DatabaseStageLine" xml:space="preserve"><value>Mesaj {0}: {1} gün — {2}</value></data>
   <data name="DatabaseStageNoText" xml:space="preserve"><value>(metin tanımlı değil)</value></data>
   <data name="DatabaseNebimLine" xml:space="preserve"><value>Nebim veritabanı (VeriAlinacakDatabases): {0}</value></data>
@@ -302,7 +302,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseTemplateHelp" xml:space="preserve"><value>Alanlar: {AdSoyad}, {CariKodu}, {Ofis}, {Borc}, {Gun}, {DogumGunu}. En fazla 1000 karakter.</value></data>
   <data name="DatabasePrepare" xml:space="preserve"><value>Seçilenlerden Taslak Hazırla</value></data>
   <data name="DatabasePreview" xml:space="preserve"><value>SMS taslak önizlemesi</value></data>
-  <data name="DatabaseSafetyNote" xml:space="preserve"><value>Bağlantı otomatik açılmaz. Parola bu Windows hesabına bağlı şifrelenerek saklanır. Uygulama veritabanına yazmaz.</value></data>
+  <data name="DatabaseSafetyNote" xml:space="preserve"><value>Başarılı bağlantı bu Windows hesabına özel şifrelenerek saklanır. Kaynak EVDUNYASI verileri okunur; aktarım ERSoftSMS içine yapılır.</value></data>
   <data name="DatabaseSettingsRequired" xml:space="preserve"><value>Sunucu ve veritabanı adını girin. SQL kimlik doğrulamasında kullanıcı adı ve parola zorunludur.</value></data>
   <data name="DatabaseFilterInvalid" xml:space="preserve"><value>Filtreleri kontrol edin: arama en fazla 100 karakter, başlangıç tarihi bitişten önce olmalıdır.</value></data>
   <data name="DatabaseSaved" xml:space="preserve"><value>Bağlantı ayarları bu Windows kullanıcısına bağlı olarak şifrelenip kaydedildi.</value></data>
@@ -311,12 +311,12 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseResultsLimited" xml:space="preserve"><value>İlk {0:n0} müşteri gösteriliyor ({1}); daha fazla kayıt var, filtreyi daraltın. Toplam bakiye (gösterilen): {2:n2} TL.</value></data>
   <data name="DatabaseCancelled" xml:space="preserve"><value>İşlem iptal edildi veya zaman sınırı aşıldı.</value></data>
   <data name="DatabaseSqlError" xml:space="preserve"><value>SQL hatası (kod {0}): {1}</value></data>
-  <data name="DatabaseSchemaError" xml:space="preserve"><value>Veritabanı şeması veya alan türleri BBSoft ile eşleşmiyor. Tablo ve alanları kontrol edin.</value></data>
+  <data name="DatabaseSchemaError" xml:space="preserve"><value>ERSoftSMS kurulumu veya veri alanları eksik. Veritabanını Otomatik Ayarla düğmesini kullanın.</value></data>
   <data name="DatabaseStorageError" xml:space="preserve"><value>Yerel ayar dosyası okunamadı veya yazılamadı.</value></data>
   <data name="DatabaseOfficeLimit" xml:space="preserve"><value>Ofis listesi güvenli sınırı aşıyor. Veritabanı ve ofis eşleşmelerini kontrol edin.</value></data>
   <data name="DatabaseFiltersChanged" xml:space="preserve"><value>Bağlantı ayarları değişti. Yeniden bağlanın.</value></data>
   <data name="DatabaseDraftSummary" xml:space="preserve"><value>{0} SMS taslağı hazırlandı. Geçersiz telefon: {1}; aynı numaraya bağlı çakışan kayıt: {2}. Hiçbir SMS gönderilmedi.</value></data>
-  <data name="OfficeConnectFirst" xml:space="preserve"><value>Önce Veritabanı Ayarları ekranından BBSoft veritabanına bağlanın.</value></data>
+  <data name="OfficeConnectFirst" xml:space="preserve"><value>Önce Veritabanı Ayarları ekranından ERSoftSMS veritabanına bağlanın.</value></data>
   <data name="OfficeReady" xml:space="preserve"><value>Bağlantı hazır. Listele ile verileri getirin.</value></data>
   <data name="OfficeFindPrompt" xml:space="preserve"><value>Listede ara…</value></data>
   <data name="OfficeRefresh" xml:space="preserve"><value>Yenile</value></data>
@@ -334,13 +334,13 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="CustomerPhoneCount" xml:space="preserve"><value>Tel. adedi</value></data>
   <data name="CustomerDaysOverdue" xml:space="preserve"><value>Geçen gün</value></data>
   <data name="CustomerDueBucket" xml:space="preserve"><value>Vade aralığı</value></data>
-  <data name="CustomerStage" xml:space="preserve"><value>BBSoft aşaması</value></data>
+  <data name="CustomerStage" xml:space="preserve"><value>Mesaj aşaması</value></data>
   <data name="CustomerLastPaymentDate" xml:space="preserve"><value>Son ödeme tarihi</value></data>
   <data name="CustomerDueDate" xml:space="preserve"><value>Vade tarihi</value></data>
   <data name="CustomerControlDate" xml:space="preserve"><value>Kontrol tarihi</value></data>
-  <data name="CustomerRecordedPaymentDate" xml:space="preserve"><value>BBSoft kayıtlı ödeme tarihi</value></data>
+  <data name="CustomerRecordedPaymentDate" xml:space="preserve"><value>Kayıtlı ödeme tarihi</value></data>
   <data name="CustomerPaymentChanged" xml:space="preserve"><value>Kontrol tarihi değişmiş</value></data>
-  <data name="CustomerLastReminderDate" xml:space="preserve"><value>BBSoft son hatırlatma</value></data>
+  <data name="CustomerLastReminderDate" xml:space="preserve"><value>Son hatırlatma</value></data>
   <data name="CustomerReminderReferenceDate" xml:space="preserve"><value>Hatırlatma esas tarihi</value></data>
   <data name="CustomerMessageCheck" xml:space="preserve"><value>Mesaj kontrolü gerekli</value></data>
   <data name="CustomerReminderCheck" xml:space="preserve"><value>Borç/aşama kontrolü gerekli</value></data>
@@ -448,11 +448,11 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="UpdateBadge" xml:space="preserve"><value>↑ v{0} mevcut</value></data>
   <data name="DashboardTitle" xml:space="preserve"><value>Genel Bakış</value></data>
   <data name="DashboardDescription" xml:space="preserve"><value>Bugün, bu ay ve ofis bazında SMS istatistikleri</value></data>
-  <data name="DashboardKpiTotalSms" xml:space="preserve"><value>BBSoft toplam gönderilen SMS</value></data>
-  <data name="DashboardKpiMonthSms" xml:space="preserve"><value>BBSoft son 30 gün gönderilen SMS</value></data>
+  <data name="DashboardKpiTotalSms" xml:space="preserve"><value>Toplam gönderilen SMS</value></data>
+  <data name="DashboardKpiMonthSms" xml:space="preserve"><value>Son 30 gün gönderilen SMS</value></data>
   <data name="DashboardKpiOffices" xml:space="preserve"><value>Aktif ofis</value></data>
   <data name="DashboardKpiCustomers" xml:space="preserve"><value>Toplam müşteri</value></data>
-  <data name="DashboardChartTitle" xml:space="preserve"><value>BBSoft — Son 30 Gün Günlük Gönderilen SMS</value></data>
+  <data name="DashboardChartTitle" xml:space="preserve"><value>Son 30 gün gönderilen SMS</value></data>
   <data name="DashboardDeliveryTitle" xml:space="preserve"><value>Bu Uygulamanın SMS Gönderim Sonuçları — Son 30 Gün</value></data>
   <data name="DashboardMessageCount" xml:space="preserve"><value>Mesaj sayısı</value></data>
   <data name="DashboardTopOffices" xml:space="preserve"><value>En Çok SMS Gönderen Ofisler</value></data>
@@ -504,8 +504,8 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="SmsServiceUnreadable" xml:space="preserve"><value>SMS servisi ayarları okunamadı. Ayarlar &gt; SMS API Ayarları ekranını açın.</value></data>
   <data name="SmsServiceActive" xml:space="preserve"><value>SMS servisi: {0} · Aktif · {1}</value></data>
   <data name="SmsServiceInactive" xml:space="preserve"><value>SMS servisi: {0} · Pasif — Ayarlar &gt; SMS API Ayarları ekranından etkinleştirin.</value></data>
-  <data name="SmsDataConnected" xml:space="preserve"><value>Nebim/BBSoft verisi: Bağlı · {0} / {1} · {2} ofis</value></data>
-  <data name="SmsDataDisconnected" xml:space="preserve"><value>Nebim/BBSoft verisi: Bağlı değil — müşteri listesi için Ofisler &gt; Veritabanı Ayarları. Yeni SMS ekranında numara yazarak yine de gönderebilirsiniz.</value></data>
+  <data name="SmsDataConnected" xml:space="preserve"><value>ERSoftSMS verisi: Bağlı · {0} / {1} · {2} ofis</value></data>
+  <data name="SmsDataDisconnected" xml:space="preserve"><value>ERSoftSMS bağlantısı bekleniyor. Ofisler &gt; Veritabanı Ayarları ekranından otomatik kurulum yapabilirsiniz.</value></data>
   <data name="SmsManualPhone" xml:space="preserve"><value>Telefon</value></data>
   <data name="SmsManualPhonePrompt" xml:space="preserve"><value>05xx xxx xx xx</value></data>
   <data name="SmsManualName" xml:space="preserve"><value>Ad Soyad</value></data>
@@ -558,9 +558,9 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryMarkedSentDone" xml:space="preserve"><value>{0} mesaj "Gönderildi" olarak işaretlendi.</value></data>
   <data name="DeliveryRetryLimit" xml:space="preserve"><value>Bir seferde en fazla {0} mesaj tekrar gönderilebilir. Listeyi daraltın veya satır seçin.</value></data>
   <data name="DatabaseConnectionKept" xml:space="preserve"><value>Bağlantı ayarları kaydedildi; uygulama açılışta bu veritabanına kendiliğinden bağlanacak.</value></data>
-  <data name="DatabaseAutoConnecting" xml:space="preserve"><value>Nebim/BBSoft veritabanına bağlanılıyor…</value></data>
-  <data name="DatabaseAutoConnected" xml:space="preserve"><value>Nebim/BBSoft veritabanına bağlandı.</value></data>
-  <data name="DatabaseAutoConnectFailed" xml:space="preserve"><value>Nebim/BBSoft veritabanına otomatik bağlanılamadı. Ofisler &gt; Veritabanı Ayarları ekranından kontrol edin.</value></data>
+  <data name="DatabaseAutoConnecting" xml:space="preserve"><value>ERSoftSMS veritabanına bağlanılıyor…</value></data>
+  <data name="DatabaseAutoConnected" xml:space="preserve"><value>ERSoftSMS veritabanına bağlandı.</value></data>
+  <data name="DatabaseAutoConnectFailed" xml:space="preserve"><value>ERSoftSMS bağlantısı kurulamadı. Veritabanı Ayarları ekranından sunucuyu kontrol edin.</value></data>
   <data name="SmsComposerNoRecipientBulk" xml:space="preserve"><value>Listeden bir veya daha fazla müşteri seçin.</value></data>
   <data name="SearchPrompt" xml:space="preserve"><value>Ad, telefon veya cari kodu yazın…</value></data>
   <data name="SearchTip" xml:space="preserve"><value>Yazdıkça liste süzülür. Büyük/küçük harf ve Türkçe karakter fark etmez (ayse = AYŞE); telefonu istediğiniz biçimde yazabilirsiniz (0532 123 45 67). Birden fazla kelime yazarsanız hepsini içerenler listelenir. Enter veritabanında hemen arar.</value></data>
@@ -688,4 +688,5 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="ReceiptPlanButton" xml:space="preserve"><value>Otomatik Teşekkür Planı</value></data>
   <data name="DeliveryReceiptThanks" xml:space="preserve"><value>Ödeme fişine teşekkür</value></data>
   <data name="FinanceNote" xml:space="preserve"><value>Borç/alacak hareketi ile gerçek tahsilat ayrı gösterilir. Ödeme fişinde tamamlanma, iade bağlantısı, ödeme türü ve belge dövizi kontrol edilir. Geçmiş fişleri listelemek SMS göndermez; teşekkür planı kaydedildikten sonraki yeni ödemeleri izler.</value></data>
+  <data name="DatabaseAutoSetup" xml:space="preserve"><value>Veritabanını Otomatik Ayarla</value></data>
 </root>

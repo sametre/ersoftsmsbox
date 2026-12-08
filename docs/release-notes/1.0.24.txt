@@ -1,0 +1,7 @@
+ERSoftSMSBox 1.0.24 — Tek SMS servisi: Eyfelsoft Ev Dünyası
+
+- SMS'ler artık yalnızca Eyfelsoft Ev Dünyası servisiyle gönderilir. Servis adresi sabittir, değiştirilemez.
+- Kullanılmayan servisler kaldırıldı: Dost, AjansWebSMS, NetGSM ve İletişim Merkezi. Entegrasyonlar sekmesinde yalnızca "Eyfelsoft — Ev Dünyası" düğmesi kalır.
+- SMS API Ayarları ekranı sadeleşti: servis seçimi, kullanıcı adı, parola, vendor ve gönderen başlık alanları kaldırıldı. Ekranda SMS gönderimini açma/kapama, bağlantı kontrolü ve test SMS'i bulunur.
+- Bu bilgisayarda başka bir servis kayıtlıysa güncellemeden sonra Ev Dünyası'na geçilir. Eski servislerin kullanıcı adı ve parolası ayar dosyasından silinir. SMS gönderimini kapattıysanız kapalı kalır.
+- Kaydettiğiniz şablonlar, otomatik planlar ve SMS kayıtları güncellemede korunur.

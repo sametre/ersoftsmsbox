@@ -1,8 +1,8 @@
 namespace ERSoftSMSBox.Integrations;
 
 /// <summary>
-/// Eyfelsoft SMS PHP API'sini paylaşılan SmsProvider sözleşmesine bağlar.
-/// Eyfelsoft uygulamanın yerleşik SMS servisidir: kayıt yoksa aktif ve yerleşik adresle çalışır.
+/// Eyfelsoft Ev Dünyası SMS servisini paylaşılan SmsProvider sözleşmesine bağlar.
+/// Uygulamanın tek SMS servisidir: kayıt yoksa aktif ve sabit adresle çalışır.
 /// </summary>
 public sealed class EyfelSoftProvider : SmsProvider
 {
@@ -16,27 +16,21 @@ public sealed class EyfelSoftProvider : SmsProvider
     public override string Key => "EyfelSoft";
 
     public override async Task<SmsProviderDraft> LoadAsync(CancellationToken cancellationToken)
-    {
-        EyfelSoftSettings settings = await LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
-        return new SmsProviderDraft(settings.IsActive, settings.EffectiveApiUrl, settings.Password, settings.Sender,
-            settings.Username, settings.Vendor);
-    }
+        => new((await LoadSettingsAsync(cancellationToken).ConfigureAwait(false)).IsActive, EyfelSoftSettings.ApiUrl);
 
     public override Task SaveAsync(SmsProviderDraft draft, CancellationToken cancellationToken)
     {
-        ValidateDraft(draft);
-        return store.SaveAsync(ToSettings(draft), cancellationToken);
+        ArgumentNullException.ThrowIfNull(draft);
+        return SaveSettingsAsync(new EyfelSoftSettings(draft.IsActive), cancellationToken);
     }
 
-    public override void ValidateDraft(SmsProviderDraft draft)
-    {
-        if (draft.IsActive) ToSettings(draft).Validate();
-    }
-
+    /// <summary>
+    /// Reads the settings; a file written by an older version is rewritten once without its old addresses and credentials.
+    /// </summary>
     public async Task<EyfelSoftSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
     {
         EyfelSoftSettings saved = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        EyfelSoftSettings migrated = saved.Migrate() with { ApiUrl = EyfelSoftSettings.NormalizeServiceUrl(saved.EffectiveApiUrl) };
+        EyfelSoftSettings migrated = saved.Migrate();
         if (migrated != saved)
             await store.SaveAsync(migrated, cancellationToken).ConfigureAwait(false);
         return migrated;
@@ -45,27 +39,13 @@ public sealed class EyfelSoftProvider : SmsProvider
     public Task SaveSettingsAsync(EyfelSoftSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        EyfelSoftSettings builtIn = settings with
-        {
-            ApiUrl = EyfelSoftSettings.NormalizeServiceUrl(settings.EffectiveApiUrl),
-            SchemaVersion = EyfelSoftSettings.CurrentSchemaVersion
-        };
-        if (builtIn.IsActive) builtIn.Validate();
-        return store.SaveAsync(builtIn, cancellationToken);
+        return store.SaveAsync(settings with { SchemaVersion = EyfelSoftSettings.CurrentSchemaVersion }, cancellationToken);
     }
 
     public override Task<SmsProviderAccount> GetAccountAsync(HttpClient httpClient, SmsProviderDraft draft,
         CancellationToken cancellationToken)
-        => new EyfelSoftClient(httpClient).CheckAsync(ToSettings(draft), cancellationToken);
-
-    internal async Task<SmsProviderAccount> CheckAsync(HttpClient httpClient, CancellationToken cancellationToken)
-        => await new EyfelSoftClient(httpClient).CheckAsync(
-            await LoadSettingsAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-
-    private static EyfelSoftSettings ToSettings(SmsProviderDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        return new EyfelSoftSettings(draft.IsActive, EyfelSoftSettings.NormalizeServiceUrl(draft.Identifier), draft.Sender,
-            draft.Username, draft.Secret, draft.Vendor, EyfelSoftSettings.CurrentSchemaVersion);
+        return new EyfelSoftClient(httpClient).CheckAsync(new EyfelSoftSettings(draft.IsActive), cancellationToken);
     }
 }

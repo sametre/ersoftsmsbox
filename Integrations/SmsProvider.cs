@@ -1,41 +1,38 @@
 namespace ERSoftSMSBox.Integrations;
 
 /// <summary>
-/// Read-only account summary shared by every SMS provider: TL balance, remaining SMS count and approved sender IDs.
+/// Result of a connection check. The Eyfelsoft endpoint reports neither balance nor sender IDs, so
+/// <see cref="CredentialsVerified"/> stays false: the check only proves the service answers.
 /// </summary>
 public sealed record SmsProviderAccount(decimal Balance, long Sms, IReadOnlyList<string> Senders,
     bool CredentialsVerified = true);
 
 /// <summary>
-/// Provider-neutral values edited on the integration screen. Each provider maps these onto its own settings record.
+/// Values edited on the settings screens: whether sending is on, and the fixed service address shown to the user.
 /// </summary>
-public sealed record SmsProviderDraft(bool IsActive = false, string Identifier = "", string Secret = "", string Sender = "",
-    string Username = "", string Vendor = "")
+public sealed record SmsProviderDraft(bool IsActive = false, string Identifier = "")
 {
-    /// <summary>
-    /// Returns diagnostic information without exposing account credentials.
-    /// </summary>
     public override string ToString() => $"SmsProviderDraft {{ IsActive = {IsActive} }}";
 }
 
 /// <summary>
-/// Describes one SMS provider: its resource texts, encrypted settings storage and read-only connection check.
-/// Resource keys follow the <c>{Key}{Suffix}</c> convention, e.g. <c>NetGsmDescription</c>.
+/// Describes the SMS provider: its resource texts, encrypted settings storage and read-only connection check.
+/// Resource keys follow the <c>{Key}{Suffix}</c> convention, e.g. <c>EyfelSoftDescription</c>.
 /// </summary>
 public abstract class SmsProvider
 {
     /// <summary>
-    /// Gets every supported provider in menu order. Add new providers here and to the ribbon icon map.
+    /// Gets every provider in menu order: only Eyfelsoft Ev Dünyası.
     /// </summary>
-    public static IReadOnlyList<SmsProvider> All { get; } = [new EyfelSoftProvider(), new IletiMerkeziProvider(), new NetGsmProvider()];
+    public static IReadOnlyList<SmsProvider> All { get; } = [new EyfelSoftProvider()];
 
     /// <summary>
-    /// Gets the provider shown when the integration screen opens without an explicit choice: the built-in Eyfelsoft service.
+    /// Gets the provider shown when the integration screen opens.
     /// </summary>
     public static SmsProvider Default => All[0];
 
     /// <summary>
-    /// Finds a provider by its key, e.g. <c>NetGsm</c>.
+    /// Finds a provider by its key, e.g. <c>EyfelSoft</c>.
     /// </summary>
     public static SmsProvider Find(string key)
         => All.FirstOrDefault(provider => string.Equals(provider.Key, key, StringComparison.Ordinal))
@@ -52,12 +49,12 @@ public abstract class SmsProvider
     public string Name => IntegrationText.Get(Key);
 
     /// <summary>
-    /// Builds a provider-specific resource key such as <c>NetGsmAuthError</c>.
+    /// Builds a provider-specific resource key such as <c>EyfelSoftDescription</c>.
     /// </summary>
     public string TextKey(string suffix) => Key + suffix;
 
     /// <summary>
-    /// Reads the saved configuration; returns an inactive draft when nothing has been saved yet.
+    /// Reads the saved configuration.
     /// </summary>
     public abstract Task<SmsProviderDraft> LoadAsync(CancellationToken cancellationToken);
 
@@ -66,22 +63,10 @@ public abstract class SmsProvider
     /// </summary>
     public abstract Task SaveAsync(SmsProviderDraft draft, CancellationToken cancellationToken);
 
-    public virtual void ValidateDraft(SmsProviderDraft draft)
-    {
-        if (draft.IsActive && (string.IsNullOrWhiteSpace(draft.Identifier) || string.IsNullOrWhiteSpace(draft.Secret)))
-            throw new ArgumentException(IntegrationText.Format("IntegrationCredentialsRequired",
-                IntegrationText.Get(TextKey("Identifier")), IntegrationText.Get(TextKey("Secret"))));
-    }
-
-    public bool CanCheckAccount(SmsProviderDraft draft)
-    {
-        if (!draft.IsActive) return false;
-        try { ValidateDraft(draft); return true; }
-        catch (ArgumentException) { return false; }
-    }
+    public bool CanCheckAccount(SmsProviderDraft draft) => draft.IsActive;
 
     /// <summary>
-    /// Verifies the credentials by reading balance and sender IDs; never sends SMS.
+    /// Checks that the service answers; never sends SMS.
     /// </summary>
     public abstract Task<SmsProviderAccount> GetAccountAsync(HttpClient httpClient, SmsProviderDraft draft,
         CancellationToken cancellationToken);

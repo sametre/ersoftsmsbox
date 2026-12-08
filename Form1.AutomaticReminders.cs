@@ -134,7 +134,6 @@ public partial class Form1
             run = new ReminderRun(started, started, window, GetText("ReminderRunRunning"), 0, 0, 0, 0, 0, "");
             EyfelSoftSettings providerSettings = await apiSettingsProvider.LoadSettingsAsync(cancellation.Token);
             if (!providerSettings.IsActive) throw new InvalidOperationException(GetText("SmsProviderInactive"));
-            providerSettings.Validate();
             IReadOnlyDictionary<string, string> savedTemplates = await templateStore.LoadAsync(cancellation.Token);
             // Automatic reminders read all matching customers; the interactive 2,000-row display limit does not apply.
             Page<SmsRecipient> page = await ReadAutomaticCustomersAsync(database,

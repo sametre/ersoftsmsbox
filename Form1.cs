@@ -32,7 +32,6 @@ public partial class Form1 : RibbonForm
         ArgumentNullException.ThrowIfNull(apiSettingsProvider);
         ArgumentNullException.ThrowIfNull(apiSettingsHttpClient);
         this.apiSettingsProvider = apiSettingsProvider;
-        activeProvider = apiSettingsProvider;
         this.apiSettingsHttpClient = apiSettingsHttpClient;
         smsLogStore = smsLog ?? new SmsLogStore();
         smsSendService = new SmsSendService(apiSettingsProvider, apiSettingsHttpClient, smsLogStore);
@@ -97,7 +96,6 @@ public partial class Form1 : RibbonForm
         {
             AddButton(ribbon, integrationsGroup, provider.Key, IntegrationsButtonClick);
         }
-        AddButton(ribbon, integrationsGroup, "AjansWebSms", AjansWebSmsButtonClick);
 
         homeButton.ItemShortcut = new BarShortcut(Keys.Control | Keys.Home);
         newSmsButton.ItemShortcut = new BarShortcut(Keys.Control | Keys.N);

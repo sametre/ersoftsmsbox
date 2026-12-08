@@ -67,19 +67,19 @@ internal sealed class ErSoftRepository(SmsLogStore logs)
                 SELECT CurrAccBookID,CurrencyCode,COUNT_BIG(*) AS RowsCount,MIN(Debit) AS Debit,MIN(Credit) AS Credit
                 FROM dbo.trCurrAccBookCurrency GROUP BY CurrAccBookID,CurrencyCode
             ), Balances AS (
-                SELECT b.CompanyCode,b.CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,
+                SELECT b.CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,
                     SUM(CONVERT(decimal(28,4),r.Debit-r.Credit)) AS Debt,
                     CASE WHEN MAX(CASE WHEN r.RowsCount=1 AND r.Debit IS NOT NULL AND r.Credit IS NOT NULL THEN 0 ELSE 1 END)>0
                         OR COUNT(DISTINCT r.CurrencyCode)>1 THEN 1 ELSE 0 END AS Invalid
-                FROM dbo.trCurrAccBook b JOIN app.Customer c ON c.CompanyCode=b.CompanyCode AND c.CurrAccCode=b.CurrAccCode COLLATE DATABASE_DEFAULT
+                FROM dbo.trCurrAccBook b JOIN app.Customer c ON c.CurrAccCode=b.CurrAccCode COLLATE DATABASE_DEFAULT
                 LEFT JOIN CurrencyRows r ON r.CurrAccBookID=b.CurrAccBookID AND r.CurrencyCode COLLATE DATABASE_DEFAULT=COALESCE(NULLIF(c.CurrencyCode,N''),NULLIF(b.DocCurrencyCode COLLATE DATABASE_DEFAULT,N''),b.LocalCurrencyCode COLLATE DATABASE_DEFAULT)
-                WHERE b.CurrAccTypeCode=4 GROUP BY b.CompanyCode,b.CurrAccCode
+                WHERE b.CurrAccTypeCode=4 GROUP BY b.CurrAccCode
             )
             SELECT o.OfficeCode,MAX(o.OfficeDescription),COUNT(c.CurrAccCode),
                 SUM(CASE WHEN EXISTS_PHONE.CurrAccCode IS NULL THEN 0 ELSE 1 END),
                 SUM(CASE WHEN b.Debt>0 THEN 1 ELSE 0 END),SUM(COALESCE(b.Debt,0)),0,0,CAST(NULL AS datetime),MAX(COALESCE(b.Invalid,0))
             FROM app.Office o LEFT JOIN app.Customer c ON c.CompanyCode=o.CompanyCode AND c.OfficeCode=o.OfficeCode AND c.IsPresent=1 AND c.IsBlocked=0
-            LEFT JOIN Balances b ON b.CompanyCode=c.CompanyCode AND b.CurrAccCode=c.CurrAccCode
+            LEFT JOIN Balances b ON b.CurrAccCode=c.CurrAccCode
             LEFT JOIN (SELECT DISTINCT CompanyCode,CurrAccCode FROM app.vSmsRecipients) EXISTS_PHONE ON EXISTS_PHONE.CompanyCode=c.CompanyCode AND EXISTS_PHONE.CurrAccCode=c.CurrAccCode
             WHERE o.IsPresent=1 AND o.IsBlocked=0 GROUP BY o.OfficeCode ORDER BY o.OfficeCode;
             """);
@@ -108,18 +108,18 @@ internal sealed class ErSoftRepository(SmsLogStore logs)
                 SELECT CurrAccBookID,CurrencyCode,COUNT_BIG(*) AS RowsCount,MIN(Debit) AS Debit,MIN(Credit) AS Credit
                 FROM dbo.trCurrAccBookCurrency GROUP BY CurrAccBookID,CurrencyCode
             ), Balances AS (
-                SELECT b.CompanyCode,b.CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,
+                SELECT b.CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,
                     SUM(CONVERT(decimal(28,4),r.Debit-r.Credit)) AS Debt,
                     CASE WHEN MAX(CASE WHEN r.RowsCount=1 AND r.Debit IS NOT NULL AND r.Credit IS NOT NULL THEN 0 ELSE 1 END)>0
                         OR COUNT(DISTINCT r.CurrencyCode)>1 THEN 1 ELSE 0 END AS BalanceInvalid
-                FROM dbo.trCurrAccBook b JOIN app.Customer c ON c.CompanyCode=b.CompanyCode AND c.CurrAccCode=b.CurrAccCode COLLATE DATABASE_DEFAULT
+                FROM dbo.trCurrAccBook b JOIN app.Customer c ON c.CurrAccCode=b.CurrAccCode COLLATE DATABASE_DEFAULT
                 LEFT JOIN CurrencyRows r ON r.CurrAccBookID=b.CurrAccBookID AND r.CurrencyCode COLLATE DATABASE_DEFAULT=COALESCE(NULLIF(c.CurrencyCode,N''),NULLIF(b.DocCurrencyCode COLLATE DATABASE_DEFAULT,N''),b.LocalCurrencyCode COLLATE DATABASE_DEFAULT)
-                WHERE b.CurrAccTypeCode=4 GROUP BY b.CompanyCode,b.CurrAccCode
+                WHERE b.CurrAccTypeCode=4 GROUP BY b.CurrAccCode
             ), Installments AS (
-                SELECT CompanyCode,CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,MIN(OldestDueDate) AS DueDate,SUM(InstallmentCount) AS InstallmentCount,
+                SELECT CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,MIN(OldestDueDate) AS DueDate,SUM(InstallmentCount) AS InstallmentCount,
                     CASE WHEN COUNT(OverdueAmount)=COUNT(*) AND COUNT(DISTINCT CurrencyCode)=1 THEN SUM(OverdueAmount) END AS Amount,
                     CASE WHEN COUNT(DISTINCT CurrencyCode)=1 THEN MIN(CurrencyCode) END AS CurrencyCode
-                FROM dbo.vOverdueCustomerSummary GROUP BY CompanyCode,CurrAccCode
+                FROM dbo.vOverdueCustomerSummary GROUP BY CurrAccCode
             ), Phones AS (
                 SELECT p.*,COUNT(*) OVER(PARTITION BY p.CompanyCode,p.CurrAccCode) AS PhoneCount,
                     ROW_NUMBER() OVER(PARTITION BY p.CompanyCode,p.CurrAccCode ORDER BY x.DefaultRank,p.SourceUpdatedAt DESC,p.NormalizedPhone,p.CommunicationID) AS Choice
@@ -135,10 +135,10 @@ internal sealed class ErSoftRepository(SmsLogStore logs)
                     COALESCE(b.BalanceInvalid,0) AS BalanceInvalid,i.Amount AS OverdueAmount,i.CurrencyCode AS OverdueCurrency,COALESCE(i.InstallmentCount,0) AS OverdueInstallmentCount
                 FROM app.Customer c LEFT JOIN app.Office o ON o.CompanyCode=c.CompanyCode AND o.OfficeCode=c.OfficeCode AND o.IsPresent=1
                 LEFT JOIN Phones p ON p.CompanyCode=c.CompanyCode AND p.CurrAccCode=c.CurrAccCode AND p.Choice=1
-                LEFT JOIN Balances b ON b.CompanyCode=c.CompanyCode AND b.CurrAccCode=c.CurrAccCode
-                LEFT JOIN Installments i ON i.CompanyCode=c.CompanyCode AND i.CurrAccCode=c.CurrAccCode
+                LEFT JOIN Balances b ON b.CurrAccCode=c.CurrAccCode
+                LEFT JOIN Installments i ON i.CurrAccCode=c.CurrAccCode
                 OUTER APPLY(SELECT MAX(h.DocumentDate) AS LastPaymentDate FROM dbo.trPaymentHeader h
-                    WHERE h.CurrAccTypeCode=4 AND h.CompanyCode=c.CompanyCode AND h.CurrAccCode=c.CurrAccCode COLLATE DATABASE_DEFAULT AND h.IsCompleted=1
+                    WHERE h.CurrAccTypeCode=4 AND h.CurrAccCode=c.CurrAccCode COLLATE DATABASE_DEFAULT AND h.IsCompleted=1
                     AND NOT EXISTS(SELECT 1 FROM dbo.tpPaymentReturn t WHERE t.PaymentHeaderID=h.PaymentHeaderID OR t.ReturnPaymentHeaderID=h.PaymentHeaderID)
                     AND EXISTS(SELECT 1 FROM dbo.trPaymentLine l JOIN dbo.trPaymentLineCurrency r ON r.PaymentLineID=l.PaymentLineID
                         AND r.CurrencyCode=COALESCE(NULLIF(h.DocCurrencyCode,N''),h.LocalCurrencyCode) WHERE l.PaymentHeaderID=h.PaymentHeaderID
@@ -208,6 +208,6 @@ internal sealed class ErSoftRepository(SmsLogStore logs)
     {
         var rows=await SentAsync(filter,token).ConfigureAwait(false);
         return new(rows.OrderByDescending(r=>r.Time).Take(BBSoftRepository.PageSize).Select(r=>new SentMessage(r.CustomerCode,r.FullName,r.OfficeCode,r.OfficeDescription,
-            r.Phone,r.Source,r.OverdueAmount ?? r.BalanceAtSend ?? 0,r.PaymentDateAtSend,r.Time,r.Time.ToString("HH:mm:ss"),r.ProviderMessageId)).ToArray(),rows.Count>BBSoftRepository.PageSize);
+            r.Phone,"",r.OverdueAmount ?? r.BalanceAtSend ?? 0,r.PaymentDateAtSend,r.Time,r.Time.ToString("HH:mm:ss"),r.ProviderMessageId)).ToArray(),rows.Count>BBSoftRepository.PageSize);
     }
 }

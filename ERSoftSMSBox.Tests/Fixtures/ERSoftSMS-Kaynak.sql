@@ -37,13 +37,13 @@ INSERT dbo.prCurrAccCommunication VALUES
 INSERT dbo.prCurrAccDefault VALUES(4,N'C1',NULL,NULL,@p,@p,NULL);
 INSERT dbo.prCurrAccOptInOptOutStatus VALUES(@p,N'BRAND',0,1,0,0,GETDATE());
 DECLARE @d uniqueidentifier='33333333-3333-3333-3333-333333333333',@l uniqueidentifier='44444444-4444-4444-4444-444444444444';
-INSERT dbo.trDebitHeader VALUES(@d,4,N'C1',1,N'01',N'D1',N'DOC1',GETDATE(),'12:00',N'Taksit',N'TRY',N'TRY',1,GETDATE(),GETDATE());
+INSERT dbo.trDebitHeader VALUES(@d,4,N'C1',2,N'01',N'D1',N'DOC1',GETDATE(),'12:00',N'Taksit',N'TRY',N'TRY',1,GETDATE(),GETDATE());
 INSERT dbo.trDebitLine VALUES(@l,@d,1,DATEADD(day,-10,GETDATE()),N'Geciken',N'TRY',GETDATE(),GETDATE()),(NEWID(),@d,2,DATEADD(day,10,GETDATE()),N'Gelecek',N'TRY',GETDATE(),GETDATE());
 INSERT dbo.trDebitLineCurrency SELECT DebitLineID,N'TRY',CASE WHEN SortOrder=1 THEN 1000 ELSE 4000 END,0 FROM dbo.trDebitLine;
 DECLARE @h uniqueidentifier='55555555-5555-5555-5555-555555555555',@pl uniqueidentifier='66666666-6666-6666-6666-666666666666';
-INSERT dbo.trPaymentHeader VALUES(@h,4,N'C1',1,N'01',N'P1',N'PAY1',GETDATE(),'12:00',N'Tahsilat',N'TRY',N'TRY',1,GETDATE(),GETDATE());
+INSERT dbo.trPaymentHeader VALUES(@h,4,N'C1',3,N'01',N'P1',N'PAY1',GETDATE(),'12:00',N'Tahsilat',N'TRY',N'TRY',1,GETDATE(),GETDATE());
 INSERT dbo.trPaymentLine VALUES(@pl,@h,1,1,@l,NULL,GETDATE(),GETDATE());
 INSERT dbo.trPaymentLineCurrency VALUES(@pl,N'TRY',350),(@pl,N'USD',5);
 DECLARE @book uniqueidentifier=NEWID();
-INSERT dbo.trCurrAccBook VALUES(@book,4,N'C1',1,N'01',GETDATE(),'12:00',N'BOOK1',N'TEST',NEWID(),N'Cari',N'Test',N'TRY',N'TRY',GETDATE(),GETDATE());
+INSERT dbo.trCurrAccBook VALUES(@book,4,N'C1',2,N'01',GETDATE(),'12:00',N'BOOK1',N'TEST',NEWID(),N'Cari',N'Test',N'TRY',N'TRY',GETDATE(),GETDATE());
 INSERT dbo.trCurrAccBookCurrency VALUES(@book,N'TRY',5000,350);

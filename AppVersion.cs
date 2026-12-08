@@ -1,8 +1,8 @@
-﻿namespace ERSoftSMSBox;
+namespace ERSoftSMSBox;
 
 internal static class AppVersion
 {
-    public const string Current = "1.0.27";
+    public const string Current = "1.0.28";
     public const string UpdateServerBase = "https://temasre.shop";
     public const string AppKey = "BUILD_TIME_APP_KEY";
 }

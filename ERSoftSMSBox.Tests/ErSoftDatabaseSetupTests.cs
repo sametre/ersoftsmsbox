@@ -128,6 +128,7 @@ public class ErSoftDatabaseSetupTests
             Assert.That(offices.Single().TotalDebt,Is.EqualTo(4650));
             var all=await native.ReadCustomerPageAsync(settings,new("","",MessageCategory.Find("AllCustomers"),false,target),new(1,50),CancellationToken.None);
             Assert.That(all.TotalCount,Is.EqualTo(1));Assert.That(all.Items.Single().Debt,Is.EqualTo(4650));
+            Assert.That(all.Items.Single().LastPaymentDate,Is.EqualTo(DateTime.Today),"customer's collection in a different company must remain visible");
             var due=await native.ReadCustomersAsync(settings,new("","",MessageCategory.Find("Overdue"),true,target),CancellationToken.None,true);
             Assert.That(due.Items.Single().OverdueAmount,Is.EqualTo(650));
             Assert.That(SmsDraftService.Render(due.Items.Single(),"{Borc}"),Is.EqualTo("650,00"));

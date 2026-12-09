@@ -1,0 +1,11 @@
+ERSoftSMSBox 1.0.30 — Ödeme telefonu eşleştirmesi ve şablon testleri
+
+- Ödeme teşekkürü, ödeme fişindeki cari koduna bağlı kayıtlı birincil telefona hazırlanır. Aynı numaranın başka bir caride de bulunması bu ödeme mesajını tek başına engellemez. Başka carinin telefonu seçilmez; aynı ödeme tekrar gönderilmez.
+- Nebim ana cari kaydının varsayılan iletişim/kişisel cep/iş cep bağlantısıyla açıkça seçtiği numara aktarılır. İlgisiz kişi, kefil ve alt cari numaraları müşterinin telefonu sayılmaz.
+- Telefon bekleme nedenleri ayrıldı: eksik cari, eksik telefon, geçersiz GSM, iletişim engeli, tür engeli, doğrulama eksikliği veya güncel olmayan aktarım. Göndermeden hemen önce ödeme ve kayıtlı telefon yeniden doğrulanır.
+- Nakit, kart, hediye kartı, havale/EFT ve diğer tahsilatlara ek olarak kredi çeki, alacak senedi ve alacak çeki kayıtları ödeme olarak işlenir. Karma fişte indirim/mahsup tutarı yeni tahsilata eklenmez; para üstü tahsilattan düşülür. İade, ters kayıt ve belirsiz döviz tutarları otomatik teşekkür kapsamına alınmaz.
+- Önceki sürümde yalnız ödeme türü nedeniyle kapsam dışında bırakılmış kuyruk kayıtları yeniden değerlendirilir. Gönderilmiş, başarısız servis denemesi yapılmış veya sonucu belirsiz mesajlar otomatik yeniden gönderilmez.
+- Raporlar > Ödeme SMS Takibi eklendi. Son ödeme fişleri, ödeme türleri, kuyruk durumu, kontrol sayısı ve gönderilmeme nedeni gösterilir. Arama ve tarih filtresi bulunur; görünürken 30 saniyede bir yenilenir. Kuyruğa alınmamış fişler de görünür.
+- SMS İşlemleri > Şablon Testi eklendi. Kategori, hazır ve özel şablonlar örnek müşteriyle önizlenir. Test telefonu varsayılan olarak 0544 656 72 43'tür. Seçilen şablonlardan birer gerçek test SMS'i bu numaraya gönderilir; test mesajları gerçek müşteri/ödeme kayıtlarına karışmaz.
+- Şablon testinde ilk servis hatası veya belirsiz sonuçta kalan testler durur. Her sonuç Raporlar > Teslimat Raporları içinde Test SMS türüyle kaydedilir. Servisin olumlu yanıtı telefona teslim onayı olarak sunulmaz.
+- EVDUNYASI kaynak tablolarına yazılmaz. ERSoftSMS şeması bağlantıda otomatik yükseltilir. Ödeme sonrası teşekkür Ayarlar > Uygulama Ayarları içinden açılıp kapatılır.

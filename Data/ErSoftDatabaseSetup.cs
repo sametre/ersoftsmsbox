@@ -13,7 +13,7 @@ internal static class ErSoftDatabaseSetup
         if(!force)
         {
             using SqlCommand version=new("IF OBJECT_ID(N'app.SchemaInfo',N'U') IS NULL SELECT 0 ELSE EXEC(N'SELECT SchemaVersion FROM app.SchemaInfo WHERE Id=1')",connection);
-            if(await version.ExecuteScalarAsync(token).ConfigureAwait(false) is int current&&current>=29)return;
+            if(await version.ExecuteScalarAsync(token).ConfigureAwait(false) is int current&&current>=30)return;
         }
         using SqlCommand sourceCommand=new("SELECT TOP(1) referenced_database_name FROM sys.sql_expression_dependencies WHERE referencing_id=OBJECT_ID(N'dbo.trPaymentHeader') AND referenced_entity_name=N'trPaymentHeader'",connection);
         string source=Convert.ToString(await sourceCommand.ExecuteScalarAsync(token).ConfigureAwait(false)) ?? "";
@@ -38,8 +38,8 @@ internal static class ErSoftDatabaseSetup
         }
         using SqlCommand mark=new("""
             IF OBJECT_ID(N'app.SchemaInfo',N'U') IS NULL CREATE TABLE app.SchemaInfo(Id int NOT NULL PRIMARY KEY,SchemaVersion int NOT NULL);
-            IF EXISTS(SELECT 1 FROM app.SchemaInfo WHERE Id=1)UPDATE app.SchemaInfo SET SchemaVersion=29 WHERE Id=1;
-            ELSE INSERT app.SchemaInfo VALUES(1,29);
+            IF EXISTS(SELECT 1 FROM app.SchemaInfo WHERE Id=1)UPDATE app.SchemaInfo SET SchemaVersion=30 WHERE Id=1;
+            ELSE INSERT app.SchemaInfo VALUES(1,30);
             """,connection);
         await mark.ExecuteNonQueryAsync(token).ConfigureAwait(false);
     }

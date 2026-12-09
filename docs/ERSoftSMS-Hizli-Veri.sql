@@ -37,6 +37,15 @@ CREATE TABLE app.PaymentNotification(
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'app.PaymentNotification') AND name=N'IX_PaymentNotification_Ready')
 CREATE INDEX IX_PaymentNotification_Ready ON app.PaymentNotification(SourceScope,Status,NextAttemptUtc) INCLUDE(LeaseUntilUtc,PaymentHeaderID);
 GO
+IF COL_LENGTH(N'app.PaymentNotification',N'EligibilityVersion') IS NULL
+    ALTER TABLE app.PaymentNotification ADD EligibilityVersion int NOT NULL CONSTRAINT DF_PaymentEligibilityVersion DEFAULT(1);
+GO
+-- Only previously excluded receipts are reconsidered; sent/failed/uncertain requests are preserved.
+UPDATE app.PaymentNotification SET Status=N'Pending',NextAttemptUtc=SYSUTCDATETIME(),CompletedAtUtc=NULL,
+    Detail=N'Tahsilat türleri güncellendi; fiş yeniden değerlendirilecek.'
+WHERE Status=N'Ignored' AND EligibilityVersion<2;
+UPDATE app.PaymentNotification SET EligibilityVersion=2 WHERE EligibilityVersion<2;
+GO
 ALTER VIEW app.vSmsRecipients AS
 WITH Ranked AS(
     SELECT c.CompanyCode,c.CurrAccTypeCode,c.CurrAccCode,c.OfficeCode,c.FullName,c.BirthDate,

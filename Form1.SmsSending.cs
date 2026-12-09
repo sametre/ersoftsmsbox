@@ -35,7 +35,7 @@ public partial class Form1
     /// Confirms, sends and logs one batch. Every outcome is written to the SMS log that feeds the delivery report.
     /// </summary>
     private async Task<SmsSendSummary?> RunSmsSendAsync(IReadOnlyList<SmsOutgoing> outgoing, IReadOnlyList<SmsLogEntry> excluded,
-        string caption, Action<string> report, bool requireConfirmation = true, CancellationToken cancellationToken = default)
+        string caption, Action<string> report, bool requireConfirmation = true, CancellationToken cancellationToken = default,bool stopOnFirstServiceFailure=false)
     {
         if (smsSending || IsDisposed || updateRestartPending)
         {
@@ -80,7 +80,12 @@ public partial class Form1
                 if (!finished && !IsDisposed)
                     report(IntegrationText.Format("SmsSendProgress", step.Done, step.Total, step.Sent, step.Failed, step.Unknown));
             });
-            SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, progress, cancellation.Token,
+            int serviceFailed=0;
+            IProgress<SmsSendProgress> observed=new SendProgressObserver(progress,step=>
+            {if(step.Failed>0||step.Unknown>0)Interlocked.Exchange(ref serviceFailed,1);});
+            SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, observed, cancellation.Token,
+                maySend:()=>!stopOnFirstServiceFailure||Volatile.Read(ref serviceFailed)==0,
+                guardReason:()=>"İlk servis hatasından sonra kalan şablon testleri durduruldu.",
                 validateBeforeSend: plan.ToSend.Any(message => message.PaymentEventId.Length > 0 || message.OverdueAmount is not null
                     || MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange)) ? ValidateOutgoingFinanceAsync : null);
             finished = true;
@@ -118,6 +123,11 @@ public partial class Form1
         }
 
         return null;
+    }
+
+    private sealed class SendProgressObserver(IProgress<SmsSendProgress> target,Action<SmsSendProgress> observer):IProgress<SmsSendProgress>
+    {
+        public void Report(SmsSendProgress value){observer(value);target.Report(value);}
     }
 
     private string BuildSendConfirmation(SmsSendPlan plan, int excluded, EyfelSoftSettings settings)

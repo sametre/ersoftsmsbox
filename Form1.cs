@@ -74,6 +74,7 @@ public partial class Form1 : RibbonForm
         BarButtonItem newSmsButton = AddButton(ribbon, smsGroup, "NewSms", ModuleButtonClick);
         AddButton(ribbon, smsGroup, "BulkSms", ModuleButtonClick);
         AddButton(ribbon, smsGroup, "Templates", OfficesButtonClick);
+        AddButton(ribbon, smsGroup, "TemplateTests", ModuleButtonClick);
 
         RibbonPageGroup officesGroup = AddPage(ribbon, "OfficesPage", "OfficesGroup");
         AddButton(ribbon, officesGroup, "Offices", OfficesButtonClick);
@@ -85,6 +86,7 @@ public partial class Form1 : RibbonForm
         RibbonPageGroup reportsGroup = AddPage(ribbon, "ReportsPage", "ReportsGroup");
         AddButton(ribbon, reportsGroup, "SentMessages", OfficesButtonClick);
         AddButton(ribbon, reportsGroup, "DeliveryReports", ModuleButtonClick);
+        AddButton(ribbon, reportsGroup, "PaymentTracking", ModuleButtonClick);
 
         RibbonPageGroup settingsGroup = AddPage(ribbon, "SettingsPage", "SettingsGroup");
         AddButton(ribbon, settingsGroup, "ConnectionSettings", ModuleButtonClick);
@@ -193,6 +195,8 @@ public partial class Form1 : RibbonForm
         contentHost.Controls.Add(CreateDeliveryReportsPanel());
         contentHost.Controls.Add(CreateDashboardPanel());
         contentHost.Controls.Add(CreateApplicationSettingsPanel());
+        contentHost.Controls.Add(CreateTemplateTestsPanel());
+        contentHost.Controls.Add(CreatePaymentTrackingPanel());
         layout.Controls.Add(contentHost, 0, 3);
         workspace.Controls.Add(layout);
 
@@ -334,14 +338,16 @@ public partial class Form1 : RibbonForm
     {
         SelectRibbonPage(key switch
         {
-            "NewSms" or "BulkSms" or "Templates" => "SmsPage",
+            "NewSms" or "BulkSms" or "Templates" or "TemplateTests" => "SmsPage",
             "Offices" or "Customers" or "PhoneBook" or "SentSms" or "DatabaseSettings" => "OfficesPage",
-            "SentMessages" or "DeliveryReports" => "ReportsPage",
+            "SentMessages" or "DeliveryReports" or "PaymentTracking" => "ReportsPage",
             "ConnectionSettings" or "ApplicationSettings" or "AppUpdate" => "SettingsPage",
             _ => key
         });
         switch (key)
         {
+            case "TemplateTests": ShowTemplateTests();return;
+            case "PaymentTracking": ShowPaymentTracking();return;
             case "Offices" or "Customers" or "PhoneBook" or "SentSms" or "Templates" or "NewSms" or "BulkSms":
                 ShowOffices(key);
                 return;
@@ -396,8 +402,10 @@ public partial class Form1 : RibbonForm
         if (page != deliveryPanel) HideDeliveryReports();
         if (page != dashboardPanel) HideDashboard();
         if (page != applicationSettingsPanel) applicationSettingsPanel.Visible=false;
+        if (page != templateTestsPanel) templateTestsPanel.Visible=false;
+        if (page != paymentTrackingPanel) paymentTrackingPanel.Visible=false;
         quickActions.Visible = false;
-        UseCompactHeader(page == officesPanel || page == deliveryPanel || page==applicationSettingsPanel);
+        UseCompactHeader(page == officesPanel || page == deliveryPanel || page==applicationSettingsPanel || page==templateTestsPanel || page==paymentTrackingPanel);
         if (page is not null)
         {
             page.Visible = true;

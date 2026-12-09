@@ -37,14 +37,23 @@ public class ReceiptThanksTests
             Assert.That(result.PaymentTypes, Does.Contain("Nakit").And.Contain("Kredi Kartı")); });
     }
 
-    [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(70)]
+    [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(7)] [TestCase(10)] [TestCase(20)] [TestCase(70)]
     public void PositiveCompletedCollectionTypesAreEligible(int type)
         => Assert.That(PaymentReceipt.FromLines([Line with { TypeCode = type }]).Single().CanThank, Is.True);
 
-    [TestCase(5)] [TestCase(6)] [TestCase(7)] [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(20)]
+    [TestCase(5)] [TestCase(6)] [TestCase(8)] [TestCase(9)]
     [TestCase(40)] [TestCase(50)] [TestCase(60)] [TestCase(61)] [TestCase(62)] [TestCase(63)] [TestCase(255)]
     public void AdjustmentsChangeDebtTransfersAndUnknownTypesNeverProduceThankYou(int type)
         => Assert.That(PaymentReceipt.FromLines([Line with { TypeCode = type }]).Single().CanThank, Is.False);
+
+    [TestCase(100)] [TestCase(-100)]
+    public void CashWithChangeAndDiscountAcknowledgesOnlyNetNewMoney(decimal change)
+    {
+        var cash=Line with{Amount=1000};
+        var receipt=PaymentReceipt.FromLines([cash,cash with{LineId=Guid.NewGuid(),TypeCode=6,Amount=change},
+            cash with{LineId=Guid.NewGuid(),TypeCode=9,Amount=200}]).Single();
+        Assert.That(receipt.CanThank,Is.True);Assert.That(receipt.Amount,Is.EqualTo(900));
+    }
 
     [Test]
     public void IncompleteReturnedReversedNonpositiveOrAmbiguousCurrencyReceiptsAreExcluded()
@@ -98,17 +107,25 @@ public class ReceiptThanksTests
     }
 
     [Test]
-    public void MissingAmbiguousOrSharedPhonesWaitAndCanBeResolvedWithoutLosingTheReceipt()
+    public void MissingOrAmbiguousOwnPhonesWaitAndCanBeResolvedWithoutLosingTheReceipt()
     {
         PaymentReceipt receipt = Receipt;
         foreach (SmsRecipient[] contacts in new[] { Array.Empty<SmsRecipient>(), new[] { Customer() with { Phone = "bad" } },
-            new[] { Customer(), Customer() with { Phone = "05339876543" } }, new[] { Customer(), Customer() with { CustomerCode = "B" } } })
+            new[] { Customer(), Customer() with { Phone = "05339876543" } } })
         {
             var result = Prepare([receipt], contacts);
             Assert.That(result.Summary.Messages, Is.Empty);
             Assert.That(result.Skipped, Has.Count.EqualTo(1));
         }
         Assert.That(Prepare([receipt], history: [History(receipt, SmsLogStatus.NotSent)]).Summary.Messages, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void RegisteredPhoneOnAnotherAccountDoesNotOverrideThePayingCustomersContact()
+    {
+        var messages=Prepare([Receipt],[Customer(),Customer() with{CustomerCode="B",FullName="Başka müşteri"}]).Summary.Messages;
+        Assert.That(messages,Has.Count.EqualTo(1));Assert.That(messages.Single().CustomerCode,Is.EqualTo("A"));
+        Assert.That(messages.Single().FullName,Is.EqualTo("Ali"));
     }
 
     [Test]

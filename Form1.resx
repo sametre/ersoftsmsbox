@@ -680,4 +680,8 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="CategoryExecutionOverdue" xml:space="preserve"><value>İcra takibinde · geciken taksit</value></data>
   <data name="FinanceUpdatedAt" xml:space="preserve"><value>Finansal veri güncellemesi (UTC)</value></data>
   <data name="CollectionCaseStatus" xml:space="preserve"><value>Takip durumu</value></data>
+  <data name="TemplateTests" xml:space="preserve"><value>Şablon Testi</value></data>
+  <data name="TemplateTestsHint" xml:space="preserve"><value>Tüm şablonları örnek müşteriyle yalnız test telefonunda deneyin.</value></data>
+  <data name="PaymentTracking" xml:space="preserve"><value>Ödeme SMS Takibi</value></data>
+  <data name="PaymentTrackingHint" xml:space="preserve"><value>Ödeme fişinin SMS durumunu ve gönderilmeme nedenini görüntüleyin.</value></data>
 </root>

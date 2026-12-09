@@ -74,9 +74,10 @@ public partial class Form1
                 {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting","Ödeme fişinin tamamlanması bekleniyor.",token);waiting++;continue;}
                 if(!receipt.CanThank)
                 {await paymentQueue.CompleteAsync(database,scope,lease,"Ignored",receipt.ExclusionReason,token);continue;}
-                SmsRecipient? contact=await repository.ReadPaymentContactAsync(database,receipt.CustomerCode,token);
+                PaymentContactResolution resolved=await repository.ResolvePaymentContactAsync(database,receipt.CustomerCode,token);
+                SmsRecipient? contact=resolved.Contact;
                 if(contact is null)
-                {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting","Müşterinin güncel ve tekil SMS telefonu bekleniyor. Telefon engeli, doğrulaması ve ortak numara kaydı kontrol edilmelidir.",token);waiting++;continue;}
+                {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting",resolved.Reason,token);waiting++;continue;}
                 var names=officeSummaries.GroupBy(o=>o.OfficeCode).ToDictionary(g=>g.Key,g=>g.First().OfficeDescription);
                 PaymentThanksPlan prepared=PaymentThanksPlanner.Prepare(plan,[receipt],[contact],history.Entries,AutomaticClock(),scope,names);
                 SmsOutgoing? outgoing=prepared.Summary.Messages.SingleOrDefault();
@@ -90,7 +91,7 @@ public partial class Form1
                 if(send.ToSend.Count==0)
                 {await paymentQueue.CompleteAsync(database,scope,lease,"Unknown","Önceki gönderimle çakışma var; teslimat raporu kontrol edilmelidir.",token);continue;}
                 if(!await ValidateReceiptMessageAsync(outgoing,token))
-                {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting","Ödeme değişti; güncel fiş tekrar kontrol edilecek.",token);continue;}
+                {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting","Ödeme ya da carinin kayıtlı telefonu değişti; güncel kayıt tekrar kontrol edilecek.",token);continue;}
                 if(!await paymentQueue.BeginSendingAsync(database,scope,lease,token))continue;
                 sending=true;
                 SmsSendSummary summary=await sender.SendAsync(send.ToSend,[],null,token,

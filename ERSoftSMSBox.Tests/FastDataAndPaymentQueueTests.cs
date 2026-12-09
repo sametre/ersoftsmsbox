@@ -20,6 +20,38 @@ public class FastDataAndPaymentQueueTests
         task.GetAwaiter().GetResult();UiTestPump.DoEvents();
     }
     [Test]
+    public async Task ReceiptContactUsesItsOwnPrimaryNumberAndExplainsEachActualBlock()
+    {
+        await using SqlDatabaseFixture db=new();await db.Start();
+        var repo=new ErSoftRepository(new SmsLogStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))));
+        await db.Execute("UPDATE app.CustomerCommunication SET NormalizedPhone=N'905321234567' WHERE CurrAccCode=N'C2';");
+        var result=await repo.ResolvePaymentContactAsync(db.Settings,"C1",CancellationToken.None);
+        Assert.That(result.Contact?.Phone,Is.EqualTo("905321234567"));Assert.That(result.Contact?.CustomerCode,Is.EqualTo("C1"));
+        await db.Execute($"""
+            UPDATE [{db.Source}].dbo.prCurrAccCommunication SET ContactID=NEWID(),CommAddress=N'05446567243'
+            WHERE CommunicationID='11111111-1111-1111-1111-111111111111';
+            """);
+        await repo.SynchronizeAsync(db.Settings,CancellationToken.None,true);
+        result=await repo.ResolvePaymentContactAsync(db.Settings,"C1",CancellationToken.None);
+        Assert.That(result.Contact?.Phone,Is.EqualTo("905446567243"),"explicit main-account default remains authoritative when the contact row has a ContactID");
+        Assert.That(await db.Scalar("SELECT COUNT(*) FROM app.CustomerCommunication WHERE NormalizedPhone=N'905339876543' AND IsPresent=1"),Is.Zero,"unrelated person/guarantor numbers are not imported");
+        await db.Execute("UPDATE app.CustomerCommunication SET IsBlocked=1 WHERE CurrAccCode=N'C1';");
+        result=await repo.ResolvePaymentContactAsync(db.Settings,"C1",CancellationToken.None);
+        Assert.That(result.Contact,Is.Null);Assert.That(result.Reason,Does.Contain("IsBlocked"));
+        await db.Execute("UPDATE app.CustomerCommunication SET IsBlocked=0,ConfirmationRequired=1,IsConfirmed=0 WHERE CurrAccCode=N'C1';");
+        result=await repo.ResolvePaymentContactAsync(db.Settings,"C1",CancellationToken.None);
+        Assert.That(result.Contact,Is.Null);Assert.That(result.Reason,Does.Contain("IsConfirmed"));
+        await db.Execute("UPDATE app.CustomerCommunication SET ConfirmationRequired=0,NormalizedPhone=NULL WHERE CurrAccCode=N'C1';");
+        result=await repo.ResolvePaymentContactAsync(db.Settings,"C1",CancellationToken.None);
+        Assert.That(result.Contact,Is.Null);Assert.That(result.Reason,Does.Contain("GSM"));
+        result=await repo.ResolvePaymentContactAsync(db.Settings,"MISSING",CancellationToken.None);
+        Assert.That(result.Reason,Does.Contain("cari kodu"));
+        await db.Execute("UPDATE app.SynchronizationRun SET CompletedAt=DATEADD(minute,-10,SYSUTCDATETIME());");
+        result=await repo.ResolvePaymentContactAsync(db.Settings,"C1",CancellationToken.None);
+        Assert.That(result.Reason,Does.Contain("güncel değil"));
+    }
+
+    [Test]
     public async Task ListsUseIndexedLocalSnapshotsWithoutAnOnlineSourceAndSendValidationStillRequiresLiveData()
     {
         await using SqlDatabaseFixture db=new();await db.Start();
@@ -139,7 +171,34 @@ public class FastDataAndPaymentQueueTests
         Assert.That(Uri.UnescapeDataString(handler.Requests[52].Query),Does.Contain("25,00").And.Not.Contain("BULK"),
             "a payment received during the bulk run is acknowledged before the final bulk recipient");
         Assert.That(Uri.UnescapeDataString(handler.Requests[53].Query),Does.Contain("BULK"));
+        form.Ribbon.Items["PaymentTracking"].PerformClick();Complete(form.PaymentTrackingCompletion);
+        var grid=(DevExpress.XtraGrid.GridControl)form.Controls.Find("paymentTrackingGrid",true).Single();
+        var tracking=(List<PaymentTrackingRow>)grid.DataSource!;
+        Assert.That(tracking,Has.Count.EqualTo(3));Assert.That(tracking.All(row=>row.State=="Servise iletildi"),Is.True);
+        using Bitmap screenshot=new(form.Width,form.Height);form.DrawToBitmap(screenshot,new Rectangle(0,0,form.Width,form.Height));
+        screenshot.Save(Path.Combine(TestContext.CurrentContext.TestDirectory,"payment-tracking.png"));
     }
+    [Test]
+    public async Task PaymentTrackingShowsUnqueuedReceiptsAndUpgradeRechecksExcludedReceiptsWithoutTouchingSentOrUncertain()
+    {
+        await using SqlDatabaseFixture db=new();await db.Start();PaymentNotificationQueue queue=new();string scope=new('B',64);
+        await db.Execute($"INSERT [{db.Source}].dbo.bsPaymentTypeDesc(PaymentTypeCode,LangCode,PaymentTypeDescription) VALUES(1,N'TR',N'Nakit');");
+        var rows=await queue.ReadRecentAsync(db.Settings,scope,DateTime.Today.AddDays(-1),DateTime.Today,"C1",true,DateTime.Now.AddHours(-1),CancellationToken.None);
+        Assert.That(rows.Single().State,Is.EqualTo("Takibe alınmadı"));Assert.That(rows.Single().PaymentTypes,Does.Contain("Nakit"));
+        Assert.That(rows.Single().Detail,Does.Contain("Henüz kuyruğa"));
+        await queue.EnqueueAsync(db.Settings,scope,DateTime.Now.AddHours(-1),CancellationToken.None);
+        await db.Execute($"""
+            UPDATE app.PaymentNotification SET Status=N'Ignored',EligibilityVersion=1;
+            INSERT app.PaymentNotification(SourceScope,PaymentHeaderID,Status,EligibilityVersion) VALUES('{scope}',NEWID(),N'Sent',1),('{scope}',NEWID(),N'Unknown',1);
+            UPDATE app.SchemaInfo SET SchemaVersion=29 WHERE Id=1;
+            """);
+        await ErSoftDatabaseSetup.UpgradeAsync(db.Settings,CancellationToken.None);
+        Assert.That(await db.Scalar("SELECT COUNT(*) FROM app.PaymentNotification WHERE Status=N'Pending'"),Is.EqualTo(1));
+        Assert.That(await db.Scalar("SELECT COUNT(*) FROM app.PaymentNotification WHERE Status IN(N'Sent',N'Unknown')"),Is.EqualTo(2));
+        rows=await queue.ReadRecentAsync(db.Settings,scope,DateTime.Today.AddDays(-1),DateTime.Today,"C1",true,DateTime.Now.AddHours(-1),CancellationToken.None);
+        Assert.That(rows.Single().State,Is.EqualTo("Kuyrukta"));
+    }
+
     [Test]
     public async Task SharedQueueHasOneOwnerAndExpiredSendingIsNotSentAgain()
     {

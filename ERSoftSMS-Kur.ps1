@@ -230,7 +230,11 @@ BEGIN
         LEFT JOIN [EVDUNYASI].dbo.cdCommunicationType t ON t.CommunicationTypeCode=p.CommunicationTypeCode
         OUTER APPLY (SELECT MIN(NULLIF(x.CommunicationTypeDescription,N'')) AS Description
             FROM [EVDUNYASI].dbo.cdCommunicationTypeDesc x WHERE x.CommunicationTypeCode=p.CommunicationTypeCode AND x.LangCode=N'TR') d
-        WHERE (p.ContactID IS NULL OR p.ContactID='00000000-0000-0000-0000-000000000000')
+        WHERE (p.ContactID IS NULL OR p.ContactID='00000000-0000-0000-0000-000000000000'
+            OR EXISTS(SELECT 1 FROM [EVDUNYASI].dbo.prCurrAccDefault z WHERE z.CurrAccTypeCode=p.CurrAccTypeCode AND z.CurrAccCode=p.CurrAccCode
+                AND (z.ContactID IS NULL OR z.ContactID='00000000-0000-0000-0000-000000000000')
+                AND (z.SubCurrAccID IS NULL OR z.SubCurrAccID='00000000-0000-0000-0000-000000000000')
+                AND (z.CommunicationID=p.CommunicationID OR z.PersonalMobileID=p.CommunicationID OR z.BusinessMobileID=p.CommunicationID)))
           AND (p.SubCurrAccID IS NULL OR p.SubCurrAccID='00000000-0000-0000-0000-000000000000');
         CREATE UNIQUE CLUSTERED INDEX IX_StageCommunication ON #Communications(CompanyCode,CommunicationID);
 
@@ -621,6 +625,15 @@ CREATE TABLE app.PaymentNotification(
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'app.PaymentNotification') AND name=N'IX_PaymentNotification_Ready')
 CREATE INDEX IX_PaymentNotification_Ready ON app.PaymentNotification(SourceScope,Status,NextAttemptUtc) INCLUDE(LeaseUntilUtc,PaymentHeaderID);
 GO
+IF COL_LENGTH(N'app.PaymentNotification',N'EligibilityVersion') IS NULL
+    ALTER TABLE app.PaymentNotification ADD EligibilityVersion int NOT NULL CONSTRAINT DF_PaymentEligibilityVersion DEFAULT(1);
+GO
+-- Only previously excluded receipts are reconsidered; sent/failed/uncertain requests are preserved.
+UPDATE app.PaymentNotification SET Status=N'Pending',NextAttemptUtc=SYSUTCDATETIME(),CompletedAtUtc=NULL,
+    Detail=N'Tahsilat türleri güncellendi; fiş yeniden değerlendirilecek.'
+WHERE Status=N'Ignored' AND EligibilityVersion<2;
+UPDATE app.PaymentNotification SET EligibilityVersion=2 WHERE EligibilityVersion<2;
+GO
 ALTER VIEW app.vSmsRecipients AS
 WITH Ranked AS(
     SELECT c.CompanyCode,c.CurrAccTypeCode,c.CurrAccCode,c.OfficeCode,c.FullName,c.BirthDate,
@@ -862,7 +875,11 @@ BEGIN
         LEFT JOIN [EVDUNYASI].dbo.cdCommunicationType t ON t.CommunicationTypeCode=p.CommunicationTypeCode
         OUTER APPLY (SELECT MIN(NULLIF(x.CommunicationTypeDescription,N'')) AS Description
             FROM [EVDUNYASI].dbo.cdCommunicationTypeDesc x WHERE x.CommunicationTypeCode=p.CommunicationTypeCode AND x.LangCode=N'TR') d
-        WHERE (p.ContactID IS NULL OR p.ContactID='00000000-0000-0000-0000-000000000000')
+        WHERE (p.ContactID IS NULL OR p.ContactID='00000000-0000-0000-0000-000000000000'
+            OR EXISTS(SELECT 1 FROM [EVDUNYASI].dbo.prCurrAccDefault z WHERE z.CurrAccTypeCode=p.CurrAccTypeCode AND z.CurrAccCode=p.CurrAccCode
+                AND (z.ContactID IS NULL OR z.ContactID='00000000-0000-0000-0000-000000000000')
+                AND (z.SubCurrAccID IS NULL OR z.SubCurrAccID='00000000-0000-0000-0000-000000000000')
+                AND (z.CommunicationID=p.CommunicationID OR z.PersonalMobileID=p.CommunicationID OR z.BusinessMobileID=p.CommunicationID)))
           AND (p.SubCurrAccID IS NULL OR p.SubCurrAccID='00000000-0000-0000-0000-000000000000');
         CREATE UNIQUE CLUSTERED INDEX IX_StageCommunication ON #Communications(CompanyCode,CommunicationID);
 

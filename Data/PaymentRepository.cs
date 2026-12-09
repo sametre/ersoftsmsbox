@@ -29,23 +29,29 @@ internal sealed record PaymentReceipt(Guid Id, DateTime Time, DateTime Created, 
         {
             PaymentLine first = group.First();
             PaymentLine[] rows = group.ToArray();
-            // Do not infer a receipt amount from discounts, change, reversals or debt transfers.
+            PaymentLine[] collections=rows.Where(line=>IsCollectionType(line.TypeCode)).ToArray();
+            PaymentLine[] change=rows.Where(line=>line.TypeCode==6).ToArray();
+            PaymentLine[] money=[..collections,..change];
+            bool known=rows.All(line=>IsCollectionType(line.TypeCode)||line.TypeCode is 6 or 8 or 9 or 61 or 62 or 63);
             bool currencyValid = first.Currency.Length > 0 && rows.Select(line => line.LineId).Distinct().Count() == rows.Length
-                && rows.All(line => line.CurrencyRows == 1 && line.Amount.HasValue && line.Currency == first.Currency);
-            bool collection = rows.All(line => line.TypeCode is 1 or 2 or 3 or 4 or 70)
-                && rows.All(line => line.Amount > 0 && (line.ReverseDebitLineId is null || line.ReverseDebitLineId == Guid.Empty));
-            decimal? amount = currencyValid ? rows.Sum(line => line.Amount!.Value) : null;
+                && money.All(line => line.CurrencyRows == 1 && line.Amount.HasValue && line.Currency == first.Currency);
+            bool collection = known&&collections.Length>0&&collections.All(line=>line.Amount>0)
+                && rows.All(line=>line.ReverseDebitLineId is null||line.ReverseDebitLineId==Guid.Empty);
+            // Discounts/closing entries are not new collections; cash change reduces the amount acknowledged.
+            decimal? amount = currencyValid ? collections.Sum(line=>line.Amount!.Value)-change.Sum(line=>Math.Abs(line.Amount!.Value)) : null;
             bool completed = rows.All(line => line.Completed);
             bool returned = rows.Any(line => line.Returned);
             string reason = !completed ? "Ödeme fişi henüz tamamlanmadı."
                 : returned ? "İade/iptal bağlantısı bulunan ödeme; teşekkür gönderilmez."
                 : !currencyValid ? "Belge döviz tutarı eksik veya birden fazla; ödeme tutarı doğrulanamadı."
-                : !collection ? "Fişte mahsup, indirim, para üstü veya desteklenmeyen ödeme türü var; otomatik teşekkür gönderilmez."
+                : !collection ? "Pozitif tahsilat satırı yok veya fişte iade/ters kayıt/desteklenmeyen ödeme türü var; ödeme takibinden kontrol edin."
                 : amount is null or <= 0 ? "Pozitif tahsilat tutarı yok." : "";
             return new PaymentReceipt(first.HeaderId, first.Time, first.Created, first.CustomerCode, first.OfficeCode,
                 first.PaymentNumber, first.DocumentNumber, first.Description, first.Currency, amount,
                 string.Join(", ", rows.Select(line => line.TypeDescription).Distinct()), completed, returned, reason.Length == 0, reason);
         }).OrderBy(receipt => receipt.Created).ThenBy(receipt => receipt.Id).ToArray();
+
+    internal static bool IsCollectionType(int type)=>type is 1 or 2 or 3 or 4 or 7 or 10 or 20 or 70;
 }
 
 /// <summary>Read-only Nebim queries using the column contract supplied from the customer's database.</summary>

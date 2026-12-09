@@ -17,10 +17,6 @@ internal static class PaymentThanksPlanner
         if (plan.Mode != AutomaticSmsMode.PaymentThanks || !AutomaticSmsPlanner.InWindow(plan, now))
             return new(new([], 0, 0, 0, 0, 0, 0, 0), []);
         var contacts = customers.ToLookup(customer => customer.CustomerCode, StringComparer.Ordinal);
-        HashSet<string> shared = customers.Select(customer => (customer.CustomerCode, Phone: SmsDraftService.NormalizePhone(customer.Phone)))
-            .Where(item => item.Phone is not null).GroupBy(item => item.Phone!)
-            .Where(group => group.Select(item => item.CustomerCode).Distinct(StringComparer.Ordinal).Count() > 1)
-            .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
         HashSet<string> handled = history.Where(entry => entry.Scope == scope && entry.PaymentEventId.Length > 0
             && entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown or SmsLogStatus.Failed)
             .Select(entry => entry.PaymentEventId).ToHashSet(StringComparer.Ordinal);
@@ -49,8 +45,8 @@ internal static class PaymentThanksPlanner
                 PaymentSourceDatabase: plan.ReceiptDatabase);
             if (!receipt.CanThank || receipt.Amount is null or <= 0)
             { ineligible++; skipped.Add(new(draft, receipt.ExclusionReason)); continue; }
-            if (phones.Length > 1 || phone.Length > 0 && shared.Contains(phone))
-            { conflicts++; skipped.Add(new(draft, "Telefon birden fazla cariyle eşleşiyor; ödeme bilgisi gönderilmedi.")); continue; }
+            if (phones.Length > 1)
+            { conflicts++; skipped.Add(new(draft, "Bu carinin birden fazla farklı telefonu var; ödeme için birincil telefon seçilmelidir.")); continue; }
             if (customer is null || phone.Length == 0)
             { invalid++; skipped.Add(new(draft, "Cari/telefon kaydı bulunamadı veya telefon geçersiz; güncel müşteri kaydı bekleniyor.")); continue; }
             SmsRecipient person = customer with { OfficeCode = receipt.OfficeCode, OfficeDescription = office };

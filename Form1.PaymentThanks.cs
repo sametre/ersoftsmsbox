@@ -34,11 +34,14 @@ public partial class Form1
         IReadOnlyList<PaymentReceipt> fresh = await ReadPaymentReceiptsAsync(database, source,
             new FinanceFilter(null, null, PaymentId: id, ReadAll: true), token);
         PaymentReceipt? receipt = fresh.SingleOrDefault(row => row.Id == id);
-        return receipt is { CanThank: true, Completed: true, Returned: false } && receipt.CustomerCode == message.CustomerCode
+        bool matches=receipt is { CanThank: true, Completed: true, Returned: false } && receipt.CustomerCode == message.CustomerCode
             && receipt.OfficeCode == message.OfficeCode && receipt.Amount == message.PaymentAmount
             && receipt.Currency == message.PaymentCurrency && receipt.Time == message.PaymentDateAtSend
             && (receipt.DocumentNumber.Length > 0 ? receipt.DocumentNumber : receipt.PaymentNumber) == message.PaymentDocument
             && receipt.EventKey(source) == message.PaymentEventId;
+        if(!matches)return false;
+        return !ErSoftDatabaseSetup.IsTarget(database.Database)
+            || (await repository.ResolvePaymentContactAsync(database,message.CustomerCode,token)).Contact?.Phone==message.Phone;
     }
 
     private async Task<bool> ValidateOutgoingFinanceAsync(SmsOutgoing message,CancellationToken token)

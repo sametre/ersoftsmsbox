@@ -23,6 +23,7 @@ public class Form1Tests
         ("PhoneBook", "officesPanel"), ("SentSms", "officesPanel"), ("SentMessages", "officesPanel"),
         ("DatabaseSettings", "databasePanel"), ("ConnectionSettings", "apiSettingsPanel"),
         ("EyfelSoft", "integrationsPanel"), ("ApplicationSettings", "applicationSettingsPanel"),
+        ("TemplateTests", "templateTestsPanel"),("PaymentTracking","paymentTrackingPanel"),
         ("AppUpdate", "updatePanel"), ("DeliveryReports", "deliveryReportsPanel")
     ];
 
@@ -145,7 +146,7 @@ public class Form1Tests
     private static void AssertWorkspace(Form1 form, string? panel, string context)
     {
         string[] panels = ["dashboardPanel", "officesPanel", "integrationsPanel", "databasePanel", "apiSettingsPanel", "updatePanel",
-            "deliveryReportsPanel", "applicationSettingsPanel"];
+            "deliveryReportsPanel", "applicationSettingsPanel","templateTestsPanel","paymentTrackingPanel"];
         string[] visible = panels.Where(name => form.Controls.Find(name, true).Single().Visible).ToArray();
         Assert.That(visible, Is.EqualTo(panel is null ? Array.Empty<string>() : new[] { panel }), context);
     }

@@ -6,7 +6,7 @@ namespace ERSoftSMSBox.Data;
 internal sealed record PaymentLease(Guid PaymentId,Guid Token);
 internal sealed record PaymentQueueStatus(int Sent,int Waiting,int Review,string Detail);
 
-internal sealed class PaymentNotificationQueue
+internal sealed partial class PaymentNotificationQueue
 {
     internal async Task<PaymentQueueStatus> ReadStatusAsync(DatabaseSettings settings,string scope,CancellationToken token)
     {
@@ -38,8 +38,8 @@ internal sealed class PaymentNotificationQueue
             EXEC @lock=sys.sp_getapplock @Resource=@Scope,@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=0;
             IF @lock>=0
             BEGIN
-                INSERT app.PaymentNotification(SourceScope,PaymentHeaderID)
-                SELECT TOP(500) @Scope,h.PaymentHeaderID FROM dbo.trPaymentHeader h
+                INSERT app.PaymentNotification(SourceScope,PaymentHeaderID,EligibilityVersion)
+                SELECT TOP(500) @Scope,h.PaymentHeaderID,2 FROM dbo.trPaymentHeader h
                 WHERE h.CurrAccTypeCode=4 AND h.CreatedDate>=@Since
                     AND NOT EXISTS(SELECT 1 FROM app.PaymentNotification q WHERE q.SourceScope=@Scope AND q.PaymentHeaderID=h.PaymentHeaderID)
                 ORDER BY h.CreatedDate,h.PaymentHeaderID;

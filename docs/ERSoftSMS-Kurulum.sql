@@ -199,7 +199,11 @@ BEGIN
         LEFT JOIN [EVDUNYASI].dbo.cdCommunicationType t ON t.CommunicationTypeCode=p.CommunicationTypeCode
         OUTER APPLY (SELECT MIN(NULLIF(x.CommunicationTypeDescription,N'')) AS Description
             FROM [EVDUNYASI].dbo.cdCommunicationTypeDesc x WHERE x.CommunicationTypeCode=p.CommunicationTypeCode AND x.LangCode=N'TR') d
-        WHERE (p.ContactID IS NULL OR p.ContactID='00000000-0000-0000-0000-000000000000')
+        WHERE (p.ContactID IS NULL OR p.ContactID='00000000-0000-0000-0000-000000000000'
+            OR EXISTS(SELECT 1 FROM [EVDUNYASI].dbo.prCurrAccDefault z WHERE z.CurrAccTypeCode=p.CurrAccTypeCode AND z.CurrAccCode=p.CurrAccCode
+                AND (z.ContactID IS NULL OR z.ContactID='00000000-0000-0000-0000-000000000000')
+                AND (z.SubCurrAccID IS NULL OR z.SubCurrAccID='00000000-0000-0000-0000-000000000000')
+                AND (z.CommunicationID=p.CommunicationID OR z.PersonalMobileID=p.CommunicationID OR z.BusinessMobileID=p.CommunicationID)))
           AND (p.SubCurrAccID IS NULL OR p.SubCurrAccID='00000000-0000-0000-0000-000000000000');
         CREATE UNIQUE CLUSTERED INDEX IX_StageCommunication ON #Communications(CompanyCode,CommunicationID);
 

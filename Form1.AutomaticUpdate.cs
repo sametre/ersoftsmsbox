@@ -125,7 +125,7 @@ public partial class Form1
     private string? UpdateWaitReason()
     {
         if (smsSending || apiTestInProgress || reminderBusy) return "Güncelleme hazır. Devam eden SMS gönderimi tamamlanınca otomatik kurulacak.";
-        if (officeBusy || databaseBusy || databaseCacheBusy || financeCacheBusy || settingsSaving || apiSettingsBusy || integrationBusy || deliveryBusy || !templateSave.Enabled)
+        if (officeBusy || databaseBusy || databaseCacheBusy || financeCacheBusy || settingsSaving || templateTestsBusy || paymentTrackingBusy || apiSettingsBusy || integrationBusy || deliveryBusy || !templateSave.Enabled)
             return "Güncelleme hazır. Devam eden işlem veya kayıt işlemi bekleniyor.";
         if (Application.OpenForms.Cast<Form>().Any(form=>form!=this && form.Modal)) return "Güncelleme hazır. Açık düzenleme penceresi kapandığında otomatik kurulacak.";
         if (templateChangesPending || settingsChangesPending || apiSettingsDirty || integrationDirty || databaseChangesPending)

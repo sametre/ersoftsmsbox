@@ -80,7 +80,6 @@ public partial class Form1 : RibbonForm
         BarButtonItem contactsButton = AddButton(ribbon, officesGroup, "Customers", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "PhoneBook", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "SentSms", OfficesButtonClick);
-        AddButton(ribbon, officesGroup, "AccountMovements", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "DatabaseSettings", DatabaseButtonClick);
 
         RibbonPageGroup reportsGroup = AddPage(ribbon, "ReportsPage", "ReportsGroup");
@@ -193,6 +192,7 @@ public partial class Form1 : RibbonForm
         contentHost.Controls.Add(CreateUpdatePanel());
         contentHost.Controls.Add(CreateDeliveryReportsPanel());
         contentHost.Controls.Add(CreateDashboardPanel());
+        contentHost.Controls.Add(CreateApplicationSettingsPanel());
         layout.Controls.Add(contentHost, 0, 3);
         workspace.Controls.Add(layout);
 
@@ -335,14 +335,14 @@ public partial class Form1 : RibbonForm
         SelectRibbonPage(key switch
         {
             "NewSms" or "BulkSms" or "Templates" => "SmsPage",
-            "Offices" or "Customers" or "PhoneBook" or "SentSms" or "DatabaseSettings" or "AccountMovements" => "OfficesPage",
+            "Offices" or "Customers" or "PhoneBook" or "SentSms" or "DatabaseSettings" => "OfficesPage",
             "SentMessages" or "DeliveryReports" => "ReportsPage",
             "ConnectionSettings" or "ApplicationSettings" or "AppUpdate" => "SettingsPage",
             _ => key
         });
         switch (key)
         {
-            case "Offices" or "Customers" or "PhoneBook" or "SentSms" or "Templates" or "NewSms" or "BulkSms" or "AccountMovements":
+            case "Offices" or "Customers" or "PhoneBook" or "SentSms" or "Templates" or "NewSms" or "BulkSms":
                 ShowOffices(key);
                 return;
             case "SentMessages":
@@ -355,18 +355,7 @@ public partial class Form1 : RibbonForm
                 ShowApiSettings();
                 return;
             case "ApplicationSettings":
-                ActivateWorkspace(null);
-                sectionTitle.Text = GetText(key);
-                sectionDescription.Text = GetText(key + "Hint");
-                statusText.Caption = GetText(key);
-                using (ReminderSettingsDialog dialog = new())
-                {
-                    if (dialog.ShowDialog(this) == DialogResult.OK)
-                    {
-                        StartAutomaticReminders();
-                        if (ConnectDatabaseOnStartup) _ = ConfigureContinuousRunAsync();
-                    }
-                }
+                ShowApplicationSettings();
                 return;
             case "DeliveryReports":
                 ShowDeliveryReports();
@@ -406,8 +395,9 @@ public partial class Form1 : RibbonForm
         if (page != updatePanel) HideUpdate();
         if (page != deliveryPanel) HideDeliveryReports();
         if (page != dashboardPanel) HideDashboard();
+        if (page != applicationSettingsPanel) applicationSettingsPanel.Visible=false;
         quickActions.Visible = false;
-        UseCompactHeader(page == officesPanel || page == deliveryPanel);
+        UseCompactHeader(page == officesPanel || page == deliveryPanel || page==applicationSettingsPanel);
         if (page is not null)
         {
             page.Visible = true;

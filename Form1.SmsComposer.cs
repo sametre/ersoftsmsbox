@@ -116,7 +116,7 @@ public partial class Form1
         AddColumn(composer.View, nameof(SmsRecipient.Phone), "DatabasePhone").Width = 120;
         AddColumn(composer.View, nameof(SmsRecipient.CustomerCode), "DatabaseCustomerCode");
         AddColumn(composer.View, nameof(SmsRecipient.OfficeDescription), "DatabaseOffice").Width = 150;
-        AddColumn(composer.View, nameof(SmsRecipient.Debt), "DatabaseDebt", "n2");
+        AddColumn(composer.View, nameof(SmsRecipient.DisplayDebt), "DatabaseDebt", "n2");
         AddColumn(composer.View, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
         AddColumn(composer.View, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
         AddColumn(composer.View, nameof(SmsRecipient.DaysOverdue), "CustomerDaysOverdue", "n0");
@@ -138,7 +138,7 @@ public partial class Form1
             composer.SelectAll.ToolTip = GetText("BulkSelectPageTip");
         }
 
-        // Service line: which SMS provider and which Nebim/BBSoft database this screen uses.
+        // Service line: which SMS provider and which EVDUNYASI database this screen uses.
         composer.ServiceStatus.Name = prefix + "ServiceStatus";
         composer.ServiceStatus.AutoSizeMode = LabelAutoSizeMode.Vertical;
         composer.ServiceStatus.Appearance.FontStyleDelta = FontStyle.Bold;
@@ -426,7 +426,7 @@ public partial class Form1
         foreach (MessageCategory category in MessageCategory.WithTemplates)
         {
             string text = templates.TryGetValue(category.Key, out string? saved) ? saved : MessageTemplateStore.DefaultFor(category);
-            if (text.Length == 0) continue;
+            if (text.Length == 0 || category.Key=="PaymentThanks") continue;
             choices.Add(new TemplateChoice(PlanTemplates.CategoryKey(category), IntegrationText.Format("TemplateChoiceCategory", category.Name), text));
         }
         choices.AddRange(customTemplates.Select(template => new TemplateChoice(PlanTemplates.CustomKey(template.Name),

@@ -80,7 +80,7 @@ public class TablePagingTests
     [Test]
     public void EveryCustomerCanBeReachedPageByPageAndChecksStayAcrossPages()
     {
-        DatabaseSettings database = new("test", "BBSoft");
+        DatabaseSettings database = new("test", "EskiKaynak");
         List<SmsRecipient> customers = Enumerable.Range(1, 2350).Select(number => new SmsRecipient($"C{number:0000}", $"Müşteri {number:0000}",
             "01", "Merkez", "0532" + number.ToString("0000000"), 100, null)).ToList();
         List<CustomerPageRequest> requests = [];

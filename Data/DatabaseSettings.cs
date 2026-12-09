@@ -9,9 +9,9 @@ namespace ERSoftSMSBox.Data;
 /// </summary>
 internal sealed record DatabaseSettings(
     string Server = "", string Database = "ERSoftSMS", string UserName = "", string Password = "",
-    bool WindowsAuthentication = true, bool TrustServerCertificate = false, string OfficeCode = "")
+    bool WindowsAuthentication = true, bool TrustServerCertificate = false, string OfficeCode = "", string PreviousDatabase = "")
 {
-    /// <summary>BBSoft's <c>MAX QUERY TIME</c>, in seconds.</summary>
+    /// <summary>Maximum duration of a background data refresh.</summary>
     internal const int QueryTimeoutSeconds = 300;
 
     internal string CreateConnectionString()

@@ -1,0 +1,12 @@
+ERSoftSMSBox 1.0.29 — Hızlı listeler ve sürekli ödeme takibi
+
+- BBSoft bağlantı, sorgu ve INI aktarım kodları kaldırıldı. Uygulama kendi ERSoftSMS veritabanını kullanır; kaynak EVDUNYASI tablolarına yazmaz. Cari Hareketler ekranı kaldırıldı.
+- Müşteri, ofis, arama ve sayfalama sorguları yerel indeksli finans özetlerini kullanır. Müşteri/telefon/ofis verileri dakikada bir, finans özeti beş dakikada bir arka planda yenilenir. İlk özet hazırlanana kadar tutarlar boş gösterilir. Taksit SMS'inden hemen önce ilgili müşterinin gerçek kalan tutarı tekrar doğrulanır.
+- Ayarlar > Uygulama Ayarları içine ödeme sonrası teşekkür özelliği eklendi. Ayrı form gerekmez. Şablonu seçip Kaydet yeterlidir. Tamamlanmış yeni tahsilatlar, genel müşteri bakiyesinden ve günlük gönderim saatlerinden bağımsız izlenir. SMS servisinin açık olması gerekir.
+- Ödemeler ERSoftSMS içinde kalıcı kuyruğa alınır. Tamamlanmamış fiş veya eksik telefon bekletilir; güncel bilgi geldiğinde tekrar değerlendirilir. Aynı ödeme yeniden gönderilmez. Sonucu belirsiz gönderimler otomatik tekrarlanmaz. Ayarlarda bekleme ve servis sonucu açıklaması gösterilir.
+- Uzun otomatik toplu gönderimlerde ödeme kuyruğu her 50 mesajlık bölümden sonra da kontrol edilir. Telefon aktarımı SMS gönderimi sırasında devam eder; yeni ödemeler bütün günlük listenin bitmesini beklemez.
+- Nebim'deki GSM iletişim türleri 6, 7 ve 8 de telefon eşleştirmesinde kullanılır. Ham kaynak izinleri korunur; iletişim engeli, gerekli telefon doğrulaması ve ortak numara kontrolü uygulanır.
+- Günlük hatırlatmalara avukat takibi ve icra müşterileri için ayrı seçimler ve sabit düzenlenebilir şablonlar eklendi. Güncel durum kodları 2=avukat ve 4=icra olarak ayrılır; tamamlanmış ödeme/iptal sonuçları aktif hukuki takipten çıkarılır.
+- Hatırlatmada toplam cari bakiye yerine yalnız vadesi geçmiş taksitlerin kalan tutarı kullanılır. Günlük hatırlatma aynı takvim gününde aynı cari veya telefon için tekrarlanmaz. Şablonlara özel kayıtlı tarih/aralık kuralları korunur.
+- Günlük hatırlatma, toplu zamanlı planlar ve ödeme teşekkürü ayrı ayrı açılıp kapatılabilir. Windows ile başlatma seçeneği korunur. Program, Windows oturumu ve bağlantılar açıkken arka planda çalışır.
+- Mevcut ERSoftSMS şeması bağlantı sırasında otomatik yükseltilir. Windows kimlik doğrulaması, kaydedilmiş şablonlar ve gönderim kayıtları korunur. Yeni ödeme takibi ilk etkinleştirme anından başlar; eski ödemelere topluca teşekkür göndermez.

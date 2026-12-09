@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -271,11 +271,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseWindows" xml:space="preserve"><value>Windows hesabını kullan</value></data>
   <data name="DatabaseSecurity" xml:space="preserve"><value>Bağlantı güvenliği</value></data>
   <data name="DatabaseTrustCertificate" xml:space="preserve"><value>Sunucu sertifikasına güven (şifreleme isteyen sunucular için)</value></data>
-  <data name="DatabaseTrustCertificateHelp" xml:space="preserve"><value>BBSoft gibi şifreleme zorunlu tutulmaz. Sunucu şifreleme isterse ve sertifikası geçersizse bu seçeneği açın.</value></data>
-  <data name="DatabaseImport" xml:space="preserve"><value>Ayarlar.INI'den Al</value></data>
-  <data name="DatabaseImportFilter" xml:space="preserve"><value>INI dosyaları (*.ini)|*.ini|Tüm dosyalar (*.*)|*.*</value></data>
-  <data name="DatabaseImported" xml:space="preserve"><value>{0} dosyasından BBSoft bağlantı ayarları alındı (SabitlerDizini tanımlıysa [SQL] bölümü oradaki Ayarlar.INI'den okundu). Bağlan ile doğrulayıp Kaydet ile saklayın.</value></data>
-  <data name="DatabaseImportInvalid" xml:space="preserve"><value>Seçilen dosya BBSoft Ayarlar.INI biçiminde değil ([SQL] bölümü bulunamadı) veya okunamadı.</value></data>
+  <data name="DatabaseTrustCertificateHelp" xml:space="preserve"><value>Bağlantıda şifreleme zorunlu tutulmaz. Sunucu şifreleme isterse ve sertifikası geçersizse bu seçeneği açın.</value></data>
   <data name="DatabaseConnect" xml:space="preserve"><value>Bağlan</value></data>
   <data name="DatabaseSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="DatabaseRead" xml:space="preserve"><value>Listele</value></data>
@@ -334,17 +330,10 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="CustomerPhoneCount" xml:space="preserve"><value>Tel. adedi</value></data>
   <data name="CustomerDaysOverdue" xml:space="preserve"><value>Geçen gün</value></data>
   <data name="CustomerDueBucket" xml:space="preserve"><value>Vade aralığı</value></data>
-  <data name="CustomerStage" xml:space="preserve"><value>Mesaj aşaması</value></data>
   <data name="CustomerLastPaymentDate" xml:space="preserve"><value>Son ödeme tarihi</value></data>
   <data name="CustomerDueDate" xml:space="preserve"><value>Vade tarihi</value></data>
   <data name="CustomerControlDate" xml:space="preserve"><value>Kontrol tarihi</value></data>
-  <data name="CustomerRecordedPaymentDate" xml:space="preserve"><value>Kayıtlı ödeme tarihi</value></data>
-  <data name="CustomerPaymentChanged" xml:space="preserve"><value>Kontrol tarihi değişmiş</value></data>
   <data name="CustomerLastReminderDate" xml:space="preserve"><value>Son hatırlatma</value></data>
-  <data name="CustomerReminderReferenceDate" xml:space="preserve"><value>Hatırlatma esas tarihi</value></data>
-  <data name="CustomerMessageCheck" xml:space="preserve"><value>Mesaj kontrolü gerekli</value></data>
-  <data name="CustomerReminderCheck" xml:space="preserve"><value>Borç/aşama kontrolü gerekli</value></data>
-  <data name="CustomerDateRule" xml:space="preserve"><value>Kontrol tarihi, son ödeme ile vade tarihinin büyük olanıdır. Eski 20.06.1965 işaret tarihi boş gösterilir. Kontrol bayrakları gönderim izni değildir; bu ekran kayıt veya SMS aşaması değiştirmez.</value></data>
   <data name="CustomerLegal" xml:space="preserve"><value>Avukatlık</value></data>
   <data name="CustomerBirthDate" xml:space="preserve"><value>Doğum tarihi</value></data>
   <data name="CustomerDaysToBirthday" xml:space="preserve"><value>Doğum gününe</value></data>
@@ -665,9 +654,6 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryAutomaticPayment" xml:space="preserve"><value>Otomatik ödeme/bakiye bildirimi</value></data>
   <data name="AutomaticPausedForTest" xml:space="preserve"><value>Test SMS'e öncelik verildi. Bu otomatik mesaj sonraki kontrolde değerlendirilecek.</value></data>
   <data name="ApiTestSending" xml:space="preserve"><value>Test SMS bekliyor / gönderiliyor…</value></data>
-  <data name="AccountMovements" xml:space="preserve"><value>Cari Hareketler</value></data>
-  <data name="AccountMovementsHint" xml:space="preserve"><value>Nebim cari borç/alacak hareketlerini, ödeme fişlerini ve teşekkür SMS durumunu gösterir.</value></data>
-  <data name="AccountMovementsDescription" xml:space="preserve"><value>Nebim veritabanından cari hareketleri ve ödeme fişlerini görüntüleyin. Yeni tamamlanan tahsilatlar için otomatik teşekkür planı oluşturabilirsiniz.</value></data>
   <data name="FinanceDatabase" xml:space="preserve"><value>Nebim veritabanı</value></data>
   <data name="FinanceCustomer" xml:space="preserve"><value>Cari kodu</value></data>
   <data name="FinanceKind" xml:space="preserve"><value>Kayıt türü</value></data>
@@ -689,4 +675,9 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryReceiptThanks" xml:space="preserve"><value>Ödeme fişine teşekkür</value></data>
   <data name="FinanceNote" xml:space="preserve"><value>Borç/alacak hareketi ile gerçek tahsilat ayrı gösterilir. Ödeme fişinde tamamlanma, iade bağlantısı, ödeme türü ve belge dövizi kontrol edilir. Geçmiş fişleri listelemek SMS göndermez; teşekkür planı kaydedildikten sonraki yeni ödemeleri izler.</value></data>
   <data name="DatabaseAutoSetup" xml:space="preserve"><value>Veritabanını Otomatik Ayarla</value></data>
+  <data name="CategoryLegalOverdue" xml:space="preserve"><value>Avukat takibinde · geciken taksit</value></data>
+  <data name="CategoryPaymentThanks" xml:space="preserve"><value>Ödeme sonrası teşekkür</value></data>
+  <data name="CategoryExecutionOverdue" xml:space="preserve"><value>İcra takibinde · geciken taksit</value></data>
+  <data name="FinanceUpdatedAt" xml:space="preserve"><value>Finansal veri güncellemesi (UTC)</value></data>
+  <data name="CollectionCaseStatus" xml:space="preserve"><value>Takip durumu</value></data>
 </root>

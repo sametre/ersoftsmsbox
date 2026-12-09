@@ -190,15 +190,13 @@ public class Form1SmsComposerTests
     [TestCase("customerGrid")]
     [TestCase("NewSmsGrid")]
     [TestCase("BulkSmsGrid")]
-    public void WhenCustomerScreenIsCreatedThenLegacyDateFieldsAreAvailable(string gridName)
+    public void CustomerScreensShowNativeFinancialAndCaseFields(string gridName)
     {
         using Form1 form = new();
         GridView view = (GridView)Find<GridControl>(form, gridName).MainView;
         string[] expected = [nameof(SmsRecipient.LastPaymentDate), nameof(SmsRecipient.DueDate),
-            nameof(SmsRecipient.ReferenceDate), nameof(SmsRecipient.RecordedPaymentDate),
-            nameof(SmsRecipient.PaymentDateChanged), nameof(SmsRecipient.LastReminderDate),
-            nameof(SmsRecipient.ReminderReferenceDate), nameof(SmsRecipient.HasMessageStage),
-            nameof(SmsRecipient.NeedsReminderCheck)];
+            nameof(SmsRecipient.OverdueAmount), nameof(SmsRecipient.OverdueCurrency),
+            nameof(SmsRecipient.DisplayDebt), nameof(SmsRecipient.CaseStatus), nameof(SmsRecipient.FinanceUpdatedAt)];
 
         IEnumerable<string> fields = view.Columns.Cast<DevExpress.XtraGrid.Columns.GridColumn>().Select(column => column.FieldName);
 

@@ -33,7 +33,7 @@ namespace ERSoftSMSBox
                     return;
                 }
             }
-            // The installed app reconnects to the saved Nebim/BBSoft database and uses the built-in Eyfelsoft SMS service.
+            // The installed app reconnects to the saved EVDUNYASI database and uses the built-in Eyfelsoft SMS service.
             using Form1 main=new() { ConnectDatabaseOnStartup = true, StartInBackground = background, ShowInTaskbar = !background };
             main.Shown += (_,_)=>ContinuousRunSupport.ResumeAfterUpdate();
             Application.Run(main);

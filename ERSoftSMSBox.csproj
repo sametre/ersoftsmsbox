@@ -13,14 +13,16 @@
     <Product>ERSoftSMSBox</Product>
     <Copyright>Copyright © 2024 ERSoft</Copyright>
     <Description>ERSoft SMS Yönetim Paneli</Description>
-    <Version>1.0.28</Version>
-    <AssemblyVersion>1.0.28.0</AssemblyVersion>
-    <FileVersion>1.0.28.0</FileVersion>
+    <Version>1.0.29</Version>
+    <AssemblyVersion>1.0.29.0</AssemblyVersion>
+    <FileVersion>1.0.29.0</FileVersion>
     <NeutralResourcesLanguage>tr-TR</NeutralResourcesLanguage>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="docs\ERSoftSMS-Kurulum.sql" LogicalName="ERSoftSMSBox.DatabaseSetup.sql" />
+    <EmbeddedResource Include="docs\ERSoftSMS-Hizli-Veri.sql" LogicalName="ERSoftSMSBox.FastData.sql" />
+    <EmbeddedResource Include="docs\ERSoftSMS-Senkronizasyon.sql" LogicalName="ERSoftSMSBox.Sync.sql" />
     <None Include="ERSoftSMSBox.Tests\ERSoftSMSBox.Tests.csproj" />
     <None Include="obj\ShellSmokeTests\ShellSmokeTests.csproj" />
   </ItemGroup>

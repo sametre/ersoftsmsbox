@@ -15,7 +15,7 @@ namespace ERSoftSMSBox.Tests;
 [TestFixture, Apartment(ApartmentState.STA), NonParallelizable]
 public class BulkPagingTests
 {
-    private readonly DatabaseSettings database = new("test", "BBSoft");
+    private readonly DatabaseSettings database = new("test", "EskiKaynak");
     private List<SmsRecipient> customers = [];
     private readonly List<(CustomerFilter Filter, CustomerPageRequest Page)> requests = [];
     private static T Find<T>(Control root, string name) where T : Control => (T)root.Controls.Find(name, true).Single();

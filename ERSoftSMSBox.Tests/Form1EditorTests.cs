@@ -184,6 +184,8 @@ public class Form1EditorTests
     {
         File.WriteAllText(CustomPath, """[{"Name":"Vade","Text":"Vade metni {AdSoyad}"}]""");
         AutomaticSmsPlanStore plans = new(Path.Combine(directory, "automatic-sms-plans.json"));
+        ReminderSettingsStore preferences=new(Path.Combine(directory,"reminder-settings.json"));
+        preferences.SaveAsync(new(){PaymentThanksTemplateKey="Custom:Vade"}).GetAwaiter().GetResult();
         plans.SaveAsync([new AutomaticSmsPlan { Name = "Vade planı", DatabaseScope = "db", Template = "Vade metni {AdSoyad}", TemplateKey = "Custom:Vade" },
             new AutomaticSmsPlan { Name = "Serbest", DatabaseScope = "db", Template = "Serbest {AdSoyad}" }]).GetAwaiter().GetResult();
         using Form1 form = Open("Templates");
@@ -199,10 +201,12 @@ public class Form1EditorTests
         Find<TextEdit>(form, "templateName").Text = "Vade hatırlatma";
         Find<SimpleButton>(form, "templateSave").PerformClick();
         PumpUntil(() => plans.LoadAsync().GetAwaiter().GetResult()[0].TemplateKey == "Custom:Vade hatırlatma");
+        PumpUntil(()=>Find<SimpleButton>(form,"templateSave").Enabled);
 
         Assert.Multiple(() =>
         {
             Assert.That(plans.LoadAsync().GetAwaiter().GetResult()[1].TemplateKey, Is.Null);
+            Assert.That(preferences.LoadAsync().GetAwaiter().GetResult().PaymentThanksTemplateKey,Is.EqualTo("Custom:Vade hatırlatma"));
             Assert.That(picker.SelectedItem?.ToString(), Is.EqualTo("Şablonum: Vade hatırlatma"));
             Assert.That(Find<MemoEdit>(form, "NewSmsMessage").Text, Is.EqualTo("Vade metni {AdSoyad}"));
             Assert.That(Find<Control>(form, "statusTemplates").Text, Is.EqualTo("Şablonlar kaydedildi."));

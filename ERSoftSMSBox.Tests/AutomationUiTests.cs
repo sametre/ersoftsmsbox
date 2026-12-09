@@ -28,6 +28,33 @@ public class AutomationUiTests
     }
 
     [Test]
+    public void PaymentAndDailySettingsAreInlineAndHaveFixedEditableTemplates()
+    {
+        string directory=Path.Combine(Path.GetTempPath(),"ERSoftSettingsUi",Guid.NewGuid().ToString("N"));
+        using Form1 form=new();
+        form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory,"templates.json")),new CustomTemplateStore(Path.Combine(directory,"custom.json")));
+        form.Show();form.Ribbon.Items["ApplicationSettings"].PerformClick();
+        Wait(()=>Find<ComboBoxEdit>(form,"settingsThanksTemplate").Properties.Items.Count>0&&Find<SimpleButton>(form,"settingsSave").Enabled);
+        Assert.That(Find<Control>(form,"applicationSettingsPanel").Visible,Is.True);
+        Assert.That(Find<CheckEdit>(form,"settingsPaymentThanks").Checked,Is.True);
+        Assert.That(form.Ribbon.Items.Cast<DevExpress.XtraBars.BarItem>().Any(item=>item.Name=="AccountMovements"),Is.False);
+        Assert.That(Application.OpenForms.Cast<Form>().Count(f=>f.Owner==form),Is.Zero);
+        Assert.That(Find<TimeEdit>(form,"settingsDueFrom").Text,Is.EqualTo("10:00"));
+        Assert.That(Find<TimeEdit>(form,"settingsDueTo").Text,Is.EqualTo("18:00"));
+        SaveImage(form,"settings-payment-daily.png");
+        Find<CheckEdit>(form,"settingsPaymentThanks").Checked=false;
+        Find<CheckEdit>(form,"settingsDailyDue").Checked=true;
+        Find<CheckEdit>(form,"settingsPeriodic").Checked=false;
+        Find<SimpleButton>(form,"settingsSave").PerformClick();
+        Wait(()=>Find<SimpleButton>(form,"settingsSave").Enabled);
+        var saved=new ReminderSettingsStore(Path.Combine(directory,"reminder-settings.json")).LoadAsync().GetAwaiter().GetResult();
+        Assert.That(saved.Enabled,Is.True);Assert.That(saved.RepeatDays,Is.EqualTo(1));
+        Assert.That(saved.PeriodicPlansEnabled,Is.False);Assert.That(saved.PaymentThanksEnabled,Is.False);
+        var templates=new MessageTemplateStore(Path.Combine(directory,"templates.json")).LoadAsync().GetAwaiter().GetResult();
+        Assert.That(templates.Keys,Is.SupersetOf(new[]{"PaymentThanks","LegalOverdue","ExecutionOverdue"}));
+    }
+
+    [Test]
     public void DashboardShowsNamedOutcomeTilesAndMainWindowHasOnlyMinimize()
     {
         using Form1 form = new();
@@ -117,25 +144,6 @@ public class AutomationUiTests
 
         Find<System.Windows.Forms.ComboBox>(dialog, "automaticPlanTemplate").SelectedIndex = 0;
         Assert.That(Find<MemoEdit>(dialog, "automaticPlanMessage").Properties.ReadOnly, Is.False);
-    }
-
-    [Test]
-    public void ApplicationSettingsCanDisableAutomaticSendingWithoutLosingOtherPreferences()
-    {
-        string file = Path.Combine(Path.GetTempPath(), "ERSoftAutomationUi", Guid.NewGuid().ToString("N"), "settings.json");
-        ReminderSettingsStore store = new(file);
-        store.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false, RepeatDays = 7, StartWithWindows = false }).GetAwaiter().GetResult();
-        using ReminderSettingsDialog dialog = new(store);
-        dialog.Show();
-        Wait(() => Find<Button>(dialog, "reminderSettingsSave").Enabled);
-        Find<CheckBox>(dialog, "reminderEnabled").Checked = false;
-        Find<Button>(dialog, "reminderSettingsSave").PerformClick();
-        Wait(() => dialog.DialogResult == DialogResult.OK);
-        ReminderSettings actual = store.LoadAsync().GetAwaiter().GetResult();
-        Assert.That(actual.Enabled, Is.False);
-        Assert.That(actual.DueRemindersEnabled, Is.False);
-        Assert.That(actual.StartWithWindows, Is.False);
-        Assert.That(actual.RepeatDays, Is.EqualTo(7));
     }
 
     [Test]

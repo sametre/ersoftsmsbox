@@ -146,7 +146,7 @@ public partial class Form1
     private SmsOutgoing ToOutgoing(SmsDraft draft)
         => new(draft.CustomerCode, draft.Recipient?.FullName ?? "", draft.Recipient?.OfficeCode ?? "",
             draft.Recipient?.OfficeDescription ?? "", draft.Phone, draft.Text,
-            BalanceAtSend: draft.Recipient?.Debt, PaymentDateAtSend: draft.Recipient?.LastPaymentDate,
+            BalanceAtSend: draft.Recipient?.BalanceVerified==true ? draft.Recipient.Debt : null, PaymentDateAtSend: draft.Recipient?.LastPaymentDate,
             OverdueAmount:draft.Recipient?.UseOverdueAmount==true ? draft.Recipient.OverdueAmount : null,OverdueCurrency:draft.Recipient?.OverdueCurrency ?? "",
             PaymentSourceDatabase:draft.Recipient?.UseOverdueAmount==true ? screenSettings?.NebimDatabase ?? "" : "");
 

@@ -22,7 +22,6 @@ public partial class Form1
             ("ImportContacts", "svgimages/scheduling/import.svg"),
             ("SentMessages", "svgimages/outlook%20inspired/glyph_mail.svg"),
             ("DeliveryReports", "svgimages/icon%20builder/business_report.svg"),
-            ("AccountMovements", "svgimages/icon%20builder/business_report.svg"),
             ("ConnectionSettings", "svgimages/dashboards/editconnection.svg"),
             ("DatabaseSettings", "svgimages/dashboards/servermode.svg"),
             ("Offices", "svgimages/icon%20builder/shopping_store.svg"),

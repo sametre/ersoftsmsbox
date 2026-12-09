@@ -26,8 +26,8 @@ internal sealed class DatabaseSettingsStore
         {
             DatabaseSettings settings=JsonSerializer.Deserialize<DatabaseSettings>(plain)
                 ?? throw new InvalidDataException(IntegrationText.Get("DatabaseStorageError"));
-            return string.Equals(settings.Database,"BBSoft",StringComparison.OrdinalIgnoreCase)
-                ? settings with { Database="ERSoftSMS",WindowsAuthentication=true,UserName="",Password="" } : settings;
+            return !ErSoftDatabaseSetup.IsTarget(settings.Database)
+                ? settings with { PreviousDatabase=settings.Database,Database="ERSoftSMS",WindowsAuthentication=true,UserName="",Password="" } : settings;
         }
         finally
         {

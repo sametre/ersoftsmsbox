@@ -106,7 +106,7 @@ public partial class Form1
             Messaging.ReminderSettings settings = await reminderStore.LoadAsync();
             await ContinuousRunSupport.ConfigureAsync(settings.StartWithWindows, Application.ExecutablePath);
             if (IsDisposed) return;
-            ContinuousRunSupport.PreventSleep(settings.Enabled);
+            ContinuousRunSupport.PreventSleep(settings.Enabled||settings.PaymentThanksEnabled);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
             or System.Security.SecurityException or System.Text.Json.JsonException or ArgumentException)

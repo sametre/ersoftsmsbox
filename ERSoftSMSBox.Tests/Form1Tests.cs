@@ -22,7 +22,7 @@ public class Form1Tests
         ("Templates", "officesPanel"), ("Offices", "officesPanel"), ("Customers", "officesPanel"),
         ("PhoneBook", "officesPanel"), ("SentSms", "officesPanel"), ("SentMessages", "officesPanel"),
         ("DatabaseSettings", "databasePanel"), ("ConnectionSettings", "apiSettingsPanel"),
-        ("EyfelSoft", "integrationsPanel"),
+        ("EyfelSoft", "integrationsPanel"), ("ApplicationSettings", "applicationSettingsPanel"),
         ("AppUpdate", "updatePanel"), ("DeliveryReports", "deliveryReportsPanel")
     ];
 
@@ -83,26 +83,16 @@ public class Form1Tests
     }
 
     [Test]
-    public void WhenApplicationSettingsDialogClosesThenPreviousModuleDoesNotRemainOnSettingsPage()
+    public void ApplicationSettingsOpensInsideTheMainWindow()
     {
         using Form1 form = new();
         form.Show();
         form.Ribbon.Items["Customers"].PerformClick();
-        using System.Windows.Forms.Timer closeDialog = new() { Interval = 50 };
-        closeDialog.Tick += (_, _) =>
-        {
-            ReminderSettingsDialog? dialog = Application.OpenForms.OfType<ReminderSettingsDialog>().FirstOrDefault();
-            if (dialog is null) return;
-            closeDialog.Stop();
-            dialog.Close();
-        };
-        closeDialog.Start();
-
         form.Ribbon.Items["ApplicationSettings"].PerformClick();
         UiTestPump.DoEvents();
 
         Assert.That(form.Ribbon.SelectedPage.Name, Is.EqualTo("SettingsPage"));
-        AssertWorkspace(form, null, "ApplicationSettings");
+        AssertWorkspace(form, "applicationSettingsPanel", "ApplicationSettings");
     }
 
     [TestCase("HomePage", "dashboardPanel", null)]
@@ -155,7 +145,7 @@ public class Form1Tests
     private static void AssertWorkspace(Form1 form, string? panel, string context)
     {
         string[] panels = ["dashboardPanel", "officesPanel", "integrationsPanel", "databasePanel", "apiSettingsPanel", "updatePanel",
-            "deliveryReportsPanel"];
+            "deliveryReportsPanel", "applicationSettingsPanel"];
         string[] visible = panels.Where(name => form.Controls.Find(name, true).Single().Visible).ToArray();
         Assert.That(visible, Is.EqualTo(panel is null ? Array.Empty<string>() : new[] { panel }), context);
     }

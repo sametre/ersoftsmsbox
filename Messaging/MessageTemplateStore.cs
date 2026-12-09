@@ -5,7 +5,7 @@ namespace ERSoftSMSBox.Messaging;
 
 /// <summary>
 /// Stores one SMS template per message category in %LocalAppData%\ERSoftSMSBox\templates.json.
-/// Defaults follow the wording of the legacy BBSoft reminder.
+/// Defaults follow the wording of the saved reminder.
 /// </summary>
 public sealed class MessageTemplateStore
 {
@@ -38,6 +38,9 @@ public sealed class MessageTemplateStore
     public static string DefaultFor(MessageCategory category)
     {
         ArgumentNullException.ThrowIfNull(category);
+        if(category.Key=="PaymentThanks")return PaymentThanksPlanner.DefaultTemplate;
+        if(category.Key=="LegalOverdue")return "Sayın {AdSoyad}, {Ofis} kaydınızda avukat takibindeki geciken taksit tutarı {GecikenTaksitTutari} {TaksitParaBirimi} olarak görünmektedir. Bilgi ve ödeme için mağazamızla iletişime geçebilirsiniz.";
+        if(category.Key=="ExecutionOverdue")return "Sayın {AdSoyad}, {Ofis} kaydınızda icra takibindeki geciken taksit tutarı {GecikenTaksitTutari} {TaksitParaBirimi} olarak görünmektedir. Güncel ödeme bilgisi için mağazamızla iletişime geçebilirsiniz.";
 
         return category.Kind switch
         {

@@ -55,7 +55,7 @@ public partial class Form1
         using AutomaticSmsPlanDialog dialog = new(automaticPlanStore, reminderStore, AutomationDatabaseScope(database),
             officeSummaries.Select(office => new OfficeOption(office.OfficeCode, office.OfficeDescription)).ToArray(),
             templateOverride ?? (initialMode == AutomaticSmsMode.PaymentThanks ? PaymentThanksPlanner.DefaultTemplate : bulkSms.Message.Text),
-            officeOverride ?? (initialMode == AutomaticSmsMode.PaymentThanks ? SelectedOfficeCode(financeOffice) : SelectedOfficeCode(bulkSms.Office)),
+            officeOverride ?? SelectedOfficeCode(bulkSms.Office),
             initialMode == AutomaticSmsMode.PaymentThanks ? "AllCustomers" : category,
             paymentSource ?? screenSettings?.NebimDatabase ?? "", (source, token) => GetReceiptStartAsync(database, source, token), initialMode,
             templateOptions: templateOptions,
@@ -74,7 +74,7 @@ public partial class Form1
             if (IsDisposed) return;
             string? scope = connectedDatabase is { } database ? AutomationDatabaseScope(database) : null;
             AutomaticSmsPlan[] active = plans.Where(plan => plan.Enabled && plan.DatabaseScope == scope).ToArray();
-            bulkAutomaticSummary.Text = settings.Enabled
+            bulkAutomaticSummary.Text = settings.Enabled&&settings.PeriodicPlansEnabled
                 ? active.Length == 0 ? GetText("AutomaticSmsInitial") : "Otomatik gönderim açık · " + string.Join("  |  ",
                     active.Select(plan => $"{plan.Name}: {AutomaticSmsPlanner.WindowText(plan)}"))
                 : GetText("AutomaticSmsOff");
@@ -102,6 +102,7 @@ public partial class Form1
     private async Task<bool> RunAutomaticBulkPlansAsync(DatabaseSettings database, IReadOnlyList<AutomaticSmsPlan> plans, CancellationToken token)
     {
         bool ran = false;
+        AutomaticSmsPlan? paymentFeature=plans.FirstOrDefault(plan=>plan.Id==PaymentFeatureId);
         foreach (AutomaticSmsPlan savedPlan in plans)
         {
             if (token.IsCancellationRequested || connectedDatabase != database || apiTestInProgress) break;
@@ -136,7 +137,7 @@ public partial class Form1
                 await reminderRuns.SaveAsync(run);
                 ran = true;
                 SmsSendService sender = new(apiSettingsProvider, apiSettingsHttpClient, smsLogStore) { Clock = AutomaticClock };
-                foreach (SmsOutgoing[] batch in prepared.Messages.Chunk(SmsSendService.MaxBatchSize))
+                foreach (SmsOutgoing[] batch in prepared.Messages.Chunk(AutomaticBatchSize))
                 {
                     if (token.IsCancellationRequested || connectedDatabase != database || apiTestInProgress || !AutomaticSmsPlanner.InWindow(plan, AutomaticClock())) break;
                     SmsSendPlan sendPlan = await sender.PlanAsync(batch, token);
@@ -148,6 +149,8 @@ public partial class Form1
                         Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
                     await reminderRuns.SaveAsync(run);
                     if (summary.LogFailed) throw new IOException(GetText("SmsLogWriteFailed"));
+                    if(paymentFeature is not null&&!token.IsCancellationRequested&&connectedDatabase==database)
+                        await RunPaymentFeatureQueueAsync(database,paymentFeature,token);
                 }
                 int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown - run.NotSent);
                 run = run with { Finished = AutomaticClock(),

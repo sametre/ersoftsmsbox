@@ -20,7 +20,6 @@ public partial class Form1
     private readonly TextEdit databaseOfficeCode = new();
     private readonly CheckEdit databaseWindows = new();
     private readonly CheckEdit databaseTrustCertificate = new();
-    private readonly SimpleButton databaseImport = new();
     private readonly SimpleButton databaseConnect = new();
     private readonly SimpleButton databaseSave = new();
     private readonly SimpleButton databaseAutoSetup = new();
@@ -33,9 +32,11 @@ public partial class Form1
     private System.Windows.Forms.Timer? databaseCacheTimer;
     private readonly CancellationTokenSource databaseCacheLifetime=new();
     private bool databaseCacheBusy;
+    private bool financeCacheBusy;
+    private string previousSourceDatabase="";
     private TableLayoutPanel? databaseFields;
     private DatabaseSettings? connectedDatabase;
-    private BBSoftScreenSettings? screenSettings;
+    private ErSoftSourceSettings? screenSettings;
     private IReadOnlyList<OfficeSummary> officeSummaries = [];
     private CancellationTokenSource? databaseOperation;
     // Navigation cancels databaseOperation; the startup connection must survive menu clicks.
@@ -85,14 +86,11 @@ public partial class Form1
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Anchor = AnchorStyles.Left | AnchorStyles.Right, WrapContents = true, TabIndex = 1
         };
-        ConfigureIntegrationButton(databaseImport, "databaseImport", "DatabaseImport", "ImportContacts", 0);
         ConfigureIntegrationButton(databaseConnect, "databaseConnect", "DatabaseConnect", "ConnectionSettings", 1);
         ConfigureIntegrationButton(databaseSave, "databaseSave", "DatabaseSave", "Ready", 2);
         ConfigureIntegrationButton(databaseCancel, "databaseCancel", "IntegrationCancel", "Exit", 3);
         ConfigureIntegrationButton(databaseAutoSetup,"databaseAutoSetup","DatabaseAutoSetup","ConnectionSettings",0);
         databaseAutoSetup.Click += DatabaseActionAsync;
-        databaseImport.Visible=false;
-        databaseImport.Click += ImportDatabaseSettings;
         databaseConnect.Click += DatabaseActionAsync;
         databaseSave.Click += DatabaseActionAsync;
         databaseCancel.Click += CancelDatabaseOperation;
@@ -192,13 +190,14 @@ public partial class Form1
 
     private DatabaseSettings ReadDatabaseSettings() => new(databaseServer.Text.Trim(), databaseName.Text.Trim(),
         databaseUser.Text.Trim(), databasePassword.Text, databaseWindows.Checked, databaseTrustCertificate.Checked,
-        databaseOfficeCode.Text.Trim());
+        databaseOfficeCode.Text.Trim(),previousSourceDatabase);
 
     private void PopulateDatabaseSettings(DatabaseSettings settings)
     {
         databasePopulating = true;
         try
         {
+            previousSourceDatabase=settings.PreviousDatabase;
             databaseServer.Text = settings.Server;
             databaseName.Text = settings.Database;
             databaseUser.Text = settings.UserName;
@@ -211,27 +210,6 @@ public partial class Form1
         {
             databasePopulating = false;
         }
-    }
-
-    private void ImportDatabaseSettings(object? sender, EventArgs e)
-    {
-        using OpenFileDialog dialog = new()
-        {
-            Title = GetText("DatabaseImport"), Filter = GetText("DatabaseImportFilter"), FileName = "Ayarlar.INI", CheckFileExists = true
-        };
-        if (dialog.ShowDialog(this) != DialogResult.OK)
-        {
-            return;
-        }
-        try
-        {
-            PopulateDatabaseSettings(BBSoftIniImporter.ReadFile(dialog.FileName, ReadDatabaseSettings()));
-            DatabaseProfileChanged(sender, e);
-            SetDatabaseMessage(IntegrationText.Format("DatabaseImported", Path.GetFileName(dialog.FileName)));
-        }
-        catch (InvalidDataException) { SetDatabaseMessage(GetText("DatabaseImportInvalid")); }
-        catch (IOException) { SetDatabaseMessage(GetText("DatabaseImportInvalid")); }
-        catch (UnauthorizedAccessException) { SetDatabaseMessage(GetText("DatabaseImportInvalid")); }
     }
 
     private async void DatabaseActionAsync(object? sender, EventArgs e)
@@ -319,8 +297,8 @@ public partial class Form1
     /// </summary>
     private async Task<string> ConnectDatabaseAsync(DatabaseSettings settings, CancellationToken cancellationToken)
     {
-        BBSoftScreenSettings screen = await repository.ReadScreenSettingsAsync(settings, cancellationToken);
-        await repository.SynchronizeAsync(settings,cancellationToken);
+        await ErSoftDatabaseSetup.UpgradeAsync(settings,cancellationToken);
+        ErSoftSourceSettings screen = await repository.ReadScreenSettingsAsync(settings, cancellationToken);
         DateTime serverTime = await repository.ReadServerTimeAsync(settings, cancellationToken);
         IReadOnlyList<OfficeSummary> offices = await repository.ReadOfficesAsync(settings, cancellationToken);
         await MigrateLegacyPlansAsync(settings,cancellationToken);
@@ -340,7 +318,7 @@ public partial class Form1
     }
 
     /// <summary>
-    /// Set by <see cref="Program"/> so the running application reconnects to the saved Nebim/BBSoft database
+    /// Set by <see cref="Program"/> so the running application reconnects to the saved EVDUNYASI database
     /// on start. Tests create the form without it, so they never open SQL connections by themselves.
     /// </summary>
     internal bool ConnectDatabaseOnStartup { get; set; }
@@ -399,7 +377,7 @@ public partial class Form1
         }
     }
 
-    private string DescribeScreenSettings(BBSoftScreenSettings screen)
+    private string DescribeScreenSettings(ErSoftSourceSettings screen)
     {
         return $"Uygulama veritabanı: {screen.NebimDatabase}"+Environment.NewLine
             +"Ödeme ve taksitler: EVDUNYASI canlı görünümleri"+Environment.NewLine
@@ -413,18 +391,58 @@ public partial class Form1
     {
         if(databaseCacheTimer is not null || !ConnectDatabaseOnStartup) return;
         databaseCacheTimer=new System.Windows.Forms.Timer(components!){Interval=60_000};
-        databaseCacheTimer.Tick+=async (_,_)=>
-        {
-            if(databaseCacheBusy || databaseBusy || smsSending || reminderBusy || apiTestInProgress || updateRestartPending || connectedDatabase is not {} settings) return;
+        databaseCacheTimer.Tick+=async (_,_)=>await RefreshDatabaseCacheAsync();
+        databaseCacheTimer.Start();
+        _=RefreshDatabaseCacheAsync();
+    }
+
+    private async Task RefreshDatabaseCacheAsync()
+    {
+            if(databaseCacheBusy || apiTestInProgress || updateRestartPending || connectedDatabase is not {} settings) return;
             databaseCacheBusy=true;
             using CancellationTokenSource cancellation=CancellationTokenSource.CreateLinkedTokenSource(databaseCacheLifetime.Token);
             cancellation.CancelAfter(TimeSpan.FromMinutes(5));
-            try { await repository.SynchronizeAsync(settings,cancellation.Token); }
+            try
+            {
+                await repository.SynchronizeAsync(settings,cancellation.Token);
+                await repository.RefreshCollectionStateAsync(settings,cancellation.Token);
+                if(!financeCacheBusy)_=RefreshFinanceCacheAsync(settings);
+                if(!IsDisposed && connectedDatabase==settings)
+                {
+                    officeSummaries=await repository.ReadOfficesAsync(settings,cancellation.Token);
+                    officePager.Bind(officeSummaries);
+                    InvalidateDashboard();
+                    if(dashboardPanel.Visible)ShowDashboard();
+                }
+            }
             catch(Exception e) when(e is SqlException or IOException or OperationCanceledException or InvalidOperationException)
             { if(!IsDisposed && connectedDatabase==settings)SetDatabaseMessage("Veriler yenilenemedi. Bağlantıyı kontrol edin; güncel olmayan alıcılar otomatik gönderime alınmaz."); }
             finally { databaseCacheBusy=false; }
-        };
-        databaseCacheTimer.Start();
+    }
+
+    private async Task RefreshFinanceCacheAsync(DatabaseSettings settings)
+    {
+        if(financeCacheBusy)return;financeCacheBusy=true;
+        using CancellationTokenSource cancellation=CancellationTokenSource.CreateLinkedTokenSource(databaseCacheLifetime.Token);
+        cancellation.CancelAfter(TimeSpan.FromMinutes(5));
+        try
+        {
+            await repository.RefreshFinanceAsync(settings,cancellation.Token);
+            if(!IsDisposed&&connectedDatabase==settings)
+            {
+                officeSummaries=await repository.ReadOfficesAsync(settings,cancellation.Token);
+                officePager.Bind(officeSummaries);InvalidateDashboard();
+                if(dashboardPanel.Visible)ShowDashboard();
+                if(!officeBusy&&!smsSending)
+                {
+                    if(officePages["Customers"].Visible)await LoadCustomersAsync();
+                    else if(officePages["BulkSms"].Visible)await LoadBulkPageAsync();
+                }
+            }
+        }
+        catch(Exception e) when(e is SqlException or OperationCanceledException or IOException or InvalidOperationException)
+        {if(!IsDisposed&&connectedDatabase==settings)SetDatabaseMessage("Finansal özet yenilenemedi. Müşteri listeleri kullanılabilir; gönderimden önce gerçek ödeme/taksit tekrar doğrulanır.");}
+        finally{financeCacheBusy=false;}
     }
 
     private static string FirstLine(string message)
@@ -453,8 +471,8 @@ public partial class Form1
     {
         if (databaseFields is not null) databaseFields.Enabled = !databaseBusy;
         databaseUser.Enabled = databasePassword.Enabled = !databaseBusy && !databaseWindows.Checked;
-        databaseImport.Enabled = databaseConnect.Enabled = databaseSave.Enabled = !databaseBusy;
         databaseAutoSetup.Enabled=!databaseBusy && !updateRestartPending;
+        databaseConnect.Enabled=databaseSave.Enabled=!databaseBusy;
         databaseCancel.Enabled = databaseBusy;
     }
 

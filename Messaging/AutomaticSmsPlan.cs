@@ -52,7 +52,7 @@ public sealed record AutomaticSmsPlan
         if (kind == MessageCategoryKind.DueRange && Balance == SmsBalanceFilter.Zero)
             throw new ArgumentException("Vadeli kategorilerde yalnızca borçlu müşteriler bulunur. Bakiye koşulunu Borcu olanlar veya Tüm bakiyeler olarak seçin.");
         if (!Enum.IsDefined(Mode) || Mode == AutomaticSmsMode.PaymentThanks
-            && (string.IsNullOrWhiteSpace(ReceiptDatabase) || !Data.BBSoftRepository.IsSafeIdentifier(ReceiptDatabase)
+            && (string.IsNullOrWhiteSpace(ReceiptDatabase) || !Data.ErSoftSql.IsSafeIdentifier(ReceiptDatabase)
                 || ReceiptSince is null || CategoryKey != "AllCustomers" || Balance != SmsBalanceFilter.Any))
             throw new ArgumentException("Ödeme teşekkürü için Nebim veritabanını, başlangıç zamanını ve Tüm müşteriler/Tüm bakiyeler kapsamını kontrol edin.");
         SmsDraftService.ValidateTemplate(Template);

@@ -2,7 +2,7 @@ namespace ERSoftSMSBox.Messaging;
 
 /// <summary>
 /// Holds a read-only customer snapshot used to prepare an SMS preview, not proof of messaging consent.
-/// <paramref name="DaysOverdue"/> uses the actual unpaid installment's due date for due lists, otherwise the BBSoft reference date.
+/// <paramref name="DaysOverdue"/> uses the actual unpaid installment's due date for due lists, for all reminder lists.
 /// </summary>
 public sealed record SmsRecipient(string CustomerCode, string FullName, string OfficeCode,
     string OfficeDescription, string Phone, decimal Debt, DateTime? ReferenceDate,
@@ -10,8 +10,10 @@ public sealed record SmsRecipient(string CustomerCode, string FullName, string O
     int SentCount = 0, bool LegalFollowUp = false, DateTime? BirthDate = null, int? DaysToBirthday = null,
     DateTime? LastPaymentDate = null, DateTime? DueDate = null, DateTime? RecordedPaymentDate = null,
     DateTime? LastReminderDate = null, decimal? OverdueAmount = null, string OverdueCurrency = "", int OverdueInstallmentCount = 0,
-    bool UseOverdueAmount = false)
+    bool UseOverdueAmount = false,bool BalanceVerified=true,bool ExecutionFollowUp=false,bool CaseInfoVerified=false,DateTime? FinanceUpdatedAt=null,int CollectionStatusCode=0)
 {
+    public decimal? DisplayDebt=>BalanceVerified ? Debt : null;
+    public string CaseStatus=>!CaseInfoVerified ? "Durum doğrulanmadı" : CollectionStatusCode switch{1=>"Şüpheli alacak",2=>"Avukat takibinde",3=>"Tahsil edilemiyor",4=>"İcra takibinde",_=>"Normal"};
     /// <summary>
     /// Preserves the legacy IS NOT NULL check, including an empty but non-null SSMMesaj value.
     /// This is a workflow flag, not messaging consent.
@@ -37,5 +39,5 @@ public sealed record SmsRecipient(string CustomerCode, string FullName, string O
     /// <summary>
     /// Gets the localized due bucket name for grid display, or an empty string when the customer owes nothing.
     /// </summary>
-    public string DueBucket => MessageCategory.FindDueBucket(DaysOverdue, Debt)?.Name ?? "";
+    public string DueBucket => MessageCategory.FindDueBucket(DaysOverdue, OverdueAmount ?? Debt)?.Name ?? "";
 }

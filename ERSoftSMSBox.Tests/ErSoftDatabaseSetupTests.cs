@@ -22,6 +22,8 @@ public class ErSoftDatabaseSetupTests
     }
     [TestCase("ERSoftSMS-Kurulum.sql")]
     [TestCase("ERSoftSMS-Otomatik-Senkronizasyon.sql")]
+    [TestCase("ERSoftSMS-Hizli-Veri.sql")]
+    [TestCase("ERSoftSMS-Senkronizasyon.sql")]
     public void DeploymentScriptHasValidSqlSyntax(string file)
     {
         new TSql160Parser(true).Parse(new StringReader(File.ReadAllText(Path.Combine(Root,"docs",file))),out var errors);
@@ -31,7 +33,8 @@ public class ErSoftDatabaseSetupTests
     public void StandalonePowerShellContainsTheExactReviewedSqlFiles()
     {
         string script=File.ReadAllText(Path.Combine(Root,"ERSoftSMS-Kur.ps1"));
-        foreach(var payload in new[]{(Variable:"setupSql",File:"ERSoftSMS-Kurulum.sql"),(Variable:"scheduleSql",File:"ERSoftSMS-Otomatik-Senkronizasyon.sql")})
+        foreach(var payload in new[]{(Variable:"setupSql",File:"ERSoftSMS-Kurulum.sql"),(Variable:"scheduleSql",File:"ERSoftSMS-Otomatik-Senkronizasyon.sql"),
+            (Variable:"fastSql",File:"ERSoftSMS-Hizli-Veri.sql"),(Variable:"syncSql",File:"ERSoftSMS-Senkronizasyon.sql")})
         {
             Match match=Regex.Match(script,@"^\$"+payload.Variable+@" = @'\r?\n(.*?)\r?\n'@",RegexOptions.Multiline|RegexOptions.Singleline);
             Assert.That(match.Success,Is.True,payload.Variable);
@@ -121,8 +124,10 @@ public class ErSoftDatabaseSetupTests
             ErSoftRepository native=new(new SmsLogStore(Path.Combine(Path.GetTempPath(),"ERSoftNativeLogs",suffix)));
             DatabaseSettings settings=new(new SqlConnectionStringBuilder(connectionString).DataSource,target);
             var screen=await native.ReadScreenSettingsAsync(settings,CancellationToken.None);
+            await native.RefreshCollectionStateAsync(settings,CancellationToken.None);
+            await native.RefreshFinanceAsync(settings,CancellationToken.None,true);
             Assert.That(screen.NebimDatabase,Is.EqualTo(target));
-            Assert.That(await Scalar("SELECT OBJECT_ID(N'dbo.EkranTanimlama')"),Is.EqualTo(DBNull.Value),"native connection must not require fake BBSoft tables");
+            Assert.That(await Scalar("SELECT OBJECT_ID(N'dbo.EkranTanimlama')"),Is.EqualTo(DBNull.Value),"native connection must not require unrelated source tables");
             var offices=await native.ReadOfficesAsync(settings,CancellationToken.None);
             Assert.That(offices.Single().CustomerCount,Is.EqualTo(1));
             Assert.That(offices.Single().TotalDebt,Is.EqualTo(4650));

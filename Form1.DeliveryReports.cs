@@ -155,8 +155,7 @@ public partial class Form1
             deliveryPauseAutomatic.Enabled = false;
             try
             {
-                ReminderSettings settings = await reminderStore.LoadAsync();
-                await reminderStore.SaveAsync(settings with { Enabled = false });
+                await reminderStore.UpdateAsync(settings=>settings with { Enabled = false,PaymentThanksEnabled=false });
                 reminderOperation?.Cancel();
                 SetReminderStatus(GetText("ReminderDisabled"));
             }

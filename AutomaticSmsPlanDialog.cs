@@ -126,7 +126,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         AddField("Plan adı", planName);
         AddField("Plan durumu", planEnabled);
-        AddField("Gönderim koşulu", mode);
+        mode.Visible=false;
         AddField("Nebim veritabanı", receiptDatabase);
         AddField("Ödeme izleme", receiptSince, 42);
         AddField("Ödeme şablonu", receiptTemplate);
@@ -176,10 +176,10 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         {
             try
             {
-                plans.AddRange((await store.LoadAsync(lifetime.Token)).Where(plan => plan.DatabaseScope == databaseScope));
+                plans.AddRange((await store.LoadAsync(lifetime.Token)).Where(plan => plan.DatabaseScope == databaseScope&&plan.Mode==AutomaticSmsMode.Periodic));
                 settings = await settingsStore.LoadAsync(lifetime.Token);
                 if (lifetime.IsCancellationRequested) return;
-                masterEnabled.Checked = settings.Enabled || initialMode==AutomaticSmsMode.PaymentThanks && plans.All(plan=>plan.Mode!=AutomaticSmsMode.PaymentThanks);
+                masterEnabled.Checked = settings.Enabled&&settings.PeriodicPlansEnabled;
                 save.Enabled = masterEnabled.Enabled = add.Enabled = delete.Enabled = true;
                 if (plans.Count == 0 || initialMode == AutomaticSmsMode.PaymentThanks && plans.All(plan => plan.Mode != initialMode)) AddPlan();
                 else RebuildList(initialMode == AutomaticSmsMode.PaymentThanks ? plans.FindIndex(plan => plan.Mode == initialMode) : 0);
@@ -364,7 +364,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
             List<AutomaticSmsPlan> saving = plans.ToList();
             if (saving.Any(plan => plan.Mode == AutomaticSmsMode.PaymentThanks && plan.ReceiptSince is null))
             {
-                if (saving.Any(plan => plan.Mode == AutomaticSmsMode.PaymentThanks && !BBSoftRepository.IsSafeIdentifier(plan.ReceiptDatabase)))
+                if (saving.Any(plan => plan.Mode == AutomaticSmsMode.PaymentThanks && !ErSoftSql.IsSafeIdentifier(plan.ReceiptDatabase)))
                     throw new ArgumentException("Ödeme teşekkürü için Nebim veritabanı adını girin.");
                 if (paymentClock is null) throw new ArgumentException("Ödeme planını bağlı veritabanından açıp kaynak tablolarını doğrulayın.");
                 Dictionary<string, DateTime> starts = [];
@@ -377,11 +377,12 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
                         saving[index] = saving[index] with { ReceiptSince = start };
                     }
             }
-            await store.SaveAsync([.. all.Where(plan => plan.DatabaseScope != databaseScope), .. saving], lifetime.Token);
+            await store.SaveAsync([.. all.Where(plan => plan.DatabaseScope != databaseScope||plan.Mode==AutomaticSmsMode.PaymentThanks), .. saving], lifetime.Token);
             plans.Clear();
             plans.AddRange(saving);
-            await settingsStore.SaveAsync(settings with { Enabled = masterEnabled.Checked,
-                DueRemindersEnabled = settings.Enabled && settings.DueRemindersEnabled }, lifetime.Token);
+            bool master=masterEnabled.Checked;
+            await settingsStore.UpdateAsync(current=>current with { Enabled = master, PeriodicPlansEnabled=master,
+                DueRemindersEnabled = settings.Enabled && current.DueRemindersEnabled }, lifetime.Token);
             if (!lifetime.IsCancellationRequested)
             {
                 status.Text = masterEnabled.Checked ? "Kaydedildi. Etkin planlar belirtilen saatlerde otomatik gönderilecek." : "Planlar kaydedildi. Genel otomatik gönderim kapalı.";

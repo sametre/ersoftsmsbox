@@ -33,7 +33,7 @@ internal static class AutomaticSmsPlanner
             bool categoryMatches = category.Kind switch
             {
                 MessageCategoryKind.All => true,
-                MessageCategoryKind.DueRange => !customer.LegalFollowUp && customer.OverdueAmount > 0 && customer.DueDate is not null
+                MessageCategoryKind.DueRange => customer.OverdueAmount > 0 && customer.DueDate is not null
                     && customer.DaysOverdue >= category.MinDays && (category.MaxDays is null || customer.DaysOverdue <= category.MaxDays),
                 MessageCategoryKind.Birthday => customer.DaysToBirthday >= 0 && customer.DaysToBirthday <= category.BirthdayWindowDays,
                 _ => false
@@ -52,7 +52,7 @@ internal static class AutomaticSmsPlanner
             messages.Add(new SmsOutgoing(customer.CustomerCode, customer.FullName, customer.OfficeCode, customer.OfficeDescription,
                 phone, text, Source: paymentChanged ? "AutomaticPayment" : "AutomaticBulk", CategoryKey: category.Key,
                 ScheduleWindow: WindowText(plan), Scope: databaseScope, PlanId: plan.Id, PlanName: plan.Name,
-                BalanceAtSend: customer.Debt, PaymentDateAtSend: customer.LastPaymentDate,
+                BalanceAtSend: customer.BalanceVerified ? customer.Debt : null, PaymentDateAtSend: customer.LastPaymentDate,
                 OverdueAmount:category.Kind==MessageCategoryKind.DueRange ? customer.OverdueAmount : null,OverdueCurrency:customer.OverdueCurrency,
                 PaymentSourceDatabase:category.Kind==MessageCategoryKind.DueRange ? plan.ReceiptDatabase : ""));
         }

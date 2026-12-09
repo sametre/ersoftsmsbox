@@ -24,7 +24,7 @@ public class ReminderSettingsStoreTests
 
         Assert.That(result, Is.EqualTo(new ReminderSettings
         {
-            RepeatDays = 3, StartTime = new TimeOnly(10, 0), EndTime = new TimeOnly(18, 0)
+            RepeatDays = 1, StartTime = new TimeOnly(10, 0), EndTime = new TimeOnly(18, 0)
         }));
     }
 
@@ -43,6 +43,18 @@ public class ReminderSettingsStoreTests
         ReminderSettings actual = await new ReminderSettingsStore(filePath).LoadAsync();
 
         Assert.That(actual, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task ConcurrentFeatureInitializationAndUserDisablePreserveBothChanges()
+    {
+        ReminderSettingsStore first=new(filePath),second=new(filePath);
+        DateTime baseline=new(2026,12,9,10,0,0);
+        await Task.WhenAll(first.UpdateAsync(current=>current with{PaymentThanksSince=baseline,PaymentSourceScope="source"}),
+            second.UpdateAsync(current=>current with{PaymentThanksEnabled=false,IncludeExecution=false}));
+        ReminderSettings saved=await first.LoadAsync();
+        Assert.That(saved.PaymentThanksEnabled,Is.False);Assert.That(saved.IncludeExecution,Is.False);
+        Assert.That(saved.PaymentThanksSince,Is.EqualTo(baseline));Assert.That(saved.PaymentSourceScope,Is.EqualTo("source"));
     }
 
     [TestCase(-1)]

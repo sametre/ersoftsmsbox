@@ -52,7 +52,6 @@ internal static class ReminderPlanner
         if (!InWindow(settings, now)) return new([], customers.Count, 0, 0, 0, 0, customers.Count, 0);
         schedules ??= NoSchedules;
         DateOnly today = DateOnly.FromDateTime(now);
-        DateTime defaultCutoff = now.AddDays(-settings.RepeatDays);
         DateTime earliest = HistoryStart(settings, schedules, now);
         Dictionary<string, DateTime> lastByPhone = new(StringComparer.Ordinal);
         Dictionary<(string Office, string Customer), DateTime> lastByCustomer = [];
@@ -75,8 +74,11 @@ internal static class ReminderPlanner
         HashSet<string> plannedPhones = [];
         foreach (SmsRecipient customer in customers)
         {
-            if (customer.LegalFollowUp || customer.DueDate is null || customer.OverdueAmount is null or <= 0) { ineligible++; continue; }
-            MessageCategory? category = MessageCategory.FindDueBucket(customer.DaysOverdue, customer.OverdueAmount.Value);
+            if (customer.LegalFollowUp && !settings.IncludeLegal || customer.ExecutionFollowUp && !settings.IncludeExecution
+                || customer.DueDate is null || customer.OverdueAmount is null or <= 0) { ineligible++; continue; }
+            MessageCategory? category = customer.ExecutionFollowUp && customer.CaseInfoVerified ? MessageCategory.Find("ExecutionOverdue")
+                : customer.LegalFollowUp && customer.CaseInfoVerified ? MessageCategory.Find("LegalOverdue")
+                : MessageCategory.FindDueBucket(customer.DaysOverdue, customer.OverdueAmount.Value);
             string? phone = SmsDraftService.NormalizePhone(customer.Phone);
             if (category is null) { ineligible++; continue; }
             if (phone is null) { invalid++; continue; }
@@ -84,14 +86,16 @@ internal static class ReminderPlanner
             // A template with its own date sends from that date and every N days, even when due reminders are off.
             TemplateSchedule schedule = ScheduleFor(category, schedules);
             if (!settings.DueRemindersEnabled && schedule.SendDate is null || schedule.Waiting(today)) { ineligible++; continue; }
-            DateTime cutoff = schedule.RepeatOn(today) is int days ? now.AddDays(-days) : defaultCutoff;
-            if (lastByPhone.TryGetValue(phone, out DateTime phoneSent) && phoneSent > cutoff
-                || lastByCustomer.TryGetValue((customer.OfficeCode, customer.CustomerCode), out DateTime customerSent) && customerSent > cutoff
-                || customer.LastReminderDate > cutoff || customer.LastSentDate > cutoff) { recentCount++; continue; }
+            int repeat=schedule.RepeatOn(today) ?? settings.RepeatDays;
+            DateTime cutoff=repeat==1 ? now.Date : now.AddDays(-repeat);
+            bool Recent(DateTime? time)=>time.HasValue&&(repeat==1 ? time.Value>=cutoff : time.Value>cutoff);
+            if (lastByPhone.TryGetValue(phone,out DateTime phoneSent)&&Recent(phoneSent)
+                || lastByCustomer.TryGetValue((customer.OfficeCode,customer.CustomerCode),out DateTime customerSent)&&Recent(customerSent)
+                || Recent(customer.LastReminderDate)||Recent(customer.LastSentDate)) { recentCount++; continue; }
             string template = templates.TryGetValue(category.Key, out string? saved) ? saved : MessageTemplateStore.DefaultFor(category);
             if (template.Length == 0) { deleted++; continue; }
             // A general overdue edit applies to untouched buckets and preserves specialized or deleted templates.
-            if (template == MessageTemplateStore.DefaultFor(category)
+            if (category.Key is not ("LegalOverdue" or "ExecutionOverdue") && template == MessageTemplateStore.DefaultFor(category)
                 && templates.TryGetValue("Overdue", out string? general) && general.Length > 0)
                 template = general;
             string text = SmsDraftService.Render(customer with { UseOverdueAmount = true }, template);

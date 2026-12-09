@@ -16,8 +16,8 @@ public class ErSoftConnectionTests
     [Test]
     public void NativeMigrationKeepsPlanIdentityDisabledStateAndPreviousSendRepeatProtection()
     {
-        DatabaseSettings database=new("SERVER","ERSoftSMS");
-        string oldScope=Form1.AutomationDatabaseScope(database with {Database="BBSoft"});
+        DatabaseSettings database=new("SERVER","ERSoftSMS",PreviousDatabase:"EskiKaynak");
+        string oldScope=Form1.AutomationDatabaseScope(database with {Database="EskiKaynak"});
         AutomaticSmsPlan old=new(){Name="Önceki plan",DatabaseScope=oldScope,Template="Merhaba {AdSoyad}",Enabled=false};
         var moved=Form1.RebindLegacyPlans([old],database).Single();
         Assert.That(moved.Id,Is.EqualTo(old.Id));Assert.That(moved.Enabled,Is.False);
@@ -38,7 +38,7 @@ public class ErSoftConnectionTests
         Assert.That(Encoding.UTF8.GetString(File.ReadAllBytes(path)),Does.Not.Contain("TEST-SERVER").And.Not.Contain("must-not-be-saved"));
         var loaded=await store.LoadAsync(CancellationToken.None);
         Assert.That(loaded.Server,Is.EqualTo("TEST-SERVER"));Assert.That(loaded.UserName,Is.Empty);Assert.That(loaded.Password,Is.Empty);
-        byte[] legacy=JsonSerializer.SerializeToUtf8Bytes(new DatabaseSettings("OLD-SERVER","BBSoft","old-user","old-secret",false));
+        byte[] legacy=JsonSerializer.SerializeToUtf8Bytes(new DatabaseSettings("OLD-SERVER","EskiKaynak","old-user","old-secret",false));
         File.WriteAllBytes(path,ProtectedData.Protect(legacy,null,DataProtectionScope.CurrentUser));
         var migrated=await store.LoadAsync(CancellationToken.None);
         Assert.That(migrated.Server,Is.EqualTo("OLD-SERVER"));Assert.That(migrated.Database,Is.EqualTo("ERSoftSMS"));

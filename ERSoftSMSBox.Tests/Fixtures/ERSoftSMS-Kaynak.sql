@@ -19,6 +19,10 @@ CREATE TABLE dbo.tpPaymentReturn(PaymentHeaderID uniqueidentifier,ReturnPaymentH
 CREATE TABLE dbo.trCurrAccBook(CurrAccBookID uniqueidentifier,CurrAccTypeCode tinyint,CurrAccCode nvarchar(30),CompanyCode numeric(4,0),OfficeCode nvarchar(5),DocumentDate date,DocumentTime time,DocumentNumber nvarchar(50),ApplicationCode nvarchar(10),ApplicationID uniqueidentifier,LineDescription nvarchar(200),Description nvarchar(200),DocCurrencyCode nvarchar(10),LocalCurrencyCode nvarchar(10),CreatedDate datetime,LastUpdatedDate datetime);
 CREATE TABLE dbo.trCurrAccBookCurrency(CurrAccBookID uniqueidentifier,CurrencyCode nvarchar(10),Debit money,Credit money);
 CREATE TABLE dbo.bsPaymentTypeDesc(PaymentTypeCode tinyint,LangCode nvarchar(5),PaymentTypeDescription nvarchar(100));
+CREATE TABLE dbo.prCurrAccBadDebtStatus(CurrAccTypeCode tinyint,CurrAccCode nvarchar(30),DebtStatusTypeCode tinyint);
+CREATE TABLE dbo.trBadDebtTransHeader(BadDebtTransHeaderID uniqueidentifier,BadDebtTransTypeCode tinyint,OperationDate date,OperationTime time,CreatedDate datetime,IsCompleted bit);
+CREATE TABLE dbo.trBadDebtTransLine(BadDebtTransLineID uniqueidentifier,BadDebtTransHeaderID uniqueidentifier,CurrAccTypeCode tinyint,CurrAccCode nvarchar(30));
+CREATE TABLE dbo.trBadDebtTransLineResult(BadDebtTransLineID uniqueidentifier,BadDebtResultCode tinyint,ResultDate date,LastUpdatedDate datetime,CreatedDate datetime,IsCompleted bit);
 
 DECLARE @p uniqueidentifier='11111111-1111-1111-1111-111111111111',@duplicate uniqueidentifier='22222222-2222-2222-2222-222222222222';
 INSERT dbo.cdOffice VALUES(1,N'01',0,GETDATE());

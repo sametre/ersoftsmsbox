@@ -68,9 +68,9 @@ public class OverdueAndReportTests
     }
     [Test] public void InstallmentQueryUsesKnownAllocationKeysAndParsesAsReadOnlySql()
     {
-        TSqlFragment sql=new TSql120Parser(true).Parse(new StringReader(NebimFinanceRepository.InstallmentsSql),out IList<ParseError> errors);
+        TSqlFragment sql=new TSql120Parser(true).Parse(new StringReader(("WITH "+ERSoftSMSBox.Data.InstallmentSql.Ctes()+" SELECT * FROM OverdueInstallments;")),out IList<ParseError> errors);
         Assert.That(errors,Is.Empty,string.Join(";",errors.Select(error=>error.Message)));
         Assert.That(((TSqlScript)sql).Batches.SelectMany(batch=>batch.Statements).All(statement=>statement is SelectStatement),Is.True);
-        Assert.That(NebimFinanceRepository.InstallmentsSql,Does.Contain("p.DebitLineID=d.DebitLineID").And.Contain("DueDate<CONVERT(date,GETDATE())").And.Contain("h.IsCompleted=1"));
+        Assert.That(("WITH "+ERSoftSMSBox.Data.InstallmentSql.Ctes()+" SELECT * FROM OverdueInstallments;"),Does.Contain("p.DebitLineID=d.DebitLineID").And.Contain("DueDate<CONVERT(date,GETDATE())").And.Contain("h.IsCompleted=1"));
     }
 }

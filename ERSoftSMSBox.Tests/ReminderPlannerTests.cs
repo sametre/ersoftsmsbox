@@ -7,7 +7,7 @@ namespace ERSoftSMSBox.Tests;
 public class ReminderPlannerTests
 {
     private static readonly DateTime Now = new(2026, 12, 5, 12, 0, 0);
-    private static readonly ReminderSettings Settings = new() { Enabled = true };
+    private static readonly ReminderSettings Settings = new() { Enabled = true, RepeatDays=3 };
     private static SmsRecipient Customer(string code = "C1", string phone = "05321234567", int days = 5)
         => new(code, "Ali", "01", "Merkez", phone, 500, Now.AddDays(-days), days,
             DueDate: Now.AddDays(-days),OverdueAmount:500,OverdueCurrency:"TL",OverdueInstallmentCount:1);
@@ -46,6 +46,27 @@ public class ReminderPlannerTests
     public void RepeatIsAllowedOnlyAfterConfiguredInterval()
         => Assert.That(ReminderPlanner.Plan([Customer()], new Dictionary<string, string>(),
             [Log(SmsLogStatus.Sent, Now.AddDays(-3))], Settings, Now, "db"), Has.Count.EqualTo(1));
+
+    [TestCase(0, 0, 0)]
+    [TestCase(0, 10, 0)]
+    [TestCase(-1, 23, 1)]
+    public void DailyRemindersUseTheCalendarDay(int dayOffset,int hour,int expected)
+    {
+        var messages=ReminderPlanner.Plan([Customer()],new Dictionary<string,string>(),
+            [Log(SmsLogStatus.Sent,Now.Date.AddDays(dayOffset).AddHours(hour))],Settings with{RepeatDays=1},Now,"db");
+        Assert.That(messages,Has.Count.EqualTo(expected));
+    }
+
+    [TestCase(false,"LegalOverdue")]
+    [TestCase(true,"ExecutionOverdue")]
+    public void VerifiedCollectionCasesUseTheirOwnTemplateAndOnlyTheRemainingOverdueAmount(bool execution,string category)
+    {
+        SmsRecipient customer=Customer() with{Debt=4650,OverdueAmount=650,CaseInfoVerified=true,LegalFollowUp=!execution,ExecutionFollowUp=execution};
+        var messages=ReminderPlanner.Plan([customer],new Dictionary<string,string>{{category,"{CariKodu}: {Borc}"},{"Overdue","GENEL"}},
+            [],Settings with{RepeatDays=1},Now,"db");
+        Assert.That(messages.Single().CategoryKey,Is.EqualTo(category));
+        Assert.That(messages.Single().Text,Does.Contain("650").And.Not.Contain("4.650").And.Not.Contain("GENEL"));
+    }
 
     [Test]
     public void AChangedPhoneStillHonorsTheSameCustomersInterval()
@@ -118,7 +139,7 @@ public class ReminderPlannerTests
     {
         ReminderPlan plan = ReminderPlanner.BuildPlan([Customer(), Customer("C2", "invalid"),
             Customer("C3", "05339876543") with { LegalFollowUp = true }, Customer("C4", "05341112233", 8)],
-            new Dictionary<string, string> { ["Due10"] = "" }, [], Settings, Now, "db");
+            new Dictionary<string, string> { ["Due10"] = "" }, [], Settings with { IncludeLegal=false }, Now, "db");
 
         Assert.That(plan.Scanned, Is.EqualTo(4));
         Assert.That(plan.Messages, Has.Count.EqualTo(1));

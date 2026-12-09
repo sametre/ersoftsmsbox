@@ -364,7 +364,10 @@ public partial class Form1
         }
         try
         {
-            templateTextEditor.ShowSample(IntegrationText.Format("SmsSampleWithExample", SmsDraftService.Render(SampleRecipient, text)));
+            string preview=SmsDraftService.PaymentPlaceholders.Any(field=>text.Contains(field,StringComparison.Ordinal))
+                ? SmsDraftService.RenderPayment(SampleRecipient,text,350,"TRY",DateTime.Today,"Örnek ödeme")
+                : SmsDraftService.Render(SampleRecipient,text);
+            templateTextEditor.ShowSample(IntegrationText.Format("SmsSampleWithExample",preview));
         }
         catch (ArgumentException)
         {
@@ -501,6 +504,9 @@ public partial class Form1
         {
             IReadOnlyList<AutomaticSmsPlan> plans = await automaticPlanStore.LoadAsync();
             if (PlanTemplates.Renamed(plans, renames) is { } updated) await automaticPlanStore.SaveAsync(updated);
+            await reminderStore.UpdateAsync(current=>current with{
+                PaymentThanksTemplateKey=PlanTemplates.Renamed(current.PaymentThanksTemplateKey,renames)??""
+            });
             return null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException

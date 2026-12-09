@@ -9,7 +9,7 @@ namespace ERSoftSMSBox;
 
 public partial class Form1
 {
-    private readonly NebimFinanceRepository financeRepository = new();
+    private readonly PaymentRepository financeRepository = new();
     internal Func<DatabaseSettings, string, FinanceFilter, CancellationToken, Task<IReadOnlyList<PaymentReceipt>>>? AutomaticPaymentReader { get; set; }
     private Task<IReadOnlyList<PaymentReceipt>> ReadPaymentReceiptsAsync(DatabaseSettings database, string source, FinanceFilter filter, CancellationToken token)
         => AutomaticPaymentReader?.Invoke(database, source, filter, token) ?? financeRepository.ReadPaymentsAsync(database, source, filter, token);
@@ -28,7 +28,7 @@ public partial class Form1
             throw new InvalidOperationException("Ödeme fişini doğrulamak için veritabanına bağlanın.");
         string source = message.PaymentSourceDatabase;
         int separator = message.PaymentEventId.LastIndexOf(':');
-        if (!BBSoftRepository.IsSafeIdentifier(source) || separator < 0
+        if (!ErSoftSql.IsSafeIdentifier(source) || separator < 0
             || !Guid.TryParseExact(message.PaymentEventId[(separator + 1)..], "N", out Guid id)
             || message.Scope != AutomationDatabaseScope(database with { Database = source })) return false;
         IReadOnlyList<PaymentReceipt> fresh = await ReadPaymentReceiptsAsync(database, source,
@@ -46,6 +46,12 @@ public partial class Form1
         if (message.PaymentEventId.Length>0) return await ValidateReceiptMessageAsync(message,token);
         if (message.OverdueAmount is null) return !MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
         if (connectedDatabase is not { } database) return false;
+        if(ErSoftDatabaseSetup.IsTarget(database.Database))
+        {
+            var current=await repository.ReadCurrentOverdueAsync(database,message.CustomerCode,token);
+            return current.Amount>0&&current.Amount==message.OverdueAmount&&current.Currency==message.OverdueCurrency
+                &&await repository.CurrentCaseMatchesAsync(database,message.CustomerCode,message.CategoryKey,token);
+        }
         string source=message.PaymentSourceDatabase.Length>0 ? message.PaymentSourceDatabase : screenSettings?.NebimDatabase ?? "";
         Page<SmsRecipient> page=await ReadAutomaticCustomersAsync(database,
             new CustomerFilter(message.OfficeCode,message.CustomerCode,MessageCategory.Find(message.CategoryKey.Length>0 ? message.CategoryKey : "Overdue"),true,source),token);
@@ -55,6 +61,7 @@ public partial class Form1
 
     private async Task<bool> RunPaymentThanksAsync(DatabaseSettings database, AutomaticSmsPlan plan, CancellationToken token)
     {
+        if(plan.Id==PaymentFeatureId)return await RunPaymentFeatureQueueAsync(database,plan,token);
         DateTime started = AutomaticClock();
         string scope = AutomationDatabaseScope(database with { Database = plan.ReceiptDatabase });
         ReminderRun run = new(started, started, AutomaticSmsPlanner.WindowText(plan),

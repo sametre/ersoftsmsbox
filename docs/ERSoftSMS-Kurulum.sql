@@ -1,7 +1,7 @@
 -- SSMS: bu dosyanin tamamini EVDUNYASI ile ayni SQL Server'da calistirin.
 -- Kaynaklara yalniz SELECT uygulanir. Kalici yazmalar yalniz ERSoftSMS icindedir.
 -- Musteri/ofis/iletisim kopyalanir; finansal gorunumler EVDUNYASI'ni canli okur.
--- Bu dosya SMS gondermez ve programin mevcut BBSoft baglantisini degistirmez.
+-- Bu dosya SMS gondermez. Uygulama baglantisi ERSoftSMS uzerinden yapilir.
 USE [master];
 GO
 SET NOCOUNT ON;
@@ -219,7 +219,7 @@ BEGIN
         UPDATE t SET OfficeDescription=s.OfficeDescription,IsBlocked=s.IsBlocked,IsPresent=1,
             SourceUpdatedAt=s.SourceUpdatedAt,SynchronizedAt=@now
         FROM app.Office t JOIN #Offices s ON s.CompanyCode=t.CompanyCode AND s.OfficeCode=t.OfficeCode;
-        INSERT app.Office SELECT s.CompanyCode,s.OfficeCode,s.OfficeDescription,s.IsBlocked,1,s.SourceUpdatedAt,@now
+        INSERT app.Office(CompanyCode,OfficeCode,OfficeDescription,IsBlocked,IsPresent,SourceUpdatedAt,SynchronizedAt) SELECT s.CompanyCode,s.OfficeCode,s.OfficeDescription,s.IsBlocked,1,s.SourceUpdatedAt,@now
         FROM #Offices s WHERE NOT EXISTS(SELECT 1 FROM app.Office t WHERE t.CompanyCode=s.CompanyCode AND t.OfficeCode=s.OfficeCode);
         UPDATE t SET IsPresent=0,SynchronizedAt=@now FROM app.Office t
         WHERE t.IsPresent=1 AND NOT EXISTS(SELECT 1 FROM #Offices s WHERE s.CompanyCode=t.CompanyCode AND s.OfficeCode=t.OfficeCode);
@@ -227,7 +227,7 @@ BEGIN
         UPDATE t SET OfficeCode=s.OfficeCode,FullName=s.FullName,BirthDate=s.BirthDate,CurrencyCode=s.CurrencyCode,
             IsBlocked=s.IsBlocked,IsSendAdvertSMS=s.IsSendAdvertSMS,IsPresent=1,SourceUpdatedAt=s.SourceUpdatedAt,SynchronizedAt=@now
         FROM app.Customer t JOIN #Customers s ON s.CompanyCode=t.CompanyCode AND s.CurrAccTypeCode=t.CurrAccTypeCode AND s.CurrAccCode=t.CurrAccCode;
-        INSERT app.Customer SELECT s.CompanyCode,s.CurrAccTypeCode,s.CurrAccCode,s.OfficeCode,s.FullName,s.BirthDate,s.CurrencyCode,
+        INSERT app.Customer(CompanyCode,CurrAccTypeCode,CurrAccCode,OfficeCode,FullName,BirthDate,CurrencyCode,IsBlocked,IsSendAdvertSMS,IsPresent,SourceUpdatedAt,SynchronizedAt) SELECT s.CompanyCode,s.CurrAccTypeCode,s.CurrAccCode,s.OfficeCode,s.FullName,s.BirthDate,s.CurrencyCode,
             s.IsBlocked,s.IsSendAdvertSMS,1,s.SourceUpdatedAt,@now FROM #Customers s WHERE NOT EXISTS(SELECT 1 FROM app.Customer t
             WHERE t.CompanyCode=s.CompanyCode AND t.CurrAccTypeCode=s.CurrAccTypeCode AND t.CurrAccCode=s.CurrAccCode);
         UPDATE t SET IsPresent=0,SynchronizedAt=@now FROM app.Customer t WHERE t.IsPresent=1 AND NOT EXISTS(SELECT 1 FROM #Customers s
@@ -239,7 +239,7 @@ BEGIN
             IsConfirmed=s.IsConfirmed,IsBlocked=s.IsBlocked,CanSendAdvert=s.CanSendAdvert,DefaultRank=s.DefaultRank,
             IsPresent=1,SourceUpdatedAt=s.SourceUpdatedAt,SynchronizedAt=@now
         FROM app.CustomerCommunication t JOIN #Communications s ON s.CompanyCode=t.CompanyCode AND s.CommunicationID=t.CommunicationID;
-        INSERT app.CustomerCommunication SELECT s.CompanyCode,s.CommunicationID,s.CurrAccTypeCode,s.CurrAccCode,s.CommunicationTypeCode,
+        INSERT app.CustomerCommunication(CompanyCode,CommunicationID,CurrAccTypeCode,CurrAccCode,CommunicationTypeCode,TypeDescription,RawAddress,NormalizedPhone,SourceCanSendSMS,TypeIsBlocked,ConfirmationRequired,IsConfirmed,IsBlocked,CanSendAdvert,DefaultRank,IsPresent,SourceUpdatedAt,SynchronizedAt) SELECT s.CompanyCode,s.CommunicationID,s.CurrAccTypeCode,s.CurrAccCode,s.CommunicationTypeCode,
             s.TypeDescription,s.RawAddress,s.NormalizedPhone,s.SourceCanSendSMS,s.TypeIsBlocked,s.ConfirmationRequired,
             s.IsConfirmed,s.IsBlocked,s.CanSendAdvert,s.DefaultRank,1,s.SourceUpdatedAt,@now
         FROM #Communications s WHERE NOT EXISTS(SELECT 1 FROM app.CustomerCommunication t
@@ -251,7 +251,7 @@ BEGIN
             IsPresent=1,SourceUpdatedAt=s.SourceUpdatedAt,SynchronizedAt=@now
         FROM app.CommunicationPermission t JOIN #Permissions s ON s.CompanyCode=t.CompanyCode
             AND s.CommunicationID=t.CommunicationID AND s.CompanyBrandCode=t.CompanyBrandCode;
-        INSERT app.CommunicationPermission SELECT s.CompanyCode,s.CommunicationID,s.CompanyBrandCode,s.CanSendAdvert,
+        INSERT app.CommunicationPermission(CompanyCode,CommunicationID,CompanyBrandCode,CanSendAdvert,SMS,Call,Email,IsPresent,SourceUpdatedAt,SynchronizedAt) SELECT s.CompanyCode,s.CommunicationID,s.CompanyBrandCode,s.CanSendAdvert,
             s.SMS,s.Call,s.Email,1,s.SourceUpdatedAt,@now FROM #Permissions s WHERE NOT EXISTS(SELECT 1 FROM app.CommunicationPermission t
                 WHERE t.CompanyCode=s.CompanyCode AND t.CommunicationID=s.CommunicationID AND t.CompanyBrandCode=s.CompanyBrandCode);
         UPDATE t SET IsPresent=0,SynchronizedAt=@now FROM app.CommunicationPermission t WHERE t.IsPresent=1

@@ -89,7 +89,6 @@ public partial class Form1
         AddOfficePage("Customers", CreateCustomersTab());
         AddOfficePage("PhoneBook", CreatePhoneBookTab());
         AddOfficePage("SentSms", CreateSentSmsTab());
-        AddOfficePage("AccountMovements", CreateAccountMovementsTab());
         AddOfficePage("Templates", CreateTemplatesTab());
         AddOfficePage("NewSms", CreateSmsComposer(singleSms));
         AddOfficePage("BulkSms", CreateSmsComposer(bulkSms));
@@ -221,7 +220,7 @@ public partial class Form1
         AddColumn(officeView, nameof(OfficeSummary.CustomerCount), "OfficeCustomerCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.WithPhoneCount), "OfficeWithPhoneCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.DebtorCount), "OfficeDebtorCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
-        AddColumn(officeView, nameof(OfficeSummary.TotalDebt), "OfficeTotalDebt", "n2", SummaryItemType.Sum);
+        AddColumn(officeView, nameof(OfficeSummary.DisplayTotalDebt), "OfficeTotalDebt", "n2", SummaryItemType.Sum);
         AddColumn(officeView, nameof(OfficeSummary.LegalCount), "OfficeLegalCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.SentCount), "OfficeSentCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.LastSentDate), "OfficeLastSentDate", "dd.MM.yyyy");
@@ -236,14 +235,8 @@ public partial class Form1
     {
         AddColumn(view, nameof(SmsRecipient.LastPaymentDate), "CustomerLastPaymentDate", "dd.MM.yyyy");
         AddColumn(view, nameof(SmsRecipient.DueDate), "CustomerDueDate", "dd.MM.yyyy");
-        AddColumn(view, nameof(SmsRecipient.ReferenceDate), "CustomerControlDate", "dd.MM.yyyy")
-            .ToolTip = GetText("CustomerDateRule");
-        AddColumn(view, nameof(SmsRecipient.RecordedPaymentDate), "CustomerRecordedPaymentDate", "dd.MM.yyyy");
-        AddColumn(view, nameof(SmsRecipient.PaymentDateChanged), "CustomerPaymentChanged");
-        AddColumn(view, nameof(SmsRecipient.LastReminderDate), "CustomerLastReminderDate", "dd.MM.yyyy");
-        AddColumn(view, nameof(SmsRecipient.ReminderReferenceDate), "CustomerReminderReferenceDate", "dd.MM.yyyy");
-        AddColumn(view, nameof(SmsRecipient.HasMessageStage), "CustomerMessageCheck").ToolTip = GetText("CustomerDateRule");
-        AddColumn(view, nameof(SmsRecipient.NeedsReminderCheck), "CustomerReminderCheck").ToolTip = GetText("CustomerDateRule");
+        AddColumn(view,nameof(SmsRecipient.FinanceUpdatedAt),"FinanceUpdatedAt","dd.MM.yyyy HH:mm");
+        AddColumn(view,nameof(SmsRecipient.CaseStatus),"CollectionCaseStatus");
     }
 
     private Control CreateCustomersTab()
@@ -261,8 +254,6 @@ public partial class Form1
         ConfigureToolbarButton(customerPrepare, "customerPrepare", "DatabasePrepare", "NewSms");
         customerList.Click += async (_, _) => await LoadCustomersAsync();
         customerPrepare.Click += PrepareCustomerDraft;
-        ConfigureToolbarButton(customerMovements, "customerMovements", "AccountMovements", "DeliveryReports");
-        customerMovements.Click += (_, _) => ShowCustomerMovements();
         ConfigureToolbarButton(customerReminderSave, "customerReminderSave", "TemplateSave", "Ready");
         customerReminderSave.Click += async (_, _) => await SaveCustomerReminderAsync();
 
@@ -272,13 +263,12 @@ public partial class Form1
         AddColumn(customerView, nameof(SmsRecipient.OfficeDescription), "DatabaseOffice").Width = 160;
         AddColumn(customerView, nameof(SmsRecipient.Phone), "DatabasePhone");
         AddColumn(customerView, nameof(SmsRecipient.PhoneCount), "CustomerPhoneCount", "n0").Width = 70;
-        AddColumn(customerView, nameof(SmsRecipient.Debt), "DatabaseDebt", "n2", SummaryItemType.Sum);
+        AddColumn(customerView, nameof(SmsRecipient.DisplayDebt), "DatabaseDebt", "n2", SummaryItemType.Sum);
         AddColumn(customerView, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
         AddColumn(customerView, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
         AddCustomerDateColumns(customerView);
         AddColumn(customerView, nameof(SmsRecipient.DaysOverdue), "CustomerDaysOverdue", "n0").Width = 80;
         AddColumn(customerView, nameof(SmsRecipient.DueBucket), "CustomerDueBucket").Width = 140;
-        AddColumn(customerView, nameof(SmsRecipient.Stage), "CustomerStage").Width = 70;
         AddColumn(customerView, nameof(SmsRecipient.LastSentDate), "OfficeLastSentDate", "dd.MM.yyyy");
         AddColumn(customerView, nameof(SmsRecipient.SentCount), "OfficeSentCount", "n0").Width = 80;
         AddColumn(customerView, nameof(SmsRecipient.LegalFollowUp), "CustomerLegal").Width = 80;
@@ -340,7 +330,7 @@ public partial class Form1
 
         return CreateTabLayout("Customers",
             CreateToolbar(search, Labeled("DatabaseOffice", customerOffice, 200), Labeled("CustomerCategory", customerCategory, 200),
-                customerRequirePhone, customerList, customerMovements),
+                customerRequirePhone, customerList),
             split);
     }
 
@@ -559,7 +549,6 @@ public partial class Form1
             case "Customers": await LoadCustomersAsync(); break;
             case "PhoneBook": await LoadPhonesAsync(); break;
             case "SentSms": await LoadSentMessagesAsync(); break;
-            case "AccountMovements": FinanceCompletion = LoadAccountMovementsAsync(); await FinanceCompletion; break;
         }
     }
 
@@ -572,7 +561,7 @@ public partial class Form1
         }
         OfficeOption[] options = [new OfficeOption("", GetText("DatabaseAllOffices")),
             .. officeSummaries.Select(office => new OfficeOption(office.OfficeCode, office.OfficeDescription))];
-        foreach (ComboBoxEdit combo in new[] { customerOffice, phoneOffice, sentOffice, singleSms.Office, bulkSms.Office, financeOffice })
+        foreach (ComboBoxEdit combo in new[] { customerOffice, phoneOffice, sentOffice, singleSms.Office, bulkSms.Office })
         {
             combo.Properties.Items.Clear();
             combo.Properties.Items.AddRange(options);
@@ -589,8 +578,6 @@ public partial class Form1
             }
         }
         officePager.Bind(officeSummaries);
-        financeDatabase.Text = screenSettings?.NebimDatabase ?? "";
-        financePager.Clear();
         tabLoaded["Offices"] = connectedDatabase is not null;
         ClearComposerCustomers(singleSms);
         ClearComposerCustomers(bulkSms);
@@ -771,7 +758,9 @@ public partial class Form1
             tabLoaded["Customers"] = true;
             MarkSearchLoaded(search, query, page.TotalPages == 1,
                 $"{page.TotalCount:n0} müşteri ({category.Name}) · Sayfa {page.Number:n0}/{page.TotalPages:n0} · "
-                + $"{page.FirstRow:n0}–{page.LastRow:n0} · Bu sayfadaki bakiye: {page.Items.Sum(customer => customer.Debt):n2} TL.");
+                + $"{page.FirstRow:n0}–{page.LastRow:n0} · "+(page.Items.Any(c=>!c.BalanceVerified)
+                    ? "Finansal özetler arka planda yenileniyor."
+                    : $"Bu sayfadaki bakiye: {page.Items.Sum(customer=>customer.Debt):n2} TL."));
         });
     }
 
@@ -919,18 +908,16 @@ public partial class Form1
     {
         bool ready = !officeBusy && connectedDatabase is not null;
         officeRefresh.Enabled = customerList.Enabled = phoneList.Enabled = sentList.Enabled = ready;
-        financeList.Enabled = financeThanks.Enabled = financeReminder.Enabled = ready;
-        customerMovements.Enabled = ready && customerView.DataRowCount > 0;
         officeShowCustomers.Enabled = ready && officeView.GetFocusedRow() is OfficeSummary;
         customerPrepare.Enabled = !officeBusy && gridSearches.TryGetValue("Customers", out GridSearch? customers) && customers.Selection is { Count: > 0 };
         phoneExport.Enabled = !officeBusy && phoneView.DataRowCount > 0;
         sentClearFilter.Enabled = !officeBusy && sentDetailGrid.DataSource is not null;
         // The pagers are made with their screens; this also runs while the screens are being made.
-        foreach (GridPager? pager in new[] { officePager, customerPager, phonePager, sentPager, financePager })
+        foreach (GridPager? pager in new[] { officePager, customerPager, phonePager, sentPager })
             if (pager is not null) pager.Busy = officeBusy;
         // The search boxes stay usable while a list loads, so typing is never interrupted.
         foreach (Control control in new Control[] { customerOffice, customerCategory, customerRequirePhone, phoneOffice, sentOffice, sentFrom, sentTo,
-            financeDatabase, financeCustomer, financeOffice, financeKind, financeFrom, financeTo })
+             })
         {
             control.Enabled = !officeBusy;
         }

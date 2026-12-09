@@ -11,9 +11,17 @@ public sealed record ReminderSettings
 {
     public bool Enabled { get; init; }
     public bool DueRemindersEnabled { get; init; } = true;
+    public bool PeriodicPlansEnabled { get; init; } = true;
     public bool StartWithWindows { get; init; } = true;
+    public bool PaymentThanksEnabled { get; init; } = true;
+    public string PaymentThanksTemplate { get; init; } = PaymentThanksPlanner.DefaultTemplate;
+    public string PaymentThanksTemplateKey { get; init; } = PlanTemplates.CategoryPrefix+"PaymentThanks";
+    public string PaymentSourceScope { get; init; } = "";
+    public DateTime? PaymentThanksSince { get; init; }
+    public bool IncludeLegal { get; init; } = true;
+    public bool IncludeExecution { get; init; } = true;
     /// <summary>Gets the minimum number of days between reminders.</summary>
-    public int RepeatDays { get; init; } = 3;
+    public int RepeatDays { get; init; } = 1;
 
     /// <summary>Gets the start of the preferred local-time window.</summary>
     public TimeOnly StartTime { get; init; } = new(10, 0);
@@ -28,6 +36,7 @@ public sealed record ReminderSettings
 public sealed class ReminderSettingsStore
 {
     private readonly string filePath;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,SemaphoreSlim> Gates=new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates a store in the current user's local application data folder.</summary>
     public ReminderSettingsStore()
@@ -71,6 +80,29 @@ public sealed class ReminderSettingsStore
     /// <summary>Validates preferences before replacing the saved file atomically.</summary>
     public async Task SaveAsync(ReminderSettings settings, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        SemaphoreSlim gate=Gates.GetOrAdd(filePath,_=>new(1,1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try{await SaveCoreAsync(settings,cancellationToken).ConfigureAwait(false);}finally{gate.Release();}
+    }
+
+    public async Task<ReminderSettings> UpdateAsync(Func<ReminderSettings,ReminderSettings> update,CancellationToken cancellationToken=default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        SemaphoreSlim gate=Gates.GetOrAdd(filePath,_=>new(1,1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ReminderSettings current=await LoadAsync(cancellationToken).ConfigureAwait(false);
+            ReminderSettings changed=update(current);
+            await SaveCoreAsync(changed,cancellationToken).ConfigureAwait(false);
+            return changed;
+        }
+        finally{gate.Release();}
+    }
+
+    private async Task SaveCoreAsync(ReminderSettings settings,CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(settings);
         Validate(settings);
         cancellationToken.ThrowIfCancellationRequested();
@@ -99,6 +131,7 @@ public sealed class ReminderSettingsStore
 
     private static void Validate(ReminderSettings settings)
     {
+        SmsDraftService.ValidateTemplate(settings.PaymentThanksTemplate);
         if (settings.RepeatDays is < 1 or > 365)
         {
             throw new ArgumentOutOfRangeException(nameof(settings), IntegrationText.Get("ReminderDaysInvalid"));

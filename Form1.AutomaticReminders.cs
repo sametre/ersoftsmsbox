@@ -14,9 +14,10 @@ public partial class Form1
     private ReminderRunStore reminderRuns = new();
     internal Func<DateTime> AutomaticClock { get; set; } = () => ReminderPlanner.Now;
     internal Func<DatabaseSettings, CustomerFilter, CancellationToken, Task<Page<SmsRecipient>>>? AutomaticCustomerReader { get; set; }
-    internal void UseAutomaticDatabase(DatabaseSettings database)
+    internal void UseAutomaticDatabase(DatabaseSettings database,string? sourceDatabase=null)
     {
         connectedDatabase = database;
+        if(sourceDatabase is not null)screenSettings=new(database.Database,sourceDatabase);
         UpdateOfficeControls();
     }
     private Task<Page<SmsRecipient>> ReadAutomaticCustomersAsync(DatabaseSettings database, CustomerFilter filter, CancellationToken token)
@@ -25,6 +26,7 @@ public partial class Form1
     private CancellationTokenSource? reminderOperation;
     private bool reminderBusy;
     private string reminderStatus = "";
+    private const int AutomaticBatchSize=50;
     private readonly Dictionary<string, (DateTime Time, string Detail)> automaticIdleChecks = [];
 
     private bool RecordAutomaticCheck(string key, ReminderPlan plan, DateTime now)
@@ -53,8 +55,7 @@ public partial class Form1
 
     private async Task EnableAutomaticRemindersAsync()
     {
-        ReminderSettings settings = await reminderStore.LoadAsync();
-        await reminderStore.SaveAsync(settings with { Enabled = true, DueRemindersEnabled = true });
+        ReminderSettings settings = await reminderStore.UpdateAsync(current=>current with { Enabled = true, DueRemindersEnabled = true });
         tabStatus["Templates"].Text = IntegrationText.Format("ReminderActivated", settings.StartTime, settings.EndTime, settings.RepeatDays);
         StartAutomaticReminders();
     }
@@ -98,9 +99,10 @@ public partial class Form1
         try
         {
             ReminderSettings settings = await reminderStore.LoadAsync(cancellation.Token);
-            if (ConnectDatabaseOnStartup) ContinuousRunSupport.PreventSleep(settings.Enabled);
+            settings=settings with{RepeatDays=1};
+            if (ConnectDatabaseOnStartup) ContinuousRunSupport.PreventSleep(settings.Enabled||settings.PaymentThanksEnabled);
             string window = $"{settings.StartTime:HH:mm}–{settings.EndTime:HH:mm} (Türkiye)";
-            if (!settings.Enabled)
+            if (!settings.Enabled && !settings.PaymentThanksEnabled)
             {
                 SetReminderStatus(GetText("ReminderDisabled"));
                 return;
@@ -114,8 +116,11 @@ public partial class Form1
             }
             IReadOnlyList<AutomaticSmsPlan> bulkPlans = await automaticPlanStore.LoadAsync(cancellation.Token);
             string databaseScope = AutomationDatabaseScope(database);
-            AutomaticSmsPlan[] ready = bulkPlans.Where(plan => plan.DatabaseScope == databaseScope
+            AutomaticSmsPlan[] ready = bulkPlans.Where(plan => settings.Enabled && settings.PeriodicPlansEnabled && (plan.Mode!=AutomaticSmsMode.PaymentThanks||!ErSoftDatabaseSetup.IsTarget(database.Database)) && plan.DatabaseScope == databaseScope
                 && AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
+            if(settings.PaymentThanksEnabled && await GetPaymentFeaturePlanAsync(database,settings,cancellation.Token) is {} feature)
+                ready=ready.Prepend(feature).ToArray();
+            AutomaticSmsPlan? paymentFeature=ready.FirstOrDefault(plan=>plan.Id==PaymentFeatureId);
             // Due templates given their own date run even when due reminders as a whole are off.
             IReadOnlyDictionary<string, TemplateSchedule> schedules = await templateScheduleStore.LoadAsync(cancellation.Token);
             bool dueReady = (settings.DueRemindersEnabled || ReminderPlanner.HasDatedDueTemplate(schedules))
@@ -148,7 +153,7 @@ public partial class Form1
                 Excluded = prepared.Scanned - outgoing.Count, Detail = prepared.Detail };
             await reminderRuns.SaveAsync(run);
             SmsSendService automaticSender = new(apiSettingsProvider, apiSettingsHttpClient, smsLogStore) { Clock = AutomaticClock };
-            foreach (SmsOutgoing[] batch in outgoing.Chunk(SmsSendService.MaxBatchSize))
+            foreach (SmsOutgoing[] batch in outgoing.Chunk(AutomaticBatchSize))
             {
                 if (cancellation.IsCancellationRequested || connectedDatabase != database || apiTestInProgress
                     || !ReminderPlanner.InWindow(settings, AutomaticClock())) break;
@@ -161,6 +166,8 @@ public partial class Form1
                     Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
                 await reminderRuns.SaveAsync(run);
                 if (summary.LogFailed) throw new IOException(GetText("SmsLogWriteFailed"));
+                if(paymentFeature is not null&&!cancellation.IsCancellationRequested&&connectedDatabase==database)
+                    await RunPaymentFeatureQueueAsync(database,paymentFeature,cancellation.Token);
             }
             int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown - run.NotSent);
             run = run with { Finished = AutomaticClock(),
@@ -218,12 +225,9 @@ public partial class Form1
                 UpdateSmsSendControls();
                 if (run is not null || bulkRan)
                 {
-                    tabLoaded["AccountMovements"] = false;
                     deliveryLoaded = false;
                     InvalidateDashboard();
                     if (deliveryPanel.Visible && !deliveryBusy) DeliveryReportCompletion = LoadDeliveryReportAsync();
-                    if (activeOfficePageKey == "AccountMovements" && officesPanel.Visible && !officeBusy)
-                        FinanceCompletion = LoadAccountMovementsAsync();
                 }
             }
         }
@@ -232,6 +236,7 @@ public partial class Form1
     private void SetReminderStatus(string text)
     {
         reminderStatus = text;
+        if(!IsDisposed && applicationSettingsPanel.Visible)settingsStatus.Text=text;
         if (!IsDisposed) deliveryAutomaticStatus.Text = text;
     }
 }

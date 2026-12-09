@@ -163,7 +163,8 @@ public partial class Form1
                     null, cancellation.Token, () => !IsDisposed && !apiTestInProgress && connectedDatabase == database && ReminderPlanner.InWindow(settings, AutomaticClock()),
                     () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"),ValidateOutgoingFinanceAsync);
                 run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
-                    Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
+                    Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent,
+                    AttemptsTracked=true,AttemptIds=[..run.AttemptIds,..summary.Entries.Select(e=>e.Id)] };
                 await reminderRuns.SaveAsync(run);
                 if (summary.LogFailed) throw new IOException(GetText("SmsLogWriteFailed"));
                 if(paymentFeature is not null&&!cancellation.IsCancellationRequested&&connectedDatabase==database)

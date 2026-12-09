@@ -14,11 +14,14 @@ public class ReminderRunStoreTests
         DateTime start = new(2026, 12, 5, 10, 0, 0);
         ReminderRun run = new(start, start, "10:00–18:00", "running", 5, 0, 0, 0, 0, "");
         await store.SaveAsync(run);
-        ReminderRun completed = run with { Finished = start.AddMinutes(5), Status = "completed", Sent = 4, Unknown = 1 };
+        ReminderRun completed = run with { Finished = start.AddMinutes(5), Status = "completed", Sent = 4, Unknown = 1,
+            AttemptIds=[Guid.NewGuid(),Guid.NewGuid()],AttemptsTracked=true };
         await store.SaveAsync(completed);
         await store.SaveAsync(run with { Started = start.AddDays(-2) });
 
-        Assert.That(await new ReminderRunStore(directory).ReadAsync(start.Date, start.Date, CancellationToken.None), Is.EqualTo(new[] { completed }));
+        var rows=await new ReminderRunStore(directory).ReadAsync(start.Date,start.Date,CancellationToken.None);
+        Assert.That(rows,Has.Count.EqualTo(1));Assert.That(rows[0].AttemptIds,Is.EqualTo(completed.AttemptIds));
+        Assert.That(rows[0] with{AttemptIds=completed.AttemptIds},Is.EqualTo(completed));
     }
 
     [Test]

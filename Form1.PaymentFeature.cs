@@ -52,13 +52,14 @@ public partial class Form1
         if(!(await apiSettingsProvider.LoadSettingsAsync(token)).IsActive){SetReminderStatus("Ödeme teşekkürü bekliyor: SMS servisi kapalı.");return false;}
         await paymentQueue.EnqueueAsync(database,scope,plan.ReceiptSince!.Value,token);
         SmsLogReadResult? history=null;
-        int sent=0,waiting=0,failed=0;bool worked=false;
+        int sent=0,waiting=0,failed=0,uncertain=0,notSent=0,processed=0,planned=0;bool worked=false;
+        DateTime started=AutomaticClock();List<Guid> attempts=[];
         for(int i=0;i<20&&!token.IsCancellationRequested;i++)
         {
             if(connectedDatabase!=database||apiTestInProgress)break;
             PaymentLease? lease=await paymentQueue.ClaimAsync(database,scope,token);
             if(lease is null)break;
-            worked=true;bool sending=false;
+            worked=true;processed++;bool sending=false;
             try
             {
                 history??=await smsLogStore.ReadAsync(null,null,token);
@@ -94,13 +95,15 @@ public partial class Form1
                 if(!await ValidateReceiptMessageAsync(outgoing,token))
                 {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting","Ödeme ya da carinin kayıtlı telefonu değişti; güncel kayıt tekrar kontrol edilecek.",token);continue;}
                 if(!await paymentQueue.BeginSendingAsync(database,scope,lease,token))continue;
+                planned++;
                 sending=true;
                 SmsSendSummary summary=await sender.SendAsync(send.ToSend,[],null,token,
                     ()=>!IsDisposed&&connectedDatabase==database&&!apiTestInProgress,()=>"Ödeme gönderimi durduruldu.",ValidateReceiptMessageAsync);
                 var result=summary.Entries.LastOrDefault();
                 string status=result?.Status switch{SmsLogStatus.Sent=>"Sent",SmsLogStatus.Failed=>"Failed",SmsLogStatus.NotSent=>"Waiting",_=>"Unknown"};
                 await paymentQueue.CompleteAsync(database,scope,lease,status,result?.Detail??"Gönderim sonucu teyit edilemedi.",CancellationToken.None);
-                sent+=summary.Sent;failed+=summary.Failed+summary.Unknown;
+                sent+=summary.Sent;failed+=summary.Failed;uncertain+=summary.Unknown;notSent+=summary.NotSent;
+                attempts.AddRange(summary.Entries.Select(e=>e.Id));
                 history=new SmsLogReadResult(history.Entries.Concat(summary.Entries).ToArray(),history.UnreadableCount);
             }
             catch(Exception e) when(e is SqlException or IOException or InvalidOperationException or ArgumentException or OperationCanceledException or System.Security.Cryptography.CryptographicException)
@@ -109,9 +112,14 @@ public partial class Form1
                     e is ArgumentException or InvalidDataException ? e.Message : "Ödeme/telefon doğrulaması tamamlanamadı; tekrar kontrol edilecek.";
                 try{await paymentQueue.CompleteAsync(database,scope,lease,sending?"Unknown":"Waiting",detail,CancellationToken.None);}catch(SqlException){}
                 if(token.IsCancellationRequested)break;
+                if(sending)uncertain++;
                 waiting++;
             }
         }
+        if(worked)await reminderRuns.SaveAsync(new(started,AutomaticClock(),AutomaticSmsPlanner.WindowText(plan),
+            token.IsCancellationRequested?"Kontrol durduruldu":"Kontrol tamamlandı",planned,sent,failed,uncertain,notSent,
+            $"İşlenen ödeme fişi: {processed} · Telefon/fiş doğrulaması bekleyen: {waiting} · Yeniden SMS gönderilmeden geçmiş sonuçlar korunur.",
+            Scanned:processed,Excluded:Math.Max(0,processed-planned),PlanName:plan.Name,PlanId:plan.Id){AttemptIds=attempts.ToArray(),AttemptsTracked=planned==0||attempts.Count>0});
         PaymentQueueStatus state=await paymentQueue.ReadStatusAsync(database,scope,token);
         SetReminderStatus($"Ödeme teşekkürü: {state.Sent} gönderildi · {state.Waiting} kayıt/doğrulama bekliyor · {state.Review} servis sonucu kontrol edilmeli."
             +(state.Detail.Length>0 ? Environment.NewLine+state.Detail : ""));

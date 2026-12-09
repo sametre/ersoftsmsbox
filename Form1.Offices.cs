@@ -64,6 +64,13 @@ public partial class Form1
     private readonly GridView sentSummaryView = new();
     private readonly GridControl sentDetailGrid = new();
     private readonly GridView sentDetailView = new();
+    private readonly MemoEdit sentMessageDetail=new(){Name="sentMessageDetail"};
+    private CancellationTokenSource? sentReportOperation;
+    private bool sentReportBusy;
+    private bool sentReportPopulating;
+    private IReadOnlyList<SentMessage> sentReportRows=[];
+    private ReportDateRange sentReportRange=new(null,null);
+    internal Task SentReportCompletion {get;private set;}=Task.CompletedTask;
 
     // Page bars of the tables. Customers are paged by the database; the other lists are read whole and paged here.
     private GridPager officePager = null!;
@@ -405,8 +412,14 @@ public partial class Form1
     private Control CreateSentSmsTab()
     {
         sentOffice.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+        sentOffice.Properties.NullText="Tüm ofisler";
         sentFrom.Properties.AllowNullInput = sentTo.Properties.AllowNullInput = DefaultBoolean.True;
         sentFrom.EditValue = DateTime.Today.AddDays(-30);
+        sentTo.EditValue=DateTime.Today;
+        ConfigureReportDate(sentFrom,"sentFrom");ConfigureReportDate(sentTo,"sentTo");
+        Disposed+=(_,_)=>sentReportOperation?.Cancel();
+        foreach(var date in new[]{sentFrom,sentTo})date.EditValueChanged+=(_,_)=>
+        {sentReportOperation?.Cancel();tabLoaded["SentSms"]=false;tabStatus["SentSms"].Text="Tarih değişti. Listele ile uygulayın.";};
         sentSearch.Properties.MaxLength = 100;
         ConfigureToolbarButton(sentList, "sentList", "DatabaseRead", "SentMessages");
         ConfigureToolbarButton(sentClearFilter, "sentClearFilter", "SentClearFilter", "Ready");
@@ -429,7 +442,7 @@ public partial class Form1
         AddColumn(sentSummaryView, nameof(SentMessageSummary.OfficeCode), "DatabaseOfficeCode").Width = 80;
         AddColumn(sentSummaryView, nameof(SentMessageSummary.OfficeDescription), "DatabaseOffice").Width = 220;
         AddColumn(sentSummaryView, nameof(SentMessageSummary.Count), "SentCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
-        sentSummaryView.FocusedRowChanged += SentSummaryRowChanged;
+        sentSummaryView.RowClick += (_,_)=>SentSummaryRowChanged(null,null!);
 
         ConfigureGrid(sentDetailGrid, sentDetailView, "sentDetailGrid");
         AddColumn(sentDetailView, nameof(SentMessage.SentDate), "SentDate", "dd.MM.yyyy");
@@ -444,20 +457,35 @@ public partial class Form1
         AddColumn(sentDetailView, nameof(SentMessage.Category), "CustomerCategory").Width = 150;
         AddColumn(sentDetailView, nameof(SentMessage.SentId), "SentId").Width = 140;
         AddColumn(sentDetailView, nameof(SentMessage.OfficeCode), "DatabaseOfficeCode").Visible = false;
+        AddColumn(sentDetailView,nameof(SentMessage.Message),"DeliveryMessage");
+        AddColumn(sentDetailView,nameof(SentMessage.RecordedAmount),"SentRecordedAmount","n2");
+        AddColumn(sentDetailView,nameof(SentMessage.Currency),"FinanceCurrency");
+        AddColumn(sentDetailView,nameof(SentMessage.SourceText),"DeliverySource");
+        AddColumn(sentDetailView,nameof(SentMessage.Parts),"DeliveryParts");
+        StyleReportGrid(sentDetailView);StyleReportGrid(sentSummaryView);
+        ArrangeReportColumns(sentSummaryView,[("SentDate",105),("Count",75),("OfficeDescription",145)]);
+        ArrangeReportColumns(sentDetailView,[("SentDate",150),("FullName",180),("Phone",130),("OfficeDescription",150),("SourceText",145),("RecordedAmount",110),("Currency",70),("Parts",70)]);
+        sentDetailView.Columns[nameof(SentMessage.SentDate)].DisplayFormat.FormatString="dd.MM.yyyy HH:mm:ss";
+        sentDetailView.CustomColumnDisplayText+=(_,e)=>{if(e.Column.FieldName==nameof(SentMessage.Phone))e.DisplayText=DeliveryReportRow.FormatPhone(e.Value?.ToString()??"");};
+        sentDetailView.FocusedRowChanged+=(_,_)=>sentMessageDetail.Text=sentDetailView.GetFocusedRow() is SentMessage row
+            ? row.Message+Environment.NewLine+Environment.NewLine+row.Detail+Environment.NewLine+$"Servis kayıt no: {row.SentId} · Cari: {row.CustomerCode} · Plan: {row.PlanName}":"Bir gönderim seçin.";
         GridSearch sentSearchState = AttachGridSearch("SentSms", sentSearch, sentDetailView,
             (row, query) => row is SentMessage message && query.Matches(
-                $"{message.CustomerCode} {message.FullName} {message.OfficeDescription}", message.Phone), LoadSentMessagesAsync);
+                $"{message.CustomerCode} {message.FullName} {message.OfficeDescription} {message.Message} {message.PlanName} {message.SourceText}", message.Phone), LoadSentMessagesAsync);
         sentPager = new GridPager(sentDetailGrid, "sentDetail") { Unit = "gönderim" };
         sentSearchState.Pager = sentPager;
 
-        SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 180, MinimumSize = new Size(0, 420) };
+        sentSearch.EditValueChanged+=(_,_)=>UpdateSentReportSummary();
+        SplitContainerControl split = new() { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 325, MinimumSize = new Size(0, 380) };
         split.Panel1.Controls.Add(sentSummaryGrid);
         split.Panel2.Controls.Add(sentPager.Host);
+        Panel detailBody=new(){Dock=DockStyle.Fill};detailBody.Controls.Add(split);detailBody.Controls.Add(ReportDetail(sentMessageDetail,"Gönderilmiş mesaj ve servis kaydı"));split.BringToFront();
 
-        return CreateTabLayout("SentSms",
-            CreateToolbar(Labeled("DatabaseOffice", sentOffice, 240), Labeled("SentFrom", sentFrom, 120), Labeled("SentTo", sentTo, 120),
-                Labeled("DatabaseSearch", sentSearch, 180), sentList, sentClearFilter),
-            split);
+        var toolbar=CreateToolbar(Labeled("DatabaseOffice",sentOffice,200),Labeled("SentFrom",sentFrom,120),Labeled("SentTo",sentTo,120),
+            Labeled("DatabaseSearch",sentSearch,220),sentList,sentClearFilter);
+        sentFrom.Name="sentFrom";sentTo.Name="sentTo";
+        sentOffice.SelectedIndexChanged+=(_,_)=>{if(!sentReportPopulating){sentReportOperation?.Cancel();tabLoaded["SentSms"]=false;}};
+        return CreateTabLayout("SentSms",toolbar,detailBody);
     }
 
     private void OfficesButtonClick(object sender, ItemClickEventArgs e)
@@ -537,10 +565,12 @@ public partial class Form1
     // Loads only the menu's current screen, preserving data when navigating back.
     private async Task AutoLoadCurrentPageAsync()
     {
-        if (!officesPanel.Visible || connectedDatabase is null || activeOfficePageKey is not string key || tabLoaded[key])
+        if (!officesPanel.Visible || activeOfficePageKey is not string key || tabLoaded[key])
         {
             return;
         }
+        if(key=="SentSms"){await LoadSentMessagesAsync();return;}
+        if(connectedDatabase is null)return;
         switch (key)
         {
             case "Offices": await RefreshOfficesAsync(); break;
@@ -862,30 +892,46 @@ public partial class Form1
         return text.Contains(';') || text.Contains('"') ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
     }
 
-    private async Task LoadSentMessagesAsync()
+    private Task LoadSentMessagesAsync()=>SentReportCompletion=LoadSentReportCoreAsync();
+    private async Task LoadSentReportCoreAsync()
     {
-        DatabaseSettings? settings = connectedDatabase;
+        if(IsDisposed)return;
+        ReportDateRange range;
+        try{range=ReadReportRange(sentFrom,sentTo);}catch(ArgumentException e){tabStatus["SentSms"].Text=e.Message;return;}
+        sentReportOperation?.Cancel();using CancellationTokenSource cancellation=new(TimeSpan.FromSeconds(60));sentReportOperation=cancellation;
+        sentReportBusy=true;sentList.Enabled=false;
         GridSearch search = gridSearches["SentSms"];
-        await RunSearchLoadAsync(search, async (query, token) =>
+        try
         {
-            SentMessageFilter filter = new(SelectedOfficeCode(sentOffice), query.Text,
-                sentFrom.EditValue is DateTime from ? from : null, sentTo.EditValue is DateTime to ? to : null);
-            sentSummaryGrid.DataSource = null;
-            sentPager.Clear();
+            SentMessageFilter filter = new(SelectedOfficeCode(sentOffice), "",range.From,range.To);
+            Page<SentMessage> page = await repository.ReadSentMessagesAsync(connectedDatabase!,filter,cancellation.Token);
+            if(IsDisposed||cancellation.IsCancellationRequested||sentReportOperation!=cancellation)return;
             sentDetailView.ActiveFilterCriteria = null;
             search.ExtraFilter = null;
-            IReadOnlyList<SentMessageSummary> summary = await repository.ReadSentSummaryAsync(settings!, filter, token);
-            Page<SentMessage> page = await repository.ReadSentMessagesAsync(settings!, filter, token);
-            if (IsDisposed || connectedDatabase != settings) return;
-            sentSummaryGrid.DataSource = summary.ToList();
+            sentReportRange=range;sentReportRows=page.Items;
+            string selectedOffice=SelectedOfficeCode(sentOffice);
+            var options=sentOffice.Properties.Items.OfType<OfficeOption>().Concat(page.Items.Select(r=>new OfficeOption(r.OfficeCode,r.OfficeDescription)))
+                .Prepend(new OfficeOption("","Tüm ofisler")).DistinctBy(o=>o.Code).ToArray();
+            sentReportPopulating=true;
+            try{sentOffice.Properties.Items.Clear();sentOffice.Properties.Items.AddRange(options);sentOffice.SelectedItem=options.FirstOrDefault(o=>o.Code==selectedOffice)??options[0];}
+            finally{sentReportPopulating=false;}
             sentPager.Bind(page.Items);
-            sentSummaryView.BestFitColumns();
-            sentDetailView.BestFitColumns();
             tabLoaded["SentSms"] = true;
-            MarkSearchLoaded(search, query, !page.HasMore,
-                IntegrationText.Format(page.HasMore ? "SentResultsLimited" : "SentResults", page.Items.Count,
-                    summary.Sum(row => row.Count), summary.Count));
-        });
+            MarkSearchLoaded(search,SearchQuery.Empty,true,$"{range} · Gönderilmiş {page.Items.Count:n0} mesaj · Tarih: gönderim zamanı.");
+            UpdateSentReportSummary();
+        }
+        catch(OperationCanceledException){if(sentReportOperation==cancellation)tabStatus["SentSms"].Text="İşlem iptal edildi; Listele ile güncel filtreleri uygulayın.";}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or CryptographicException or ArgumentException)
+        {if(!IsDisposed&&sentReportOperation==cancellation)tabStatus["SentSms"].Text="Gönderim kayıtları okunamadı: "+e.Message;}
+        finally{if(sentReportOperation==cancellation){sentReportOperation=null;sentReportBusy=false;if(!IsDisposed)sentList.Enabled=true;}}
+    }
+
+    private void UpdateSentReportSummary()
+    {
+        var query=SearchQuery.Parse(sentSearch.Text);
+        var rows=sentReportRows.Where(r=>query.Matches($"{r.CustomerCode} {r.FullName} {r.OfficeDescription} {r.Message} {r.PlanName} {r.SourceText}",r.Phone));
+        sentSummaryGrid.DataSource=rows.GroupBy(r=>(r.OfficeCode,Day:r.SentDate?.Date))
+            .Select(g=>new SentMessageSummary(g.Key.OfficeCode,g.First().OfficeDescription,g.Key.Day,g.Count())).OrderByDescending(r=>r.SentDate).ToList();
     }
 
     private void SentSummaryRowChanged(object? sender, DevExpress.XtraGrid.Views.Base.FocusedRowChangedEventArgs e)
@@ -907,7 +953,8 @@ public partial class Form1
     private void UpdateOfficeControls()
     {
         bool ready = !officeBusy && connectedDatabase is not null;
-        officeRefresh.Enabled = customerList.Enabled = phoneList.Enabled = sentList.Enabled = ready;
+        officeRefresh.Enabled = customerList.Enabled = phoneList.Enabled = ready;
+        sentList.Enabled=!sentReportBusy;
         officeShowCustomers.Enabled = ready && officeView.GetFocusedRow() is OfficeSummary;
         customerPrepare.Enabled = !officeBusy && gridSearches.TryGetValue("Customers", out GridSearch? customers) && customers.Selection is { Count: > 0 };
         phoneExport.Enabled = !officeBusy && phoneView.DataRowCount > 0;

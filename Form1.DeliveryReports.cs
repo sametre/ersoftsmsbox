@@ -22,7 +22,7 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public SmsLogEntry Entry { get; } = entry;
     public SmsLogEntry? Retry { get; } = retry;
     public SmsLogEntry Result => SmsLogStore.Settled(Retry ?? Entry);
-    public DateTime Time => Entry.Time;
+    public DateTime Time => Result.Time;
     public SmsLogStatus Status => Result.Status;
     public string StatusText => AutomaticSmsPlanner.IsAutomatic(Result.Source) && Result.RetryOf is null && Status == SmsLogStatus.Sent
         ? IntegrationText.Get("SmsAutomaticSent") : Result.StatusText;
@@ -33,28 +33,28 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
         _ => "—"
     };
     public string ProviderMessageId => Result.ProviderMessageId;
-    public string FullName => Entry.FullName;
-    public string CustomerCode => Entry.CustomerCode;
-    public string Phone => FormatPhone(Entry.Phone);
-    public string OfficeDescription => Entry.OfficeDescription;
-    public string Message => Entry.Message;
-    public int Parts => Entry.Message.Length == 0 ? 0 : Entry.Message.Length <= 160 ? 1 : (Entry.Message.Length + 152) / 153;
+    public string FullName => Result.FullName;
+    public string CustomerCode => Result.CustomerCode;
+    public string Phone => FormatPhone(Result.Phone);
+    public string OfficeDescription => Result.OfficeDescription;
+    public string Message => Result.Message;
+    public int Parts => SmsTextInfo.Analyze(Result.Message).Parts;
     private bool LegacyDue => Result.OverdueAmount is null && MessageCategory.All.Any(category=>category.Key==Result.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
     public string Detail => (Retry is null ? Result.Detail : Result.Detail + " · İlk deneme: " + Entry.StatusText + " — " + Entry.Detail)
         + (LegacyDue && Status is SmsLogStatus.Failed or SmsLogStatus.NotSent ? " · Güncel geciken taksit tutarıyla mesajı yeniden hazırlayın." : "");
-    public string Provider => Entry.Provider;
+    public string Provider => Result.Provider;
     public int Attempt => Result.Attempt;
     public string RetryText => Retry is null ? "" : $"{Retry.StatusText} ({Retry.Time:dd.MM.yyyy HH:mm})";
-    public string SourceText => IntegrationText.Get(Entry.Source switch { "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", "AutomaticPayment" => "DeliveryAutomaticPayment", "AutomaticReceipt" => "DeliveryReceiptThanks", "Test" => "DeliveryTest", _ => "DeliveryManual" });
-    public decimal? PaymentAmount => Entry.PaymentAmount;
-    public string PaymentCurrency => Entry.PaymentCurrency;
-    public string PaymentDocument => Entry.PaymentDocument;
+    public string SourceText => IntegrationText.Get(Result.Source switch { "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", "AutomaticPayment" => "DeliveryAutomaticPayment", "AutomaticReceipt" => "DeliveryReceiptThanks", "Test" => "DeliveryTest", _ => "DeliveryManual" });
+    public decimal? PaymentAmount => Result.PaymentAmount;
+    public string PaymentCurrency => Result.PaymentCurrency;
+    public string PaymentDocument => Result.PaymentDocument;
     public decimal? OverdueAmount => Result.OverdueAmount;
     public string OverdueCurrency => Result.OverdueCurrency;
-    public string PlanName => Entry.PlanName;
-    public string Category => Entry.CategoryKey.Length == 0 ? "" : MessageCategory.All.FirstOrDefault(category => category.Key == Entry.CategoryKey)?.Name ?? Entry.CategoryKey;
-    public string ScheduleWindow => Entry.ScheduleWindow;
-    public string BatchId => Entry.BatchId;
+    public string PlanName => Result.PlanName;
+    public string Category => Result.CategoryKey.Length == 0 ? "" : MessageCategory.All.FirstOrDefault(category => category.Key == Result.CategoryKey)?.Name ?? Result.CategoryKey;
+    public string ScheduleWindow => Result.ScheduleWindow;
+    public string BatchId => Result.BatchId;
 
     /// <summary>
     /// A row can be resent when it failed or was stopped before sending, and it has not been retried yet.
@@ -104,6 +104,10 @@ public partial class Form1
     private CancellationTokenSource? deliveryOperation;
     private bool deliveryLoaded;
     private bool deliveryBusy;
+    private readonly DevExpress.XtraTab.XtraTabControl deliveryTabs=new(){Dock=DockStyle.Fill,Name="deliveryTabs"};
+    private readonly MemoEdit deliveryDetail=new(){Name="deliveryDetail"};
+    private List<ReminderRun> deliveryRuns=[];
+    private ReportDateRange deliveryRange=new(null,null);
 
     internal Task DeliveryReportCompletion { get; private set; } = Task.CompletedTask;
 
@@ -129,6 +133,7 @@ public partial class Form1
         deliveryFrom.Properties.AllowNullInput = deliveryTo.Properties.AllowNullInput = DefaultBoolean.True;
         deliveryFrom.EditValue = DateTime.Today.AddDays(-30);
         deliveryTo.EditValue = DateTime.Today;
+        ConfigureReportDate(deliveryFrom,"deliveryFrom");ConfigureReportDate(deliveryTo,"deliveryTo");
         deliveryStatus.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
         deliveryStatus.Properties.Items.AddRange(new object[]
         {
@@ -171,8 +176,8 @@ public partial class Form1
         // Status and text filters apply to the loaded rows immediately; dates require reading the log again.
         deliveryStatus.SelectedIndexChanged += (_, _) => BindDeliveryRows();
         deliverySearch.EditValueChanged += (_, _) => BindDeliveryRows();
-        deliveryFrom.EditValueChanged += (_, _) => deliveryLoaded = false;
-        deliveryTo.EditValueChanged += (_, _) => deliveryLoaded = false;
+        deliveryFrom.EditValueChanged += (_, _) => DeliveryDatesChanged();
+        deliveryTo.EditValueChanged += (_, _) => DeliveryDatesChanged();
 
         FlowLayoutPanel filters = CreateToolbar(Labeled("SentFrom", deliveryFrom, 120), Labeled("SentTo", deliveryTo, 120),
             Labeled("DeliveryStatus", deliveryStatus, 210), Labeled("DatabaseSearch", deliverySearch, 200),
@@ -244,15 +249,27 @@ public partial class Form1
         AddColumn(deliveryRunsView, nameof(ReminderRun.Unknown), "DeliveryTileUnknown", "n0");
         AddColumn(deliveryRunsView, nameof(ReminderRun.NotSent), "DeliveryTileNotSent", "n0");
         AddColumn(deliveryRunsView, nameof(ReminderRun.Detail), "DeliveryDetail").Width = 420;
-        DevExpress.XtraTab.XtraTabControl tabs = new() { Dock = DockStyle.Fill, Name = "deliveryTabs" };
+        StyleReportGrid(deliveryView);StyleReportGrid(deliveryRunsView);
+        ArrangeReportColumns(deliveryView,[("Time",145),("StatusText",140),("FullName",180),("Phone",130),("OfficeDescription",150),("SourceText",145),("Parts",65)]);
+        ArrangeReportColumns(deliveryRunsView,[("Started",155),("PlanName",190),("Status",165),("Sent",95),("Failed",95),("Unknown",100),("NotSent",100),("Scanned",110),("Eligible",110),("Excluded",110)]);
+        foreach(var column in new[]{("Sent","Gönderildi"),("Failed","Başarısız"),("Unknown","Belirsiz"),("NotSent","Gönderilmedi"),("Scanned","Kontrol"),("Eligible","Planlanan"),("Excluded","Kapsam dışı")})
+            deliveryRunsView.Columns[column.Item1].Caption=column.Item2;
+        deliveryRunsView.RowCellStyle+=(_,e)=>
+        {
+            if(e.Column.FieldName!=nameof(ReminderRun.Status)||deliveryRunsView.GetRow(e.RowHandle) is not ReminderRun row)return;
+            e.Appearance.ForeColor=row.Failed>0?FailedFore:row.Unknown>0?UnknownFore:row.Sent>0?SentFore:NotSentFore;e.Appearance.FontStyleDelta=FontStyle.Bold;
+        };
+        deliveryView.FocusedRowChanged+=(_,_)=>ShowDeliveryDetail();deliveryRunsView.FocusedRowChanged+=(_,_)=>ShowDeliveryDetail();
+        DevExpress.XtraTab.XtraTabControl tabs=deliveryTabs;
+        tabs.SelectedPageChanged+=(_,_)=>{BindDeliveryRows();ShowDeliveryDetail();};
         DevExpress.XtraTab.XtraTabPage messages = new() { Text = GetText("DeliveryMessagesTab") };
         DevExpress.XtraTab.XtraTabPage runs = new() { Text = GetText("DeliveryRunsTab") };
         deliveryPager = new GridPager(deliveryGrid, "delivery") { Unit = "SMS" };
         // Retry, mark and export work on the checked rows, or on every page the filters let through.
         deliveryPager.ExtraInfo = () => deliveryView.SelectedRowsCount > 0 ? $" · bu sayfada {deliveryView.SelectedRowsCount:n0} seçili" : "";
         deliveryRunsPager = new GridPager(deliveryRunsGrid, "deliveryRuns") { Unit = "çalışma" };
-        messages.Controls.Add(deliveryPager.Host);
-        runs.Controls.Add(deliveryRunsPager.Host);
+        Panel reportBody=new(){Dock=DockStyle.Fill};reportBody.Controls.Add(tabs);reportBody.Controls.Add(ReportDetail(deliveryDetail,"Seçili kaydın mesajı ve sonucu"));tabs.BringToFront();
+        messages.Controls.Add(deliveryPager.Host);runs.Controls.Add(deliveryRunsPager.Host);
         tabs.TabPages.AddRange([messages, runs]);
         deliveryAutomaticStatus.Name = "deliveryAutomaticStatus";
         deliveryAutomaticStatus.AutoSizeMode = LabelAutoSizeMode.Vertical;
@@ -266,10 +283,10 @@ public partial class Form1
             Text = GetText("DeliveryNote"), AutoSizeMode = LabelAutoSizeMode.Vertical,
             Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 0, 3, 6)
         };
-        Control[] rows = [note, deliveryAutomaticStatus, filters, tiles, tabs, deliveryResult];
+        Control[] rows = [filters, tiles, deliveryAutomaticStatus, note, reportBody, deliveryResult];
         for (int index = 0; index < rows.Length; index++)
         {
-            bool fill = rows[index] == tabs;
+            bool fill = rows[index] == reportBody;
             layout.RowStyles.Add(new RowStyle(fill ? SizeType.Percent : SizeType.AutoSize, fill ? 100 : 0));
             layout.Controls.Add(rows[index], 0, index);
         }
@@ -317,14 +334,11 @@ public partial class Form1
 
     private async Task LoadDeliveryReportAsync()
     {
-        if (deliveryBusy || IsDisposed) return;
-        DateTime? from = deliveryFrom.EditValue as DateTime?;
-        DateTime? to = deliveryTo.EditValue as DateTime?;
-        if (from > to)
-        {
-            deliveryResult.Text = GetText("DatabaseFilterInvalid");
-            return;
-        }
+        if (IsDisposed) return;
+        deliveryOperation?.Cancel();
+        ReportDateRange range;
+        try{range=ReadReportRange(deliveryFrom,deliveryTo);}catch(ArgumentException e){deliveryResult.Text=e.Message;return;}
+        deliveryOperation?.Cancel();
         using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(60));
         deliveryOperation = cancellation;
         deliveryBusy = true;
@@ -332,28 +346,28 @@ public partial class Form1
         deliveryResult.Text = GetText("IntegrationBusy");
         try
         {
-            // Read a wider window so retries made after the selected range still show on their original rows.
-            SmsLogReadResult result = await smsLogStore.ReadAsync(from, null, cancellation.Token);
-            IReadOnlyList<ReminderRun> runs = await reminderRuns.ReadAsync(from, to, cancellation.Token);
-            if (IsDisposed || cancellation.IsCancellationRequested) return;
-            deliveryRunsPager.Bind(runs);
-            DateTime? end = to?.Date.AddDays(1);
-            deliveryRows = SmsHistory.Threads(result.Entries).Where(thread => end is null || thread.Original.Time < end)
-                .Select(thread => new DeliveryReportRow(thread.Original,thread.Result.Id==thread.Original.Id ? null : thread.Result)).ToList();
+            // Resolve retry chains before applying dates: the effective attempt decides the message's date.
+            var history=await repository.ReadReportEntriesAsync(cancellation.Token);
+            var threads=SmsHistory.Threads(history);
+            var runs=await reminderRuns.ReadAsync(range.From,range.To,cancellation.Token);
+            if (IsDisposed || cancellation.IsCancellationRequested || deliveryOperation!=cancellation) return;
+            deliveryRange=range;
+            deliveryRuns=AutomaticRunReport.Reconcile(runs,history).ToList();
+            deliveryRows=threads.Select(thread=>new DeliveryReportRow(thread.Original,thread.Result.Id==thread.Original.Id?null:thread.Result))
+                .Where(row=>range.Includes(row.Time)).OrderByDescending(row=>row.Time).ToList();
             deliveryLoaded = true;
             BindDeliveryRows();
-            if (result.UnreadableCount > 0)
-                deliveryResult.Text += Environment.NewLine + IntegrationText.Format("DeliveryUnreadable", result.UnreadableCount);
+            if (repository.ReportUnreadableCount > 0)
+                deliveryResult.Text += Environment.NewLine + IntegrationText.Format("DeliveryUnreadable", repository.ReportUnreadableCount);
         }
-        catch (OperationCanceledException) { SetDeliveryMessage(GetText("DatabaseCancelled")); }
-        catch (IOException) { SetDeliveryMessage(GetText("IntegrationStorageError")); }
-        catch (UnauthorizedAccessException) { SetDeliveryMessage(GetText("IntegrationStorageError")); }
-        catch (CryptographicException) { SetDeliveryMessage(GetText("IntegrationDecryptError")); }
+        catch (OperationCanceledException) { if(deliveryOperation==cancellation)SetDeliveryMessage("Filtre değişti veya işlem iptal edildi. Listele ile yeniden okuyun."); }
+        catch (IOException) { if(deliveryOperation==cancellation)SetDeliveryMessage(GetText("IntegrationStorageError")); }
+        catch (UnauthorizedAccessException) { if(deliveryOperation==cancellation)SetDeliveryMessage(GetText("IntegrationStorageError")); }
+        catch (CryptographicException) { if(deliveryOperation==cancellation)SetDeliveryMessage(GetText("IntegrationDecryptError")); }
         finally
         {
-            if (deliveryOperation == cancellation) deliveryOperation = null;
-            deliveryBusy = false;
-            if (!IsDisposed) UpdateSmsSendControls();
+            if (deliveryOperation == cancellation)
+            {deliveryOperation = null;deliveryBusy = false;if (!IsDisposed) UpdateSmsSendControls();}
         }
     }
 
@@ -364,17 +378,36 @@ public partial class Form1
 
     private void BindDeliveryRows()
     {
+        bool runTab=deliveryTabs.SelectedTabPageIndex==1;
+        deliverySearch.Properties.NullValuePrompt=runTab?"Plan adı, durum veya açıklama":GetText("DeliverySearchPrompt");
+        if(deliverySearch.Parent is FlowLayoutPanel pair&&pair.Controls.OfType<LabelControl>().FirstOrDefault() is {} label)
+            label.Text=runTab?"Ara (plan / durum)":GetText("DatabaseSearch");
         SmsLogStatus[] statuses = (deliveryStatus.SelectedItem as DeliveryStatusFilter)?.Statuses
             ?? [SmsLogStatus.Sent, SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent];
         SearchQuery search = SearchQuery.Parse(deliverySearch.Text);
         List<DeliveryReportRow> visible = deliveryRows.Where(row => statuses.Contains(row.Status)
-            && search.Matches($"{row.FullName} {row.CustomerCode} {row.Message} {row.OfficeDescription} {row.PaymentDocument} {row.SourceText}", row.Entry.Phone)).ToList();
+            && search.Matches($"{row.FullName} {row.CustomerCode} {row.Message} {row.OfficeDescription} {row.PaymentDocument} {row.SourceText} {row.PlanName} {row.Detail}", row.Result.Phone)).ToList();
         deliveryPager.Bind(visible);
         deliveryView.ClearSelection();
-        UpdateDeliveryTiles(deliveryRows);
-        deliveryResult.Text = deliveryRows.Count == 0 ? GetText("DeliveryEmpty")
-            : IntegrationText.Format("DeliveryShown", visible.Count, deliveryRows.Count,
-                deliveryRows.Count(row => row.CanRetry));
+        var runs=deliveryRuns.Where(run=>search.Matches(run.PlanName+" "+run.Status+" "+run.Detail,""))
+            .Where(run=>statuses.Length==4||statuses.Contains(SmsLogStatus.Sent)&&run.Sent>0||statuses.Contains(SmsLogStatus.Failed)&&run.Failed>0
+                ||statuses.Contains(SmsLogStatus.Unknown)&&run.Unknown>0||statuses.Contains(SmsLogStatus.NotSent)&&run.NotSent>0).ToList();
+        deliveryRunsPager.Bind(runs);
+        if(deliveryTabs.SelectedTabPageIndex==1)
+        {
+            deliveryTotalTile.Text=$"Çalışma{Environment.NewLine}{runs.Count:n0}";
+            deliverySentTile.Text=$"Gönderilen SMS{Environment.NewLine}{runs.Sum(r=>r.Sent):n0}";
+            deliveryFailedTile.Text=$"Başarısız SMS{Environment.NewLine}{runs.Sum(r=>r.Failed):n0}";
+            deliveryUnknownTile.Text=$"Belirsiz SMS{Environment.NewLine}{runs.Sum(r=>r.Unknown):n0}";
+            deliveryNotSentTile.Text=$"Gönderilmeyen SMS{Environment.NewLine}{runs.Sum(r=>r.NotSent):n0}";
+            deliveryResult.Text=$"{deliveryRange} · {runs.Count:n0} otomatik çalışma · Tarih: çalışma başlangıcı · Ayrıntılar seçili satırın altında.";
+        }
+        else
+        {
+            UpdateDeliveryTiles(visible);
+            deliveryResult.Text=$"{deliveryRange} · {visible.Count:n0} / {deliveryRows.Count:n0} SMS · Tarih: son sonuçlanan deneme · Tekrar gönderilebilir: {visible.Count(r=>r.CanRetry):n0}";
+        }
+        ShowDeliveryDetail();
         UpdateSmsSendControls();
     }
 

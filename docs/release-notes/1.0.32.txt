@@ -1,0 +1,11 @@
+ERSoftSMSBox 1.0.32 — Tarih filtreleri ve rapor düzeni
+
+- Gönderilen Mesajlar ve Teslimat Raporları tarihleri gün bazında uygulanır; bitiş gününün tamamı dahildir. Geçersiz veya ters tarih aralığı açıkça bildirilir. Listele son kayıtları yeniden okur; değişen filtrelerin eski yükleme sonucuyla ezilmesi engellenir.
+- Tekrar denemeler tarih filtresinden önce birleştirilir. Mesaj Detayları ve Gönderilen Mesajlar son sonuçlanan gönderim denemesinin tarihini kullanır. Otomatik Gönderim Raporu çalışma başlangıcını kullanır. Uygulanan aralık ve tarih anlamı ekranın altında yazılır.
+- Otomatik rapor sekmesi kendi çalışma sayısını ve sonuç toplamlarını gösterir. Durum ve arama filtreleri her iki sekmeye de uygulanır. SMS adediyle çalışma adedi aynı alt bilgide karıştırılmaz.
+- Otomatik çalışma sonuçları güncel SMS kayıtlarıyla eşleştirilir. Yeni çalışmalarda SMS denemelerinin kimlikleri saklanır; bir çalışmanın sonucu başka çalışmaya yazılmaz. Eski özete ait SMS kayıtları bulunamazsa sayılar kaydedilmiş geçmiş özet olarak açıkça belirtilir.
+- Ödeme sonrası teşekkür kuyruğunda işlenen fişler de otomatik çalışma raporuna kaydedilir. Telefon/fiş beklemesi ve gönderim sonucu ayrıntıda görünür. Kontrol yapılması SMS gönderildiği anlamına gelmez.
+- Gönderilen Mesajlar uygulamanın kendi kayıtlarından okunur; SQL bağlantısı olmasa da Listele çalışır. Önceki 2.000 kayıt sınırı kaldırıldı, kayıtlar sayfalanır. Ofis/gün özetinin ilk satırı kendiliğinden ayrıntı filtresi uygulamaz; satıra tıklanırsa uygulanır.
+- Rapor tabloları yeniden düzenlendi: temel tarih, durum, müşteri, telefon ve ofis alanları öne alındı. İlk alanlar yatay kaydırmada görünür kalır. Uzun mesaj ve servis açıklaması seçili satırın altındaki ayrı ayrıntı alanında tam gösterilir. Otomatik tabloda kısa sonuç başlıkları ve renkli durumlar kullanılır.
+- Gönderilen kayıtta güncel müşteri bakiyesi tahmin edilmez. Yalnız gönderim sırasında kaydedilmiş ödeme veya geciken taksit tutarı gösterilir. SMS parça sayısı gerçek metnin kodlamasına göre hesaplanır. CSV aktarımı açık sekmenin filtrelenmiş kayıtlarını kullanır.
+- Bu değişiklikler yeni SMS göndermez; mevcut kayıtları silmez. Otomatik gönderim, kayıtlı saatler ve tekrar önleme korunur.

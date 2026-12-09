@@ -7,6 +7,8 @@ internal sealed record ReminderRun(DateTime Started, DateTime Finished, string W
     string PlanName = "", Guid? PlanId = null)
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid[] AttemptIds {get;init;}=[];
+    public bool AttemptsTracked {get;init;}
 }
 
 /// <summary>Persists operational totals without recipient data, including interrupted runs.</summary>

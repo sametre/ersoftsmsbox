@@ -10,6 +10,8 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
     private readonly SemaphoreSlim sentCacheGate=new(1,1);
     private string sentCacheFingerprint="";
     private IReadOnlyList<SmsLogEntry> sentCache=[];
+    private IReadOnlyList<SmsAttemptThread> reportCache=[];
+    internal int ReportUnreadableCount {get;private set;}
     private static async Task<SqlConnection> OpenAsync(DatabaseSettings settings,CancellationToken token)
     {
         if(!ErSoftDatabaseSetup.IsTarget(settings.Database))
@@ -185,29 +187,35 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
         while(await reader.ReadAsync(token).ConfigureAwait(false))rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5)));
         return new(rows.Take(ErSoftSql.PageSize).ToArray(),rows.Count>ErSoftSql.PageSize);
     }
-    private async Task<IReadOnlyList<SmsLogEntry>> SentAsync(SentMessageFilter filter,CancellationToken token)
+    internal async Task<IReadOnlyList<SmsAttemptThread>> ReadReportThreadsAsync(CancellationToken token)
     {
-        filter.Validate();var search=SearchQuery.Parse(filter.Search);
         string fingerprint=System.IO.Directory.Exists(logs.Directory) ? string.Join("|",new DirectoryInfo(logs.Directory).EnumerateFiles("sms-*.log")
             .OrderBy(f=>f.Name).Select(f=>$"{f.Name}:{f.Length}:{f.LastWriteTimeUtc.Ticks}")) : "empty";
         await sentCacheGate.WaitAsync(token).ConfigureAwait(false);
-        IReadOnlyList<SmsLogEntry> snapshot;
         try
         {
             if(sentCacheFingerprint!=fingerprint)
             {
                 var read=await logs.ReadAsync(null,null,token).ConfigureAwait(false);
-                sentCache=SmsHistory.Threads(read.Entries).Select(t=>t.Result).Where(r=>r.Status==SmsLogStatus.Sent).ToArray();
+                sentCache=read.Entries;
+                ReportUnreadableCount=read.UnreadableCount;
+                reportCache=SmsHistory.Threads(read.Entries);
                 sentCacheFingerprint=fingerprint;
             }
-            snapshot=sentCache;
         }
         finally{sentCacheGate.Release();}
+        return reportCache;
+    }
+    internal async Task<IReadOnlyList<SmsLogEntry>> ReadReportEntriesAsync(CancellationToken token)
+    {await ReadReportThreadsAsync(token).ConfigureAwait(false);return sentCache;}
+    private async Task<IReadOnlyList<SmsLogEntry>> SentAsync(SentMessageFilter filter,CancellationToken token)
+    {
+        filter.Validate();var search=SearchQuery.Parse(filter.Search);
+        var snapshot=(await ReadReportThreadsAsync(token).ConfigureAwait(false)).Select(t=>t.Result).Where(r=>r.Status==SmsLogStatus.Sent);
         return snapshot.Where(r=>(filter.FromDate is null||r.Time.Date>=filter.FromDate.Value.Date)
             &&(filter.ToDate is null||r.Time.Date<=filter.ToDate.Value.Date)
             && (filter.OfficeCode.Length==0 || r.OfficeCode==filter.OfficeCode)
-            && (search.IsEmpty || search.Words.All(w=>SearchQuery.Fold(r.CustomerCode+" "+r.FullName+" "+r.OfficeDescription).Contains(w,StringComparison.Ordinal))
-                || search.PhoneDigits.Length>0 && SearchQuery.NationalDigits(r.Phone).Contains(search.PhoneDigits,StringComparison.Ordinal))).ToArray();
+            && search.Matches(r.CustomerCode+" "+r.FullName+" "+r.OfficeDescription+" "+r.Message+" "+r.PaymentDocument,r.Phone)).ToArray();
     }
     internal async Task<IReadOnlyList<SentMessageSummary>> ReadSentSummaryAsync(DatabaseSettings settings,SentMessageFilter filter,CancellationToken token)
         =>(await SentAsync(filter,token).ConfigureAwait(false)).GroupBy(r=>(r.OfficeCode,r.Time.Date)).Select(g=>new SentMessageSummary(g.Key.OfficeCode,g.First().OfficeDescription,g.Key.Date,g.Count())).ToArray();
@@ -217,7 +225,9 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
     internal async Task<Page<SentMessage>> ReadSentMessagesAsync(DatabaseSettings settings,SentMessageFilter filter,CancellationToken token)
     {
         var rows=await SentAsync(filter,token).ConfigureAwait(false);
-        return new(rows.OrderByDescending(r=>r.Time).Take(ErSoftSql.PageSize).Select(r=>new SentMessage(r.CustomerCode,r.FullName,r.OfficeCode,r.OfficeDescription,
-            r.Phone,"",r.OverdueAmount ?? r.BalanceAtSend ?? 0,r.PaymentDateAtSend,r.Time,r.Time.ToString("HH:mm:ss"),r.ProviderMessageId)).ToArray(),rows.Count>ErSoftSql.PageSize);
+        return new(rows.OrderByDescending(r=>r.Time).Select(r=>new SentMessage(r.CustomerCode,r.FullName,r.OfficeCode,r.OfficeDescription,
+            r.Phone,"",r.OverdueAmount ?? r.BalanceAtSend ?? 0,null,r.Time,r.Time.ToString("HH:mm:ss"),r.ProviderMessageId,
+            r.Message,r.Detail,r.PlanName,r.PaymentAmount??r.OverdueAmount,
+            r.PaymentAmount.HasValue?r.PaymentCurrency:r.OverdueAmount.HasValue?r.OverdueCurrency:"",r.Source)).ToArray(),false);
     }
 }

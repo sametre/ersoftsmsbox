@@ -149,8 +149,13 @@ public sealed class SmsLogStore
         string detail = entry.Detail.StartsWith(prefix, StringComparison.Ordinal) ? entry.Detail[prefix.Length..] : entry.Detail;
         string failurePrefix=IntegrationText.Format("EyfelSoftApiError","");
         if (detail.StartsWith(failurePrefix,StringComparison.Ordinal)) detail=detail[failurePrefix.Length..];
+        if(EyfelSoftClient.IsAmbiguousLegacyReply(detail))return entry with{
+            Status=SmsLogStatus.Unknown,Retryable=false,
+            Detail=IntegrationText.Format("SmsResponseUnconfirmedDetail",IntegrationText.Get("SmsResponseUnconfirmed"),detail)
+        };
         if (!EyfelSoftClient.IsSuccessText(detail) && EyfelSoftClient.ReadMessageId(detail).Length==0) return entry;
-        return entry with { Status = SmsLogStatus.Sent, Detail = detail, Retryable = false };
+        return entry with { Status = SmsLogStatus.Sent, Detail = detail, Retryable = false,
+            ProviderMessageId=entry.ProviderMessageId.Length>0 ? entry.ProviderMessageId : EyfelSoftClient.ReadMessageId(detail) };
     }
 
     private string FileFor(DateTime time) => Path.Combine(directory, $"sms-{time:yyyy-MM}.log");

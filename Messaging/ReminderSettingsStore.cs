@@ -10,6 +10,7 @@ namespace ERSoftSMSBox.Messaging;
 public sealed record ReminderSettings
 {
     public bool Enabled { get; init; }
+    public int ContinuousActivationVersion { get; init; }
     public bool DueRemindersEnabled { get; init; } = true;
     public bool PeriodicPlansEnabled { get; init; } = true;
     public bool StartWithWindows { get; init; } = true;
@@ -100,6 +101,12 @@ public sealed class ReminderSettingsStore
         }
         finally{gate.Release();}
     }
+
+    internal Task<ReminderSettings> EnableContinuousOnUpgradeAsync(CancellationToken token=default)
+        =>UpdateAsync(current=>current.ContinuousActivationVersion>=31 ? current : current with{
+            Enabled=true,DueRemindersEnabled=true,PeriodicPlansEnabled=true,PaymentThanksEnabled=true,
+            StartWithWindows=true,RepeatDays=1,ContinuousActivationVersion=31
+        },token);
 
     private async Task SaveCoreAsync(ReminderSettings settings,CancellationToken cancellationToken)
     {

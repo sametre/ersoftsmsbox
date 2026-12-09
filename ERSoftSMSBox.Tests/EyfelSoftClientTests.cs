@@ -70,7 +70,6 @@ public class EyfelSoftClientTests
     [TestCase("\"Hata : Yetersiz bakiye.\"")]
     [TestCase("﻿\"Hata : GSM no eksik.\"")]
     [TestCase("Hata : Yanlış parola")]
-    [TestCase("905321234567Mesaj iletilemedi lutfen tekrar deneyin.")]
     public void WhenTheServiceRejectsThenTheMessageIsReportedAsFailedWithItsAnswer(string body)
     {
         using RecordingHandler handler = new(body);
@@ -83,7 +82,7 @@ public class EyfelSoftClientTests
     }
 
     [TestCase("<html><body>Login</body></html>")]
-    [TestCase("<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>")]
+    [TestCase("905321234567Mesaj iletilemedi lutfen tekrar deneyin.")]
     [TestCase("")]
     [TestCase("OK")]
     [TestCase("\"unterminated")]
@@ -94,6 +93,14 @@ public class EyfelSoftClientTests
         using HttpClient http = new(handler);
         Assert.ThrowsAsync<SmsSendUnconfirmedException>(() => new EyfelSoftClient(http).SendAsync(Active, "05321234567", "Test"));
     }
+
+    [TestCase("Mesajınız başarı ile iletildi.")]
+    [TestCase("SMS'iniz değil",false)]
+    [TestCase("Mesajınız başarılı olarak gönderildi.")]
+    [TestCase("ID:12345678")]
+    [TestCase("<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>")]
+    public void AdditionalAcknowledgementsHaveTheSameMeaningInLiveAndHistoricalResults(string body,bool accepted=true)
+        =>Assert.That(EyfelSoftClient.IsSuccessText(body),Is.EqualTo(accepted));
 
     [Test]
     public void WhenTheServiceAnswersWithAnHttpErrorThenTheStatusIsReported()

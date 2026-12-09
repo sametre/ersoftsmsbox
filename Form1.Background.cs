@@ -41,11 +41,30 @@ public partial class Form1
         _ = RefreshSmsProviderStatusAsync();
         if (ConnectDatabaseOnStartup)
         {
-            StartupDatabaseCompletion = ConnectSavedDatabaseAsync();
-            StartAutomaticReminders();
-            _ = ConfigureContinuousRunAsync();
+            StartupDatabaseCompletion = StartSavedContinuousAutomationAsync();
         }
         if (StartInBackground) BeginInvoke(new Action(HideToTray));
+    }
+
+    private async Task StartSavedContinuousAutomationAsync()
+    {
+        try
+        {
+            var previous=await reminderStore.LoadAsync();
+            await reminderStore.EnableContinuousOnUpgradeAsync();
+            if(previous.ContinuousActivationVersion<31)
+            {
+                var service=await apiSettingsProvider.LoadSettingsAsync();
+                if(!service.IsActive)await apiSettingsProvider.SaveSettingsAsync(service with{IsActive=true});
+            }
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException
+            or System.Security.Cryptography.CryptographicException)
+        {if(!IsDisposed)statusText.Caption="Sürekli otomatik gönderim ayarı kaydedilemedi. Uygulama Ayarları'nı kontrol edin.";}
+        if(IsDisposed)return;
+        await ConnectSavedDatabaseAsync();
+        if(IsDisposed)return;
+        StartAutomaticReminders();await ConfigureContinuousRunAsync();
     }
 
     protected override void OnResize(EventArgs e)

@@ -21,7 +21,7 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
 {
     public SmsLogEntry Entry { get; } = entry;
     public SmsLogEntry? Retry { get; } = retry;
-    public SmsLogEntry Result => Retry ?? Entry;
+    public SmsLogEntry Result => SmsLogStore.Settled(Retry ?? Entry);
     public DateTime Time => Entry.Time;
     public SmsLogStatus Status => Result.Status;
     public string StatusText => AutomaticSmsPlanner.IsAutomatic(Result.Source) && Result.RetryOf is null && Status == SmsLogStatus.Sent
@@ -40,7 +40,7 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public string Message => Entry.Message;
     public int Parts => Entry.Message.Length == 0 ? 0 : Entry.Message.Length <= 160 ? 1 : (Entry.Message.Length + 152) / 153;
     private bool LegacyDue => Result.OverdueAmount is null && MessageCategory.All.Any(category=>category.Key==Result.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
-    public string Detail => (Retry is null ? Entry.Detail : Result.Detail + " · İlk deneme: " + Entry.StatusText + " — " + Entry.Detail)
+    public string Detail => (Retry is null ? Result.Detail : Result.Detail + " · İlk deneme: " + Entry.StatusText + " — " + Entry.Detail)
         + (LegacyDue && Status is SmsLogStatus.Failed or SmsLogStatus.NotSent ? " · Güncel geciken taksit tutarıyla mesajı yeniden hazırlayın." : "");
     public string Provider => Entry.Provider;
     public int Attempt => Result.Attempt;
@@ -451,7 +451,7 @@ public partial class Form1
         if (smsSending || deliveryBusy || IsDisposed) return;
         List<DeliveryReportRow> selected = deliveryView.GetSelectedRows().Where(handle => handle >= 0)
             .Select(handle => deliveryView.GetRow(handle)).OfType<DeliveryReportRow>()
-            .Where(row => row.Status == SmsLogStatus.Unknown).ToList();
+            .Where(row => row.Status is SmsLogStatus.Unknown or SmsLogStatus.Failed).ToList();
         if (selected.Count == 0)
         {
             deliveryResult.Text = GetText("DeliveryMarkSentNothing");
@@ -465,9 +465,19 @@ public partial class Form1
         }).ToArray();
         deliveryBusy = true;
         UpdateSmsSendControls();
+        string synchronizationWarning="";
         try
         {
             await smsLogStore.AppendAsync(corrected);
+            if(connectedDatabase is {} database && screenSettings is {} source && Data.ErSoftDatabaseSetup.IsTarget(database.Database))
+            {
+                string scope=AutomationDatabaseScope(database with{Database=source.SourceDatabase});
+                await paymentQueue.ReconcileConfirmedAsync(database,scope,corrected,CancellationToken.None);
+            }
+        }
+        catch (Microsoft.Data.SqlClient.SqlException)
+        {
+            synchronizationWarning="Onay gönderim geçmişine kaydedildi; ödeme kuyruğu bağlantısı yenilendiğinde tekrar eşitlenecek.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException)
         {
@@ -483,7 +493,7 @@ public partial class Form1
         deliveryLoaded = false;
         await LoadDeliveryReportAsync();
         if (!IsDisposed) deliveryResult.Text = IntegrationText.Format("DeliveryMarkedSentDone", corrected.Length)
-            + Environment.NewLine + deliveryResult.Text;
+            + Environment.NewLine + deliveryResult.Text+(synchronizationWarning.Length>0 ? Environment.NewLine+synchronizationWarning : "");
     }
 
     private void ExportDeliveryReport(object? sender, EventArgs e)

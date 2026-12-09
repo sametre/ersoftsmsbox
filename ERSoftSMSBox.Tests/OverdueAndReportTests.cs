@@ -57,6 +57,21 @@ public class OverdueAndReportTests
     [TestCase("Hata: Yetersiz bakiye")]
     public void FailureOrMixedResponsesAreNeverPromotedToSuccess(string body)
         =>Assert.That(EyfelSoftClient.IsSuccessText(body),Is.False);
+
+    [TestCase("905321234567Mesaj iletilemedi lutfen tekrar deneyin.")]
+    [TestCase("<b>Mesaj iletilemedi lütfen tekrar deneyin.</b>")]
+    public async Task UnreliableFallbackIsUnconfirmedRatherThanRetryableFailure(string reply)
+    {
+        using var handler=new SmsSendServiceTests.ScriptedHandler(_=>new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(reply)});
+        string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));var log=new SmsLogStore(Path.Combine(path,"log"));
+        var sender=new SmsSendService(new EyfelSoftProvider(path),new HttpClient(handler),log);
+        var message=new SmsOutgoing("C","Ali","01","Merkez","905321234567","Test");
+        var result=await sender.SendAsync([message],[],null,CancellationToken.None);
+        Assert.That(result.Unknown,Is.EqualTo(1));Assert.That(result.Failed,Is.Zero);Assert.That(result.Entries.Single().Retryable,Is.False);
+        var old=result.Entries.Single() with{Status=SmsLogStatus.Failed,Detail="Eyfelsoft API hatası: "+reply,Retryable=true};
+        var corrected=SmsLogStore.Settled(old);Assert.That(corrected.Status,Is.EqualTo(SmsLogStatus.Unknown));Assert.That(corrected.Retryable,Is.False);
+        Assert.That(new DeliveryReportRow(old,null).CanRetry,Is.False);
+    }
     [Test] public void SuccessfulRetryProducesOneSentResultAndNoOutstandingFailure()
     {
         SmsLogEntry failed=new(Guid.NewGuid(),Now,"b","test","C","Ali","01","","905321234567","Test",SmsLogStatus.Failed,"Yetersiz bakiye",true);

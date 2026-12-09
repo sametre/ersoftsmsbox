@@ -46,6 +46,10 @@ UPDATE app.PaymentNotification SET Status=N'Pending',NextAttemptUtc=SYSUTCDATETI
 WHERE Status=N'Ignored' AND EligibilityVersion<2;
 UPDATE app.PaymentNotification SET EligibilityVersion=2 WHERE EligibilityVersion<2;
 GO
+-- This legacy fallback is not a reliable rejection: never resend it automatically.
+UPDATE app.PaymentNotification SET Status=N'Unknown',Detail=LEFT(N'Gönderim sonucu teyit edilemedi; telefona ulaştığı bilinen kayıt teslimat raporundan onaylanabilir. '+Detail,1000)
+WHERE Status=N'Failed' AND (Detail LIKE N'%Mesaj iletilemedi lutfen tekrar deneyin.' OR Detail LIKE N'%Mesaj iletilemedi lütfen tekrar deneyin.');
+GO
 ALTER VIEW app.vSmsRecipients AS
 WITH Ranked AS(
     SELECT c.CompanyCode,c.CurrAccTypeCode,c.CurrAccCode,c.OfficeCode,c.FullName,c.BirthDate,

@@ -530,7 +530,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryAttempt" xml:space="preserve"><value>Deneme</value></data>
   <data name="DeliveryProvider" xml:space="preserve"><value>Servis</value></data>
   <data name="DeliveryIdle" xml:space="preserve"><value>Gönderim kayıtları yükleniyor…</value></data>
-  <data name="DeliveryNote" xml:space="preserve"><value>&quot;Gönderildi&quot;: SMS servisi mesajı başarıyla ilettiğini bildirdi. Bu servis operatör teslim raporu vermediği için telefona ulaşma ayrıca izlenemez. Belirsiz sonuçlar otomatik tekrar gönderilmez.</value></data>
+  <data name="DeliveryNote" xml:space="preserve"><value>&quot;Gönderildi&quot;: servis olumlu yanıt verdi veya telefona ulaştığı kullanıcı tarafından onaylandı. Onayın kaynağı açıklamada görünür. Operatör teslim raporu alınmaz. Teyitsiz sonuçlar Belirsiz gösterilir ve otomatik tekrar gönderilmez.</value></data>
   <data name="DeliveryUnreadable" xml:space="preserve"><value>{0} kayıt okunamadı (başka bir Windows kullanıcısına ait veya hasarlı).</value></data>
   <data name="DeliveryEmpty" xml:space="preserve"><value>Seçilen tarih aralığında gönderim kaydı yok.</value></data>
   <data name="DeliveryShown" xml:space="preserve"><value>{0} kayıt gösteriliyor (toplam {1}). Tekrar gönderilebilecek: {2}.</value></data>
@@ -541,9 +541,9 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryTileNotSent" xml:space="preserve"><value>Gönderilmeyenler</value></data>
   <data name="DeliveryRetryNothing" xml:space="preserve"><value>Tekrar gönderilebilecek kayıt yok. Yalnız gönderilemeyen veya durdurulan mesajlar tekrar gönderilir.</value></data>
   <data name="DeliveryMarkSent" xml:space="preserve"><value>Gönderildi Olarak İşaretle</value></data>
-  <data name="DeliveryMarkSentNothing" xml:space="preserve"><value>Önce durumu "Belirsiz" olan ve müşteriye ulaştığını bildiğiniz satırları işaretleyin.</value></data>
-  <data name="DeliveryMarkSentConfirm" xml:space="preserve"><value>Seçilen {0} belirsiz mesaj "Gönderildi" olarak işaretlensin mi? Bunu yalnızca mesajın müşteriye ulaştığını biliyorsanız yapın.</value></data>
-  <data name="DeliveryMarkedSentNote" xml:space="preserve"><value>Gönderildi olarak işaretlendi ({0:dd.MM.yyyy HH:mm}).</value></data>
+  <data name="DeliveryMarkSentNothing" xml:space="preserve"><value>Önce durumu "Belirsiz" veya "Gönderilemedi" olan ve telefona ulaştığını bildiğiniz satırları işaretleyin.</value></data>
+  <data name="DeliveryMarkSentConfirm" xml:space="preserve"><value>Seçilen {0} mesajın telefona ulaştığını onaylıyor musunuz? Mesaj yeniden gönderilmez; raporu ve ödeme durumu "Gönderildi" olarak düzeltilir.</value></data>
+  <data name="DeliveryMarkedSentNote" xml:space="preserve"><value>Telefona ulaştığı kullanıcı tarafından onaylandı ({0:dd.MM.yyyy HH:mm}).</value></data>
   <data name="DeliveryMarkedSentDone" xml:space="preserve"><value>{0} mesaj "Gönderildi" olarak işaretlendi.</value></data>
   <data name="DeliveryRetryLimit" xml:space="preserve"><value>Bir seferde en fazla {0} mesaj tekrar gönderilebilir. Listeyi daraltın veya satır seçin.</value></data>
   <data name="DatabaseConnectionKept" xml:space="preserve"><value>Bağlantı ayarları kaydedildi; uygulama açılışta bu veritabanına kendiliğinden bağlanacak.</value></data>

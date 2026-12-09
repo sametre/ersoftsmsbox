@@ -38,7 +38,7 @@ public class TemplateTestScreenTests
         var entries=logs.ReadAsync(null,null).GetAwaiter().GetResult().Entries;
         if(rejected)
         {
-            Assert.That(handler.Requests,Has.Count.EqualTo(1));Assert.That(entries.Count(e=>e.Status==SmsLogStatus.Failed),Is.EqualTo(1));
+            Assert.That(handler.Requests,Has.Count.EqualTo(1));Assert.That(entries.Count(e=>e.Status==SmsLogStatus.Unknown),Is.EqualTo(1));
             Assert.That(entries.Count(e=>e.Status==SmsLogStatus.NotSent),Is.EqualTo(entries.Count-1));return;
         }
         Assert.That(entries.Count,Is.GreaterThan(20));Assert.That(entries.All(e=>e.Phone=="905446567243"&&e.Source=="Test"&&e.Status==SmsLogStatus.Sent),Is.True);

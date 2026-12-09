@@ -124,14 +124,14 @@ public class SmsSendServiceTests
     }
 
     [Test]
-    public async Task WhenTheServiceAnswersWithSomethingOtherThanItsSuccessSentenceThenTheResultStaysUncertain()
+    public async Task ExplicitProviderIdIsSentImmediatelyAndRetainedInTheReport()
     {
         (SmsSendService service, SmsLogStore log, _) = Create(_ => Ok(
             "<string xmlns=\"http://g.iletimx.com/sms_soap/\">ID:12345678</string>"));
         await service.SendAsync([Message("905321234567")], [], null, CancellationToken.None);
         SmsLogEntry entry = (await log.ReadAsync(null, null)).Entries.Single();
-        Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Unknown));
-        Assert.That(entry.ProviderMessageId, Is.Empty);
+        Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Sent));
+        Assert.That(entry.ProviderMessageId, Is.EqualTo("12345678"));
     }
 
     [Test]

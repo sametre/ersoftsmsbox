@@ -199,7 +199,7 @@ public partial class Form1
         deliveryList.Enabled = !deliveryBusy;
         deliveryExport.Enabled = !deliveryBusy && (deliveryRows.Count > 0 || deliveryRunsView.DataRowCount > 0);
         deliveryRetry.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.CanRetry);
-        deliveryMarkSent.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.Status == SmsLogStatus.Unknown);
+        deliveryMarkSent.Enabled = !deliveryBusy && !smsSending && deliveryRows.Any(row => row.Status is SmsLogStatus.Unknown or SmsLogStatus.Failed);
         deliveryStop.Enabled = smsSending;
         apiTestSend.Enabled = !apiTestInProgress;
         // Made with the report screen; this also runs before it exists.

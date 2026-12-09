@@ -47,8 +47,9 @@ public partial class Form1
 
     private async Task<bool> RunPaymentFeatureQueueAsync(DatabaseSettings database,AutomaticSmsPlan plan,CancellationToken token)
     {
-        if(!(await apiSettingsProvider.LoadSettingsAsync(token)).IsActive){SetReminderStatus("Ödeme teşekkürü bekliyor: SMS servisi kapalı.");return false;}
         string scope=AutomationDatabaseScope(database with{Database=plan.ReceiptDatabase});
+        await paymentQueue.ReconcileConfirmedAsync(database,scope,await repository.ReadConfirmedPaymentsAsync(scope,token),token);
+        if(!(await apiSettingsProvider.LoadSettingsAsync(token)).IsActive){SetReminderStatus("Ödeme teşekkürü bekliyor: SMS servisi kapalı.");return false;}
         await paymentQueue.EnqueueAsync(database,scope,plan.ReceiptSince!.Value,token);
         SmsLogReadResult? history=null;
         int sent=0,waiting=0,failed=0;bool worked=false;

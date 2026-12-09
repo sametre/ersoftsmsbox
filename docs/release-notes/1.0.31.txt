@@ -1,0 +1,9 @@
+ERSoftSMSBox 1.0.31 — Gönderim sonucunun tutarlı raporlanması
+
+- İlk açılışta otomatik ödeme teşekkürü, günlük hatırlatmalar, kayıtlı toplu planların genel anahtarı ve Windows ile başlatma etkinleştirilir. Kayıtlı saatler ve ödeme takibinin başlangıcı korunur. Ödeme teşekkürü 24 saat, günlük hatırlatmalar kayıtlı saat aralığında çalışır; aynı ödeme veya günlük mesaj tekrar edilmez. Daha sonra kullanıcının yaptığı kapatma/durdurma tercihleri sonraki açılışlarda yeniden açılmaz.
+- Servisin “Mesajınız başarı ile iletildi”, “başarılı olarak gönderildi” ve geçerli ID yanıtları gönderim anında da tanınır. XML içindeki ID ayrıştırılır ve servis kayıt numarası raporda saklanır. Anlık gönderim özeti ile geçmiş kayıtların farklı sonuç üretmesi düzeltildi.
+- HTTP 200 ile dönen standart “Mesaj iletilemedi lutfen tekrar deneyin” yanıtı tek başına kesin başarısızlık olarak sayılmaz. Bu yanıt için durum Belirsiz olur; mesaj ulaşmış olabileceğinden tekrar gönderim açılmaz. Ayrıntılı hata, bakiye ve doğrulama retleri başarısız olarak gösterilmeye devam eder.
+- Aynı standart yanıt nedeniyle önceden başarısız sayılmış kayıtlar rapor okunurken Belirsiz olarak değerlendirilir. Şifreli geçmiş kayıtları silinmez. Ödeme kuyruğundaki aynı tür kayıtlar da otomatik tekrar yapılmadan düzeltilir.
+- Telefona ulaştığı bilinen Belirsiz veya Gönderilemedi kayıtları seçilip Gönderildi Olarak İşaretle ile onaylanabilir. Bu işlem SMS göndermez; onay zamanı ve kullanıcı onayı açıklaması kaydedilir.
+- Teslimat raporu, ana ekran sayaçları ve ödeme SMS kuyruğu onaylanmış sonuçlarla eşitlenir. Bir carinin veya veritabanının onayı başka kapsama uygulanmaz. Kaynak EVDUNYASI tablolarına yazılmaz.
+- Servis kabulü operatör teslim raporu olarak gösterilmez. Çelişkili yanıtlar ve sessiz yanıtlar kendiliğinden başarılıya çevrilmez; kullanıcının telefona ulaştığını doğruladığı kayıtlar onaylanabilir.

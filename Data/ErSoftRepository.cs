@@ -211,6 +211,9 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
     }
     internal async Task<IReadOnlyList<SentMessageSummary>> ReadSentSummaryAsync(DatabaseSettings settings,SentMessageFilter filter,CancellationToken token)
         =>(await SentAsync(filter,token).ConfigureAwait(false)).GroupBy(r=>(r.OfficeCode,r.Time.Date)).Select(g=>new SentMessageSummary(g.Key.OfficeCode,g.First().OfficeDescription,g.Key.Date,g.Count())).ToArray();
+
+    internal async Task<IReadOnlyList<SmsLogEntry>> ReadConfirmedPaymentsAsync(string scope,CancellationToken token)
+        =>(await SentAsync(new("","",null,null),token).ConfigureAwait(false)).Where(e=>e.Scope==scope&&e.PaymentEventId.Length>0).ToArray();
     internal async Task<Page<SentMessage>> ReadSentMessagesAsync(DatabaseSettings settings,SentMessageFilter filter,CancellationToken token)
     {
         var rows=await SentAsync(filter,token).ConfigureAwait(false);

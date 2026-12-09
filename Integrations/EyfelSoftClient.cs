@@ -39,6 +39,7 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
         }
         if (string.IsNullOrWhiteSpace(result))
             throw Unconfirmed(body);
+        if (IsAmbiguousLegacyReply(result)) throw Unconfirmed(result);
         if (HasFailureText(result))
             throw new InvalidDataException(IntegrationText.Format("EyfelSoftApiError", Shorten(result)));
         // A 200 response or arbitrary text is not a successful send acknowledgement.
@@ -57,14 +58,17 @@ public sealed class EyfelSoftClient(HttpClient httpClient)
     {
         string folded = VisibleReply(text);
         if (HasFailureText(text)) return false;
-        return new[] { "mesaj basari ile iletildi", "mesaj basariyla iletildi", "mesajiniz basariyla iletildi",
-            "mesaj basariyla gonderildi", "mesajiniz basariyla gonderildi", "sms basariyla gonderildi",
-            "mesaj basarili bir sekilde gonderildi", "mesajiniz basarili bir sekilde gonderildi" }
-            .Any(phrase=>folded.Contains(phrase,StringComparison.Ordinal));
+        return ReadMessageId(text).Length>0 || Regex.IsMatch(folded,
+            @"(?<!\p{L})(?:mesaj(?:iniz)?|sms(?:iniz)?)\s+(?:basari\s+ile|basariyla|basarili(?:\s+bir\s+sekilde|\s+olarak)?)\s+(?:iletildi|gonderildi)\b",
+            RegexOptions.CultureInvariant);
     }
 
     internal static string ReadMessageId(string result)
-        => Regex.Match(result.Trim(),@"\AID\s*:\s*([1-9][0-9]{0,31})\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant).Groups[1].Value;
+        => Regex.Match(VisibleReply(result).Trim(' ','"','\''),@"\AID\s*:\s*([1-9][0-9]{0,31})\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant).Groups[1].Value;
+
+    internal static bool IsAmbiguousLegacyReply(string text)
+        => Regex.IsMatch(VisibleReply(text).Trim(' ','"','\''),
+            @"\A(?:[+0-9() -]{10,22})?[""']?\s*mesaj iletilemedi lutfen tekrar deneyin[.!]?\s*[""']?\z",RegexOptions.CultureInvariant);
 
     private static string VisibleReply(string text)
     {

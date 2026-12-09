@@ -70,6 +70,7 @@ public partial class Form1
         {
             var settings=await reminderStore.LoadAsync(token.Token);
             string scope=AutomationDatabaseScope(database with{Database=source.SourceDatabase});
+            await paymentQueue.ReconcileConfirmedAsync(database,scope,await repository.ReadConfirmedPaymentsAsync(scope,token.Token),token.Token);
             var rows=await paymentQueue.ReadRecentAsync(database,scope,from,to,paymentTrackingSearch.Text,settings.PaymentThanksEnabled,settings.PaymentThanksSince,token.Token);
             if(IsDisposed||connectedDatabase!=database)return;
             paymentTrackingGrid.DataSource=rows.ToList();

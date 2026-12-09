@@ -184,10 +184,12 @@ public class Form1SmsSendingTests
         Assert.That(handler.Requests, Has.Count.EqualTo(1));
     }
 
-    [Test]
-    public void AnUncertainMessageTheCustomerReceivedCanBeMarkedAsSentWithoutSendingAgain()
+    [TestCase("","Belirsiz")]
+    [TestCase("905321234567Mesaj iletilemedi lutfen tekrar deneyin.","Belirsiz")]
+    [TestCase("Hata: Yetersiz bakiye","Gönderilemedi")]
+    public void AReceivedMessageCanBeConfirmedWithoutSendingAgain(string reply,string expectedStatus)
     {
-        using RecordingHandler handler = new("");
+        using RecordingHandler handler = new(reply);
         using Form1 form = Open(handler, out SmsLogStore log);
         form.ConfirmSmsOverride = _ => true;
         form.Ribbon.Items["NewSms"].PerformClick();
@@ -200,7 +202,7 @@ public class Form1SmsSendingTests
         form.Ribbon.Items["DeliveryReports"].PerformClick();
         Wait(() => form.DeliveryReportCompletion);
         GridView view = (GridView)Find<GridControl>(form, "deliveryGrid").MainView;
-        Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Belirsiz"));
+        Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo(expectedStatus));
         SimpleButton mark = Find<SimpleButton>(form, "deliveryMarkSent");
         Assert.That(mark.Enabled, Is.True);
         view.SelectRow(0);
@@ -211,7 +213,7 @@ public class Form1SmsSendingTests
         Assert.Multiple(() =>
         {
             Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Sent));
-            Assert.That(entry.Detail, Does.StartWith("Gönderildi olarak işaretlendi"));
+            Assert.That(entry.Detail, Does.StartWith("Telefona ulaştığı kullanıcı tarafından onaylandı"));
             Assert.That(view.GetRowCellValue(0, "StatusText"), Is.EqualTo("Gönderildi"));
             Assert.That(Find<Control>(form, "deliverySentTile").Text, Does.EndWith("1"));
             Assert.That(handler.Requests, Has.Count.EqualTo(1), "Marking must not send the message again.");

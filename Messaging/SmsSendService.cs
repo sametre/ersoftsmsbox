@@ -210,6 +210,7 @@ public sealed class SmsSendService
                     {
                         detail = await client.SendAsync(settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
                         status = SmsLogStatus.Sent;
+                        providerMessageId=EyfelSoftClient.ReadMessageId(detail);
                     }
                 }
                 catch (OperationCanceledException)

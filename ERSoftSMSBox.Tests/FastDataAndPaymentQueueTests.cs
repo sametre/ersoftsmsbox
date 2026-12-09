@@ -200,6 +200,22 @@ public class FastDataAndPaymentQueueTests
     }
 
     [Test]
+    public async Task DeliveryConfirmationReconcilesOnlyItsOwnReceiptWithoutAnotherSend()
+    {
+        await using SqlDatabaseFixture db=new();await db.Start();var queue=new PaymentNotificationQueue();string scope=new('C',64);
+        await queue.EnqueueAsync(db.Settings,scope,DateTime.Now.AddHours(-1),CancellationToken.None);
+        await db.Execute("UPDATE app.PaymentNotification SET Status=N'Unknown';");
+        Guid payment=(Guid)(await db.Scalar("SELECT PaymentHeaderID FROM app.PaymentNotification"))!;
+        SmsLogEntry confirmed=new(Guid.NewGuid(),DateTime.Now,"b","Eyfelsoft","C1","Test","01","Merkez","905321234567","Test",
+            SmsLogStatus.Sent,"Telefona ulaştığı kullanıcı tarafından onaylandı.",Source:"AutomaticReceipt",Scope:scope,PaymentEventId:db.Source+":"+payment.ToString("N"));
+        await queue.ReconcileConfirmedAsync(db.Settings,new('D',64),[confirmed],CancellationToken.None);
+        Assert.That(await db.Scalar("SELECT Status FROM app.PaymentNotification"),Is.EqualTo("Unknown"));
+        await queue.ReconcileConfirmedAsync(db.Settings,scope,[confirmed],CancellationToken.None);
+        Assert.That(await db.Scalar("SELECT Status FROM app.PaymentNotification"),Is.EqualTo("Sent"));
+        Assert.That(await queue.ClaimAsync(db.Settings,scope,CancellationToken.None),Is.Null);
+    }
+
+    [Test]
     public async Task SharedQueueHasOneOwnerAndExpiredSendingIsNotSentAgain()
     {
         await using SqlDatabaseFixture db=new();await db.Start();PaymentNotificationQueue queue=new();string scope=new('A',64);

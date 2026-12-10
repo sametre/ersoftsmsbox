@@ -16,7 +16,7 @@
     <ProjectReference Include="..\ERSoftSMSBox.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Reference Include="DevExpress.XtraBars.v25.1;DevExpress.XtraEditors.v25.1;DevExpress.XtraGrid.v25.1;DevExpress.Utils.v25.1;DevExpress.Data.v25.1;DevExpress.Drawing.v25.1">
+    <Reference Include="DevExpress.XtraBars.v25.1;DevExpress.XtraEditors.v25.1;DevExpress.XtraGrid.v25.1;DevExpress.Utils.v25.1;DevExpress.Data.v25.1;DevExpress.Drawing.v25.1;DevExpress.Printing.v25.1.Core;DevExpress.Data.Desktop.v25.1">
       <HintPath>$(DevExpressAssemblyPath)\%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>

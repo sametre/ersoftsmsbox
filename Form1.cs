@@ -49,10 +49,10 @@ public partial class Form1 : RibbonForm
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1000, 650);
         ClientSize = new Size(1280, 800);
-        CloseBox = false;
-        MaximizeBox = false;
+        CloseBox = true;
+        MaximizeBox = true;
         MinimizeBox = true;
-        IconOptions.SvgImage = menuImages["NewSms"];
+        Icon = AppBrand.CreateIcon();
 
         RibbonControl ribbon = new()
         {
@@ -81,13 +81,13 @@ public partial class Form1 : RibbonForm
         AddButton(ribbon, officesGroup, "Offices", OfficesButtonClick);
         BarButtonItem contactsButton = AddButton(ribbon, officesGroup, "Customers", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "PhoneBook", OfficesButtonClick);
-        AddButton(ribbon, officesGroup, "SentSms", OfficesButtonClick);
+        AddHiddenButton(ribbon, officesGroup, "SentSms", OfficesButtonClick);
         AddButton(ribbon, officesGroup, "DatabaseSettings", DatabaseButtonClick);
 
         RibbonPageGroup reportsGroup = AddPage(ribbon, "ReportsPage", "ReportsGroup");
-        AddButton(ribbon, reportsGroup, "SentMessages", OfficesButtonClick);
+        AddHiddenButton(ribbon, reportsGroup, "SentMessages", OfficesButtonClick);
         AddButton(ribbon, reportsGroup, "DeliveryReports", ModuleButtonClick);
-        AddButton(ribbon, reportsGroup, "PaymentTracking", ModuleButtonClick);
+        AddHiddenButton(ribbon, reportsGroup, "PaymentTracking", ModuleButtonClick);
 
         RibbonPageGroup settingsGroup = AddPage(ribbon, "SettingsPage", "SettingsGroup");
         AddButton(ribbon, settingsGroup, "ConnectionSettings", ModuleButtonClick);
@@ -198,6 +198,7 @@ public partial class Form1 : RibbonForm
         contentHost.Controls.Add(CreateApplicationSettingsPanel());
         contentHost.Controls.Add(CreateTemplateTestsPanel());
         contentHost.Controls.Add(CreatePaymentTrackingPanel());
+        AttachUnifiedPaymentReport();
         layout.Controls.Add(contentHost, 0, 3);
         workspace.Controls.Add(layout);
 
@@ -246,6 +247,12 @@ public partial class Form1 : RibbonForm
         return button;
     }
 
+    private void AddHiddenButton(RibbonControl ribbon,RibbonPageGroup group,string key,ItemClickEventHandler handler)
+    {
+        BarButtonItem button=AddButton(ribbon,group,key,handler);
+        group.ItemLinks.Remove(button);
+    }
+
     private SuperToolTip CreateSuperTip(string key)
     {
         SuperToolTip toolTip = new();
@@ -287,7 +294,7 @@ public partial class Form1 : RibbonForm
                 Text = GetText(key),
                 Tag = key,
                 AutoSize = true,
-                MinimumSize = new Size(200, 64),
+                MinimumSize = new Size(190, 40),
                 Margin = new Padding(6),
                 AccessibleName = GetText(key),
                 AccessibleDescription = GetText(key + "Hint"),
@@ -295,7 +302,7 @@ public partial class Form1 : RibbonForm
                 SuperTip = CreateSuperTip(key)
             };
             button.ImageOptions.SvgImage = menuImages[key];
-            button.ImageOptions.SvgImageSize = new Size(32, 32);
+            button.ImageOptions.SvgImageSize = new Size(24, 24);
             button.Click += QuickActionClick;
             actionsLayout.Controls.Add(button);
         }
@@ -311,6 +318,9 @@ public partial class Form1 : RibbonForm
         sectionTitle.Text = GetText("HomeTitle");
         sectionDescription.Text = GetText("HomeDescription");
         statusText.Caption = GetText("Ready");
+        UseCompactHeader(true);
+        sectionTitle.Text="SMS Yönetim Merkezi";
+        sectionDescription.Text="Ofisler, otomatik mesajlar ve gönderim sonuçları.";
         quickActions.Visible = true;
         ShowDashboard();
     }
@@ -405,7 +415,7 @@ public partial class Form1 : RibbonForm
         if (page != dashboardPanel) HideDashboard();
         if (page != applicationSettingsPanel) applicationSettingsPanel.Visible=false;
         if (page != templateTestsPanel) templateTestsPanel.Visible=false;
-        if (page != paymentTrackingPanel) paymentTrackingPanel.Visible=false;
+        if (page != paymentTrackingPanel && page != deliveryPanel) paymentTrackingPanel.Visible=false;
         quickActions.Visible = false;
         UseCompactHeader(page == officesPanel || page == deliveryPanel || page==applicationSettingsPanel || page==templateTestsPanel || page==paymentTrackingPanel);
         if (page is not null)

@@ -260,6 +260,22 @@ public class FastDataAndPaymentQueueTests
     }
 
     [Test]
+    public async Task PaymentReportIncludesMoreThanTwoHundredRowsAndCombinesDateAndTimeExactlyOnce()
+    {
+        await using SqlDatabaseFixture db=new();await db.Start();
+        await db.Execute($"""
+            UPDATE [{db.Source}].dbo.trPaymentHeader SET DocumentDate=DATEADD(hour,14,CONVERT(datetime,CONVERT(date,GETDATE()))),DocumentTime='23:59:00';
+            INSERT [{db.Source}].dbo.trPaymentHeader
+            SELECT NEWID(),h.CurrAccTypeCode,h.CurrAccCode,h.CompanyCode,h.OfficeCode,N'P'+CONVERT(nvarchar(20),n.object_id),h.DocumentNumber,
+                h.DocumentDate,h.DocumentTime,h.Description,h.DocCurrencyCode,h.LocalCurrencyCode,h.IsCompleted,GETDATE(),GETDATE()
+            FROM [{db.Source}].dbo.trPaymentHeader h CROSS JOIN(SELECT TOP(205) object_id FROM sys.all_objects ORDER BY object_id)n WHERE h.PaymentNumber=N'P1';
+            """);
+        var rows=await new PaymentNotificationQueue().ReadRecentAsync(db.Settings,new string('A',64),DateTime.Today,DateTime.Today,"",false,null,CancellationToken.None);
+        Assert.That(rows,Has.Count.EqualTo(206));
+        Assert.That(rows.All(row=>row.Date.Date==DateTime.Today&&row.Date.TimeOfDay==new TimeSpan(23,59,0)),Is.True);
+    }
+
+    [Test]
     public async Task SharedQueueHasOneOwnerAndExpiredSendingIsNotSentAgain()
     {
         await using SqlDatabaseFixture db=new();await db.Start();PaymentNotificationQueue queue=new();string scope=new('A',64);

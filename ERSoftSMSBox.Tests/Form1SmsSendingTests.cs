@@ -109,7 +109,7 @@ public class Form1SmsSendingTests
 
         SimpleButton retry = Find<SimpleButton>(form, "deliveryRetry");
         Assert.That(retry.Enabled, Is.True);
-        retry.PerformClick();
+        Find<GridControl>(form,"deliveryGrid").ContextMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item=>item.Text=="Başarısız mesajları yeniden gönder").PerformClick();
         Wait(() => form.DeliveryReportCompletion);
         Wait(() => form.SmsSendCompletion);
         Wait(() => form.DeliveryReportCompletion);
@@ -206,7 +206,7 @@ public class Form1SmsSendingTests
         SimpleButton mark = Find<SimpleButton>(form, "deliveryMarkSent");
         Assert.That(mark.Enabled, Is.True);
         view.SelectRow(0);
-        mark.PerformClick();
+        Find<GridControl>(form,"deliveryGrid").ContextMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item=>item.Text=="Telefona ulaştığını onayla").PerformClick();
         Wait(() => form.DeliveryReportCompletion);
 
         SmsLogEntry entry = log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single();

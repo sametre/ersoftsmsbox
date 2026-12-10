@@ -131,6 +131,7 @@ public partial class Form1
 
         // The user's own templates carry the date and the day count automatic plans follow.
         templateSendDate.Name = "templateSendDate";
+        ConfigureReportDate(templateSendDate,"templateSendDate");
         templateSendDate.Width = 150;
         templateSendDate.Margin = new Padding(3, 5, 3, 3);
         templateSendDate.AccessibleName = GetText("TemplateSendDate");

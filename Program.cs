@@ -15,8 +15,10 @@ namespace ERSoftSMSBox
             }
             bool background = args.Contains("--background", StringComparer.OrdinalIgnoreCase);
             if (background && !args.Contains("--updated",StringComparer.OrdinalIgnoreCase) && ContinuousRunSupport.IsUpdatePaused()) return;
-            using Mutex instance = new(true, @"Local\ERSoftSMSBox-" + System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, out bool first);
-            if (!first) return;
+            string instanceName=@"Local\ERSoftSMSBox-" + System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+            using EventWaitHandle activation=new(false,EventResetMode.AutoReset,instanceName+"-Activate");
+            using Mutex instance = new(true, instanceName, out bool first);
+            if (!first){if(!background)activation.Set();return;}
             // Keep a copy of the user's templates and settings from before this version first ran.
             Messaging.UserDataBackup.SnapshotOnVersionChange(Messaging.UserDataBackup.DefaultDirectory, AppVersion.Current, DateTime.Now);
             // To customize application configuration such as set high DPI settings or default font,
@@ -35,8 +37,15 @@ namespace ERSoftSMSBox
             }
             // The installed app reconnects to the saved EVDUNYASI database and uses the built-in Eyfelsoft SMS service.
             using Form1 main=new() { ConnectDatabaseOnStartup = true, StartInBackground = background, ShowInTaskbar = !background };
+            RegisteredWaitHandle? activationWait=null;
+            main.Shown+=(_,_)=>activationWait=ThreadPool.RegisterWaitForSingleObject(activation,(_,_)=>
+            {
+                if(main.IsDisposed||!main.IsHandleCreated)return;
+                try{main.BeginInvoke(new Action(main.ActivateFromLaunch));}catch(InvalidOperationException){}
+            },null,Timeout.Infinite,false);
             main.Shown += (_,_)=>ContinuousRunSupport.ResumeAfterUpdate();
             Application.Run(main);
+            activationWait?.Unregister(null);
             instance.ReleaseMutex();
         }
     }

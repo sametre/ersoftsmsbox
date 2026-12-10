@@ -30,6 +30,7 @@ public partial class Form1
         templateTestSend.Click+=(_,_)=>TemplateTestsCompletion=SendTemplateTestsAsync();
         templateTestGrid.MainView=templateTestView;templateTestGrid.ViewCollection.Add(templateTestView);
         templateTestView.OptionsBehavior.Editable=true;templateTestView.OptionsView.ShowGroupPanel=false;templateTestView.OptionsView.ColumnAutoWidth=false;
+        SpreadsheetGridStyle.Apply(templateTestView);
         var check=templateTestView.Columns.AddVisible(nameof(TemplateTestItem.Selected),"Seç");check.Width=45;
         foreach(var field in new[]{(nameof(TemplateTestItem.Name),"Şablon",260),(nameof(TemplateTestItem.Status),"Sonuç",160),(nameof(TemplateTestItem.Detail),"Servis yanıtı / açıklama",500)})
         {var column=templateTestView.Columns.AddVisible(field.Item1,field.Item2);column.Width=field.Item3;column.OptionsColumn.AllowEdit=false;}

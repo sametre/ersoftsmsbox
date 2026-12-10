@@ -11,10 +11,10 @@ namespace ERSoftSMSBox;
 public partial class Form1
 {
     private readonly PanelControl dashboardPanel = new();
-    private readonly LabelControl kpiTotalSmsValue = new();
-    private readonly LabelControl kpiMonthSmsValue = new();
-    private readonly LabelControl kpiOfficesValue = new();
-    private readonly LabelControl kpiCustomersValue = new();
+    private readonly LabelControl kpiTotalSmsValue = new(){Name="dashboardTotalSmsValue"};
+    private readonly LabelControl kpiMonthSmsValue = new(){Name="dashboardMonthSmsValue"};
+    private readonly LabelControl kpiOfficesValue = new(){Name="dashboardOfficesValue"};
+    private readonly LabelControl kpiCustomersValue = new(){Name="dashboardCustomersValue"};
     private readonly LabelControl kpiSentValue = new() { Name = "dashboardSentValue" };
     private readonly LabelControl kpiUnsentValue = new() { Name = "dashboardUnsentValue" };
     private readonly LabelControl kpiAutomaticValue = new() { Name = "dashboardAutomaticValue" };
@@ -204,13 +204,29 @@ public partial class Form1
         inner.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         valueLabel.Text = "—";
-        valueLabel.Anchor = AnchorStyles.Left;
+        valueLabel.Dock = DockStyle.Fill;
         valueLabel.Appearance.FontSizeDelta = 18;
         valueLabel.Appearance.FontStyleDelta = FontStyle.Bold;
         valueLabel.Appearance.ForeColor = accentColor;
         valueLabel.AutoSizeMode = LabelAutoSizeMode.None;
         valueLabel.Height = 48;
         valueLabel.AccessibleName = description;
+        valueLabel.Appearance.TextOptions.Trimming=DevExpress.Utils.Trimming.None;
+        void FitValue()
+        {
+            valueLabel.ToolTip=valueLabel.Text;
+            int available=Math.Max(1,valueLabel.Width-4);
+            float size=28;
+            using Graphics graphics=valueLabel.CreateGraphics();
+            while(size>10)
+            {
+                using Font candidate=new("Segoe UI",size,FontStyle.Bold);
+                if(graphics.MeasureString(valueLabel.Text,candidate).Width<=available)break;
+                size-=1;
+            }
+            valueLabel.Appearance.FontSizeDelta=(int)size-9;
+        }
+        valueLabel.SizeChanged+=(_,_)=>FitValue();valueLabel.TextChanged+=(_,_)=>FitValue();
 
         LabelControl descLabel = new()
         {
@@ -373,8 +389,9 @@ public partial class Form1
         AddTopOfficesColumn("DebtorCount", GetText("DatabaseDebtors"), 70);
 
         topOfficesGrid.DataSource = top;
-        topOfficesView.BestFitColumns();
-        topOfficesView.OptionsView.ColumnAutoWidth = true;
+        SpreadsheetGridStyle.FitColumns(topOfficesView);
+        topOfficesView.OptionsView.ColumnAutoWidth = false;
+        SpreadsheetGridStyle.Apply(topOfficesView);
     }
 
     internal void BuildDeliveryChart(IReadOnlyList<SmsLogEntry> entries)

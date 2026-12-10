@@ -107,6 +107,7 @@ public partial class Form1
     private readonly DevExpress.XtraTab.XtraTabControl deliveryTabs=new(){Dock=DockStyle.Fill,Name="deliveryTabs"};
     private readonly MemoEdit deliveryDetail=new(){Name="deliveryDetail"};
     private List<ReminderRun> deliveryRuns=[];
+    private IReadOnlyList<SmsLogEntry> deliveryReportHistory=[];
     private ReportDateRange deliveryRange=new(null,null);
 
     internal Task DeliveryReportCompletion { get; private set; } = Task.CompletedTask;
@@ -131,8 +132,8 @@ public partial class Form1
         Disposed += (_, _) => deliveryOperation?.Cancel();
 
         deliveryFrom.Properties.AllowNullInput = deliveryTo.Properties.AllowNullInput = DefaultBoolean.True;
-        deliveryFrom.EditValue = DateTime.Today.AddDays(-30);
-        deliveryTo.EditValue = DateTime.Today;
+        deliveryFrom.EditValue = ReminderPlanner.Now.Date.AddDays(-29);
+        deliveryTo.EditValue = ReminderPlanner.Now.Date;
         ConfigureReportDate(deliveryFrom,"deliveryFrom");ConfigureReportDate(deliveryTo,"deliveryTo");
         deliveryStatus.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
         deliveryStatus.Properties.Items.AddRange(new object[]
@@ -149,6 +150,7 @@ public partial class Form1
         deliveryStatus.SelectedIndex = 0;
         deliverySearch.Properties.MaxLength = 100;
         deliverySearch.Properties.NullValuePrompt = GetText("DeliverySearchPrompt");
+        ConfigureUnifiedReportFilters();
         ConfigureToolbarButton(deliveryList, "deliveryList", "DatabaseRead", "DeliveryReports");
         ConfigureToolbarButton(deliveryRetry, "deliveryRetry", "DeliveryRetry", "NewSms");
         ConfigureToolbarButton(deliveryMarkSent, "deliveryMarkSent", "DeliveryMarkSent", "SentSms");
@@ -178,20 +180,24 @@ public partial class Form1
         deliverySearch.EditValueChanged += (_, _) => BindDeliveryRows();
         deliveryFrom.EditValueChanged += (_, _) => DeliveryDatesChanged();
         deliveryTo.EditValueChanged += (_, _) => DeliveryDatesChanged();
+        deliveryFrom.TextChanged += (_, _) => DeliveryDatesChanged();
+        deliveryTo.TextChanged += (_, _) => DeliveryDatesChanged();
 
-        FlowLayoutPanel filters = CreateToolbar(Labeled("SentFrom", deliveryFrom, 120), Labeled("SentTo", deliveryTo, 120),
+        FlowLayoutPanel filters = CreateToolbar(Labeled("DatabaseOffice",deliveryOffice,200),Labeled("ReportPeriod",deliveryDatePreset,160),Labeled("SentFrom", deliveryFrom, 145), Labeled("SentTo", deliveryTo, 145),
             Labeled("DeliveryStatus", deliveryStatus, 210), Labeled("DatabaseSearch", deliverySearch, 200),
-            deliveryList, deliveryRetry, deliveryMarkSent, deliveryStop, deliveryExport, deliveryPauseAutomatic);
+            deliveryList, deliveryExport,deliveryReset,deliveryActionsButton);
+        deliveryOffice.Name="deliveryOffice";deliveryDatePreset.Name="deliveryDatePreset";
         deliveryFrom.Name = "deliveryFrom";
         deliveryTo.Name = "deliveryTo";
         deliveryStatus.Name = "deliveryStatus";
         deliverySearch.Name = "deliverySearch";
 
-        FlowLayoutPanel tiles = new()
+        TableLayoutPanel tiles = new()
         {
-            Name = "deliveryTiles", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Anchor = AnchorStyles.Left | AnchorStyles.Right, WrapContents = true, Margin = new Padding(0, 6, 0, 6)
+            Name = "deliveryTiles", Height=58,ColumnCount=5,RowCount=1,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 6, 0, 6)
         };
+        for(int column=0;column<5;column++)tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,20));
         ConfigureDeliveryTile(deliveryTotalTile, "deliveryTotalTile", Color.FromArgb(227, 235, 250), Color.FromArgb(21, 67, 150), 0);
         ConfigureDeliveryTile(deliverySentTile, "deliverySentTile", SentBack, SentFore, 1);
         ConfigureDeliveryTile(deliveryFailedTile, "deliveryFailedTile", FailedBack, FailedFore, 3);
@@ -250,7 +256,8 @@ public partial class Form1
         AddColumn(deliveryRunsView, nameof(ReminderRun.NotSent), "DeliveryTileNotSent", "n0");
         AddColumn(deliveryRunsView, nameof(ReminderRun.Detail), "DeliveryDetail").Width = 420;
         StyleReportGrid(deliveryView);StyleReportGrid(deliveryRunsView);
-        ArrangeReportColumns(deliveryView,[("Time",145),("StatusText",140),("FullName",180),("Phone",130),("OfficeDescription",150),("SourceText",145),("Parts",65)]);
+        ArrangeReportColumns(deliveryView,[("Time",180),("StatusText",175),("FullName",220),("CustomerCode",140),("Phone",155),("OfficeDescription",210),
+            ("SourceText",180),("PaymentAmount",165),("PaymentCurrency",110),("OverdueAmount",170),("OverdueCurrency",110),("Message",440),("Detail",400),("PlanName",220),("PaymentDocument",200),("ProviderMessageId",190),("Parts",110)]);
         ArrangeReportColumns(deliveryRunsView,[("Started",155),("PlanName",190),("Status",165),("Sent",95),("Failed",95),("Unknown",100),("NotSent",100),("Scanned",110),("Eligible",110),("Excluded",110)]);
         foreach(var column in new[]{("Sent","Gönderildi"),("Failed","Başarısız"),("Unknown","Belirsiz"),("NotSent","Gönderilmedi"),("Scanned","Kontrol"),("Eligible","Planlanan"),("Excluded","Kapsam dışı")})
             deliveryRunsView.Columns[column.Item1].Caption=column.Item2;
@@ -270,19 +277,36 @@ public partial class Form1
         deliveryRunsPager = new GridPager(deliveryRunsGrid, "deliveryRuns") { Unit = "çalışma" };
         Panel reportBody=new(){Dock=DockStyle.Fill};reportBody.Controls.Add(tabs);reportBody.Controls.Add(ReportDetail(deliveryDetail,"Seçili kaydın mesajı ve sonucu"));tabs.BringToFront();
         messages.Controls.Add(deliveryPager.Host);runs.Controls.Add(deliveryRunsPager.Host);
-        tabs.TabPages.AddRange([messages, runs]);
+        DevExpress.XtraTab.XtraTabPage offices=new(){Text="Ofis özeti"};offices.Controls.Add(CreateOfficeReportTab());
+        tabs.TabPages.AddRange([messages,runs,offices]);
+        deliveryPager.PageShown+=(_,_)=>
+        {
+            var filtered=VisibleDeliveryRows();deliveryOfficesPager.Bind(BuildOfficeMessageReport(filtered));
+            if(deliveryTabs.SelectedTabPageIndex!=1)UpdateDeliveryTiles(filtered);
+        };
+        FlowLayoutPanel actions=CreateToolbar(deliveryRetry,deliveryMarkSent,deliveryStop,deliveryPauseAutomatic);
+        actions.Dock=DockStyle.Bottom;actions.Visible=false;reportBody.Controls.Add(actions);
+        if(deliveryGrid.ContextMenuStrip is {} menu)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Başarısız mesajları yeniden gönder",null,(_,_)=>DeliveryReportCompletion=RetryDeliveryAsync());
+            menu.Items.Add("Telefona ulaştığını onayla",null,(_,_)=>DeliveryReportCompletion=MarkDeliveredAsync());
+            menu.Items.Add("Excel'e aktar",null,(_,_)=>ExportUnifiedExcel());
+        }
         deliveryAutomaticStatus.Name = "deliveryAutomaticStatus";
         deliveryAutomaticStatus.AutoSizeMode = LabelAutoSizeMode.Vertical;
         deliveryAutomaticStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         deliveryAutomaticStatus.Text = reminderStatus.Length == 0 ? GetText("ReminderDisabled") : reminderStatus;
+        deliveryAutomaticStatus.Visible=false;
 
         TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(8) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         LabelControl note = new()
         {
-            Text = GetText("DeliveryNote"), AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Text = "Tarih ve ofis filtreleri tüm kayıtlara uygulanır. Mesajın tamamı ve servis yanıtı için bir satır seçin.", AutoSizeMode = LabelAutoSizeMode.Vertical,
             Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 0, 3, 6)
         };
+        note.Visible=false;
         Control[] rows = [filters, tiles, deliveryAutomaticStatus, note, reportBody, deliveryResult];
         for (int index = 0; index < rows.Length; index++)
         {
@@ -302,6 +326,7 @@ public partial class Form1
         tile.Name = name;
         tile.AutoSizeMode = LabelAutoSizeMode.None;
         tile.Size = new Size(176, 58);
+        tile.Dock=DockStyle.Fill;
         tile.Margin = new Padding(3, 3, 9, 3);
         tile.Padding = new Padding(10, 4, 10, 4);
         tile.Appearance.BackColor = back;
@@ -324,6 +349,7 @@ public partial class Form1
         quickActions.Visible = false;
         if (!deliveryLoaded && !deliveryBusy)
             DeliveryReportCompletion = LoadDeliveryReportAsync();
+        paymentTrackingPanel.Visible=true;
     }
 
     private void HideDeliveryReports()
@@ -352,11 +378,14 @@ public partial class Form1
             var runs=await reminderRuns.ReadAsync(range.From,range.To,cancellation.Token);
             if (IsDisposed || cancellation.IsCancellationRequested || deliveryOperation!=cancellation) return;
             deliveryRange=range;
+            deliveryReportHistory=history;
             deliveryRuns=AutomaticRunReport.Reconcile(runs,history).ToList();
             deliveryRows=threads.Select(thread=>new DeliveryReportRow(thread.Original,thread.Result.Id==thread.Original.Id?null:thread.Result))
                 .Where(row=>range.Includes(row.Time)).OrderByDescending(row=>row.Time).ToList();
+            RefreshReportOfficeChoices();
             deliveryLoaded = true;
             BindDeliveryRows();
+            if(deliveryTabs.SelectedTabPageIndex==3)PaymentTrackingCompletion=LoadPaymentTrackingAsync();
             if (repository.ReportUnreadableCount > 0)
                 deliveryResult.Text += Environment.NewLine + IntegrationText.Format("DeliveryUnreadable", repository.ReportUnreadableCount);
         }
@@ -378,6 +407,7 @@ public partial class Form1
 
     private void BindDeliveryRows()
     {
+        deliveryActionsButton.Enabled=deliveryTabs.SelectedTabPageIndex==0;
         bool runTab=deliveryTabs.SelectedTabPageIndex==1;
         deliverySearch.Properties.NullValuePrompt=runTab?"Plan adı, durum veya açıklama":GetText("DeliverySearchPrompt");
         if(deliverySearch.Parent is FlowLayoutPanel pair&&pair.Controls.OfType<LabelControl>().FirstOrDefault() is {} label)
@@ -386,10 +416,14 @@ public partial class Form1
             ?? [SmsLogStatus.Sent, SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent];
         SearchQuery search = SearchQuery.Parse(deliverySearch.Text);
         List<DeliveryReportRow> visible = deliveryRows.Where(row => statuses.Contains(row.Status)
+            && (SelectedOfficeCode(deliveryOffice).Length==0||row.Result.OfficeCode==SelectedOfficeCode(deliveryOffice))
             && search.Matches($"{row.FullName} {row.CustomerCode} {row.Message} {row.OfficeDescription} {row.PaymentDocument} {row.SourceText} {row.PlanName} {row.Detail}", row.Result.Phone)).ToList();
         deliveryPager.Bind(visible);
+        visible=VisibleDeliveryRows();
         deliveryView.ClearSelection();
-        var runs=deliveryRuns.Where(run=>search.Matches(run.PlanName+" "+run.Status+" "+run.Detail,""))
+        deliveryOfficesPager.Bind(BuildOfficeMessageReport(visible));
+        var scopedRuns=SelectedOfficeCode(deliveryOffice).Length==0?deliveryRuns:RunsForOffice(SelectedOfficeCode(deliveryOffice));
+        var runs=scopedRuns.Where(run=>search.Matches(run.PlanName+" "+run.Status+" "+run.Detail,""))
             .Where(run=>statuses.Length==4||statuses.Contains(SmsLogStatus.Sent)&&run.Sent>0||statuses.Contains(SmsLogStatus.Failed)&&run.Failed>0
                 ||statuses.Contains(SmsLogStatus.Unknown)&&run.Unknown>0||statuses.Contains(SmsLogStatus.NotSent)&&run.NotSent>0).ToList();
         deliveryRunsPager.Bind(runs);
@@ -408,6 +442,7 @@ public partial class Form1
             deliveryResult.Text=$"{deliveryRange} · {visible.Count:n0} / {deliveryRows.Count:n0} SMS · Tarih: son sonuçlanan deneme · Tekrar gönderilebilir: {visible.Count(r=>r.CanRetry):n0}";
         }
         ShowDeliveryDetail();
+        if(deliveryTabs.SelectedTabPageIndex==3)BindPaymentTrackingRows();
         UpdateSmsSendControls();
     }
 
@@ -529,48 +564,7 @@ public partial class Form1
             + Environment.NewLine + deliveryResult.Text+(synchronizationWarning.Length>0 ? Environment.NewLine+synchronizationWarning : "");
     }
 
-    private void ExportDeliveryReport(object? sender, EventArgs e)
-    {
-        if (deliveryRunsGrid.Visible)
-        {
-            ExportAutomaticRuns();
-            return;
-        }
-        List<DeliveryReportRow> rows = VisibleDeliveryRows();
-        if (rows.Count == 0)
-        {
-            deliveryResult.Text = GetText("DeliveryEmpty");
-            return;
-        }
-        using SaveFileDialog dialog = new()
-        {
-            Title = GetText("DeliveryExport"), Filter = GetText("PhoneExportFilter"),
-            FileName = $"teslimat_raporu_{DateTime.Today:yyyyMMdd}.csv"
-        };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        try
-        {
-            StringBuilder csv = new();
-            csv.AppendLine(string.Join(';', GetText("DeliveryTime"), GetText("DeliveryStatus"), GetText("DeliveryConfirmation"), GetText("DeliveryMessageId"), GetText("DatabaseFullName"),
-                GetText("DatabasePhone"), GetText("DatabaseCustomerCode"), GetText("DatabaseOffice"), GetText("DeliveryMessage"),
-                GetText("DeliveryParts"), GetText("DeliveryDetail"), GetText("DeliveryRetryStatus"), GetText("DeliveryAttempt"),
-                GetText("DeliveryProvider"), GetText("DeliverySource"), GetText("CustomerCategory"), GetText("DeliveryWindow"), GetText("DeliveryBatchId"), GetText("AutomaticPlanName"),
-                GetText("ReceiptAmount"), GetText("FinanceCurrency"), GetText("ReceiptDocument"),GetText("OverdueInstallmentAmount"),GetText("FinanceCurrency")));
-            foreach (DeliveryReportRow row in rows)
-            {
-                csv.AppendLine(string.Join(';', row.Time.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture),
-                    Csv(row.StatusText), Csv(row.DeliveryText), Csv(row.ProviderMessageId), Csv(row.FullName), Csv(row.Phone), Csv(row.CustomerCode), Csv(row.OfficeDescription),
-                    Csv(row.Message), row.Parts.ToString(CultureInfo.InvariantCulture), Csv(row.Detail), Csv(row.RetryText),
-                    row.Attempt.ToString(CultureInfo.InvariantCulture), Csv(row.Provider), Csv(row.SourceText), Csv(row.Category), Csv(row.ScheduleWindow), Csv(row.BatchId), Csv(row.PlanName),
-                    row.PaymentAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "", Csv(row.PaymentCurrency), Csv(row.PaymentDocument),
-                    row.OverdueAmount?.ToString("0.00",CultureInfo.InvariantCulture) ?? "",Csv(row.OverdueCurrency)));
-            }
-            File.WriteAllText(dialog.FileName, csv.ToString(), new UTF8Encoding(true));
-            deliveryResult.Text = IntegrationText.Format("PhoneExported", rows.Count, Path.GetFileName(dialog.FileName));
-        }
-        catch (IOException) { deliveryResult.Text = GetText("DatabaseStorageError"); }
-        catch (UnauthorizedAccessException) { deliveryResult.Text = GetText("DatabaseStorageError"); }
-    }
+    private void ExportDeliveryReport(object? sender, EventArgs e) => ExportUnifiedExcel();
 
     private void ExportAutomaticRuns()
     {

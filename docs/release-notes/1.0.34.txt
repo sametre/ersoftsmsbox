@@ -1,0 +1,11 @@
+ERSoftSMSBox 1.0.34
+
+Raporlar menüsü tek SMS Raporları girişinde toplandı. Aynı ekranda mesaj sonuçları, ofis özeti, otomatik çalışmalar ve ödeme takibi bulunur.
+Tarih değişiklikleri otomatik uygulanır. Gün/ay/yıl biçimi, gün sonunun kapsanması, tüm tarihler ve hazır tarih aralıkları düzenlendi. Eski aralığın yavaş sorgu sonucu yeni filtreyi değiştiremez.
+Ödeme raporundaki tarih ile saatin iki kez toplanması düzeltildi. Son 200 kayıt sınırı kaldırıldı; seçili aralıktaki ödemeler sayfalanarak gösterilir.
+Ofis ve durum filtreleri tüm kayıtları kapsar. Tek ofis veya tüm ofislerde gönderilen, başarısız, belirsiz ve gönderilmeyen mesajlar incelenebilir.
+Tabloların çizgileri, satır numaraları, başlıkları ve sayısal sütun genişlikleri düzenlendi. Bellekte okunan tablolarda sütun filtreleri ve sıralama tüm sayfalara uygulanır.
+Excel aktarımı gerçek XLSX çalışma kitabıdır. Mesajlar ve ofis özeti ayrı sayfalarda, telefonlar ve tam tutarlar korunarak tüm filtrelenmiş kayıtlarla aktarılır.
+Ana ekrandaki büyük sayıların kesilmesi giderildi. Rakamlar alana uyum sağlar; tam değer ayrıca bilgi balonunda gösterilir.
+Üst kapatma ve büyütme düğmeleri eklendi. Kapatma programı sonlandırmaz, bildirim alanına gizler; otomatik mesaj kontrolü sürer.
+Program simgesi ve açılış ekranı yenilendi. Program arka plandayken uygulama simgesine tekrar tıklamak mevcut pencereyi açar.

@@ -117,6 +117,7 @@ public partial class Form1
         WindowState = restoredWindowState;
         Activate();
     }
+    internal void ActivateFromLaunch()=>RestoreFromTray(null,EventArgs.Empty);
 
     private async Task ConfigureContinuousRunAsync()
     {

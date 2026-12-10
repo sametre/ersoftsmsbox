@@ -87,7 +87,7 @@ public class AutomationUiTests
     }
 
     [Test]
-    public void DashboardShowsNamedOutcomeTilesAndMainWindowHasOnlyMinimize()
+    public void DashboardShowsNamedOutcomeTilesAndMainWindowHasCloseAndMaximize()
     {
         using Form1 form = new();
         form.Show();
@@ -96,8 +96,8 @@ public class AutomationUiTests
             new SmsLogEntry(Guid.NewGuid(), DateTime.Now, "b", "test", "", "", "", "", "", "", SmsLogStatus.Sent, "", Source: "AutomaticBulk"),
             new SmsLogEntry(Guid.NewGuid(), DateTime.Now, "b", "test", "", "", "", "", "", "", SmsLogStatus.Failed, "")]);
         UiTestPump.DoEvents();
-        Assert.That(form.CloseBox, Is.False);
-        Assert.That(form.MaximizeBox, Is.False);
+        Assert.That(form.CloseBox, Is.True);
+        Assert.That(form.MaximizeBox, Is.True);
         Assert.That(form.MinimizeBox, Is.True);
         foreach (string name in new[] { "dashboardSentValue", "dashboardUnsentValue", "dashboardAutomaticValue", "dashboardUnknownValue" })
         {

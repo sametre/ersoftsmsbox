@@ -23,6 +23,8 @@ internal sealed class GridPager
     private bool loaded;
     private bool populating;
     private bool busy;
+    private bool rebuilding;
+    private bool viewRefreshPending;
 
     internal GridPager(GridControl grid, string name, int pageSize = 100)
     {
@@ -66,7 +68,7 @@ internal sealed class GridPager
         Info.Name = name + "PageInfo";
         Info.AutoSizeMode = LabelAutoSizeMode.Default;
         Info.Margin = new Padding(6, 8, 3, 6);
-        Info.ToolTip = "Arama ve üstteki filtreler tüm sayfalara uygulanır; sütun filtresi ve sıralama açık sayfaya uygulanır.";
+        Info.ToolTip = "Arama tüm kayıtları kapsar. Müşteri listelerinde sütun filtresi açık sayfayı, raporlarda tüm sayfaları filtreler.";
         Toolbar = new FlowLayoutPanel
         {
             Name = name + "Pager", Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -79,6 +81,24 @@ internal sealed class GridPager
         Host.Controls.Add(Toolbar);
         Host.Controls.Add(grid);
         grid.BringToFront();
+        if(grid.MainView is DevExpress.XtraGrid.Views.Grid.GridView view)
+        {
+            view.CustomDrawRowIndicator+=(_,e)=>{if(e.Info.IsRowIndicator&&e.RowHandle>=0)e.Info.DisplayText=((long)(Number-1)*Size+e.RowHandle+1).ToString("n0");};
+            void RefreshWholeList()
+            {
+                if(populating||rebuilding||!Bound||rebuild is null)return;
+                if(viewRefreshPending||!grid.IsHandleCreated)return;
+                viewRefreshPending=true;
+                grid.BeginInvoke(new Action(()=>
+                {
+                    viewRefreshPending=false;
+                    if(grid.IsDisposed||!Bound||rebuild is null)return;
+                    rebuild();Number=1;ShowPage();
+                }));
+            }
+            view.ColumnFilterChanged+=(_,_)=>RefreshWholeList();
+            view.EndSorting+=(_,_)=>RefreshWholeList();
+        }
         UpdateControls();
     }
 
@@ -129,7 +149,26 @@ internal sealed class GridPager
         List<T> source = all.ToList();
         rebuild = () =>
         {
-            List<T> shown = filter is null ? source : source.Where(row => row is not null && filter(row)).ToList();
+            IEnumerable<T> query=filter is null?source:source.Where(row=>row is not null&&filter(row));
+            if(grid.MainView is DevExpress.XtraGrid.Views.Grid.GridView view)
+            {
+                if(view.ActiveFilterCriteria is {} criteria)
+                {
+                    var evaluator=new DevExpress.Data.Filtering.Helpers.ExpressionEvaluator(System.ComponentModel.TypeDescriptor.GetProperties(typeof(T)),criteria);
+                    query=query.Where(row=>row is not null&&evaluator.Fit(row));
+                }
+                IOrderedEnumerable<T>? sorted=null;
+                foreach(DevExpress.XtraGrid.Columns.GridColumnSortInfo order in view.SortInfo)
+                {
+                    var property=System.ComponentModel.TypeDescriptor.GetProperties(typeof(T))[order.Column.FieldName];
+                    if(property is null)continue;
+                    Func<T,object?> key=row=>property.GetValue(row);
+                    bool descending=order.SortOrder==DevExpress.Data.ColumnSortOrder.Descending;
+                    sorted=sorted is null?(descending?query.OrderByDescending(key):query.OrderBy(key)):(descending?sorted.ThenByDescending(key):sorted.ThenBy(key));
+                }
+                if(sorted is not null)query=sorted;
+            }
+            List<T> shown=query.ToList();
             rows = shown;
             TotalCount = shown.Count;
             slice = (skip, take) => shown.Skip(skip).Take(take).ToList();
@@ -187,8 +226,9 @@ internal sealed class GridPager
     private void ShowPage()
     {
         Number = Math.Clamp(Number, 1, TotalPages);
-        grid.DataSource = shownPage = slice?.Invoke((Number - 1) * Size, Size);
-        UpdateControls();
+        rebuilding=true;
+        try{grid.DataSource = shownPage = slice?.Invoke((Number - 1) * Size, Size);UpdateControls();}
+        finally{rebuilding=false;}
         PageShown?.Invoke(this, EventArgs.Empty);
     }
 

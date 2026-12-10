@@ -14,6 +14,7 @@ internal sealed partial class StartupSplash : Form
         DoubleBuffered = true;
         Text = AccessibleName = IntegrationText.Get("AppTitle");
         AccessibleDescription = IntegrationText.Get("StartupLoading");
+        Icon=AppBrand.CreateIcon();
     }
 
     protected override void OnShown(EventArgs e)
@@ -57,15 +58,8 @@ internal sealed partial class StartupSplash : Form
                 Color.FromArgb(18, 25, 42), Color.FromArgb(29, 53, 78), 35f);
             graphics.FillRectangle(background, 0, 0, 520, 320);
 
-            float angle = (float)(animationClock.Elapsed.TotalMilliseconds * 0.2);
             using Pen ring = new(Color.FromArgb(62, 205, 224), 3);
-            graphics.DrawArc(ring, 203, 30, 114, 114, angle, 250);
-            using SolidBrush emblem = new(Color.FromArgb(35, 90, 125));
-            graphics.FillEllipse(emblem, 216, 43, 88, 88);
-            using Pen envelope = new(Color.White, 3) { LineJoin = LineJoin.Round };
-            graphics.DrawRectangle(envelope, 234, 70, 52, 35);
-            Point[] flap = [new(234, 70), new(260, 89), new(286, 70)];
-            graphics.DrawLines(envelope, flap);
+            AppBrand.Draw(graphics,new RectangleF(210,32,100,100));
 
             using Font titleFont = new("Segoe UI", 25, FontStyle.Bold, GraphicsUnit.Pixel);
             using Font subtitleFont = new("Segoe UI", 15, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -74,6 +68,8 @@ internal sealed partial class StartupSplash : Form
             graphics.DrawString(Text, titleFont, Brushes.White, new RectangleF(20, 163, 480, 48), centered);
             graphics.DrawString(AccessibleDescription, subtitleFont, subtitleBrush,
                 new RectangleF(20, 217, 480, 44), centered);
+            using Font versionFont=new("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel);
+            graphics.DrawString("ERSoft · SMS Yönetimi · v"+AppVersion.Current,versionFont,subtitleBrush,new RectangleF(20,255,480,20),centered);
 
             using Pen track = new(Color.FromArgb(50, 75, 98), 3);
             graphics.DrawLine(track, 140, 284, 380, 284);

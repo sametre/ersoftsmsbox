@@ -144,7 +144,7 @@ public partial class Form1
             bulkSms.LoadedPage = page;
             bulkSms.PageNumber = page.Number;
             bulkSms.Grid.DataSource = page.Items.ToList();
-            bulkSms.View.BestFitColumns();
+            SpreadsheetGridStyle.FitColumns(bulkSms.View);
             tabLoaded[bulkSms.Key] = true;
             MarkSearchLoaded(search, query, page.TotalPages == 1,
                 $"{page.TotalCount:n0} kayıt · Sayfa {page.Number:n0}/{page.TotalPages:n0} · {page.FirstRow:n0}–{page.LastRow:n0}");

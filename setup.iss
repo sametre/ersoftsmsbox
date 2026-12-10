@@ -1,5 +1,5 @@
 #define AppName "ERSoftSMSBox"
-#define AppVersion "1.0.33"
+#define AppVersion "1.0.34"
 #define AppPublisher "ERSoft"
 #define AppURL "https://temasre.shop"
 #define AppExeName "ERSoftSMSBox.exe"

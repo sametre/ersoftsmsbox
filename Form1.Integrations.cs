@@ -158,7 +158,7 @@ public partial class Form1
             case "HomePage": ShowHome(); break;
             case "SmsPage": ShowModule("NewSms"); break;
             case "OfficesPage": ShowModule("Offices"); break;
-            case "ReportsPage": ShowModule("SentMessages"); break;
+            case "ReportsPage": ShowModule("DeliveryReports"); break;
             case "SettingsPage": ShowModule("ConnectionSettings"); break;
             case "IntegrationsPage": ShowIntegrations(); break;
             default: ShowModule(page.Name); break;

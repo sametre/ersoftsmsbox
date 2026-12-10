@@ -409,7 +409,7 @@ public partial class Form1
             Page<SmsRecipient> page = await repository.ReadCustomersAsync(settings, filter, token);
             if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
             composer.Grid.DataSource = page.Items.ToList();
-            composer.View.BestFitColumns();
+            SpreadsheetGridStyle.FitColumns(composer.View);
             tabLoaded[composer.Key] = true;
             MarkSearchLoaded(search, query, !page.HasMore,
                 IntegrationText.Format(page.HasMore ? "SmsComposerResultsLimited" : "SmsComposerResults", page.Items.Count));

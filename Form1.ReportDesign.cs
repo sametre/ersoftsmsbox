@@ -10,23 +10,31 @@ public partial class Form1
     private static void ConfigureReportDate(DateEdit edit,string name)
     {
         edit.Name=name;edit.Properties.EditMask="dd.MM.yyyy";edit.Properties.UseMaskAsDisplayFormat=true;
+        edit.Properties.Mask.Culture=CultureInfo.GetCultureInfo("tr-TR");
+        edit.ParseEditValue+=(_,args)=>
+        {
+            if(args.Value is string text&&DateTime.TryParseExact(text.Trim(),["dd.MM.yyyy","d.M.yyyy","dd/MM/yyyy","d/M/yyyy","yyyy-MM-dd"],CultureInfo.GetCultureInfo("tr-TR"),DateTimeStyles.None,out DateTime parsed))
+            {args.Value=parsed.Date;args.Handled=true;}
+        };
+        edit.Properties.DisplayFormat.FormatType=edit.Properties.EditFormat.FormatType=DevExpress.Utils.FormatType.DateTime;
+        edit.Properties.DisplayFormat.FormatString=edit.Properties.EditFormat.FormatString="dd.MM.yyyy";
+        edit.Width=Math.Max(edit.Width,145);
         edit.Properties.AllowNullInput=DevExpress.Utils.DefaultBoolean.True;
     }
     private static ReportDateRange ReadReportRange(DateEdit from,DateEdit to)
     {
         DateTime? Read(DateEdit edit)
         {
-            if(!edit.DoValidate())throw new ArgumentException("Geçerli bir tarih yazın (gg.aa.yyyy).");
-            if(edit.EditValue is DateTime date)return date.Date;
-            if(string.IsNullOrWhiteSpace(edit.Text))return null;
-            if(DateTime.TryParse(edit.Text,CultureInfo.GetCultureInfo("tr-TR"),DateTimeStyles.AllowWhiteSpaces,out date))return date.Date;
+            string text=edit.Text.Trim();
+            if(text.Length==0)return null;
+            if(DateTime.TryParseExact(text,["dd.MM.yyyy","d.M.yyyy","dd/MM/yyyy","d/M/yyyy","yyyy-MM-dd"],CultureInfo.GetCultureInfo("tr-TR"),DateTimeStyles.None,out DateTime date))return date.Date;
             throw new ArgumentException("Geçerli bir tarih yazın (gg.aa.yyyy).");
         }
         var range=new ReportDateRange(Read(from),Read(to));range.Validate();return range;
     }
     private static void StyleReportGrid(GridView view)
     {
-        view.OptionsView.ShowGroupPanel=false;view.OptionsView.ShowAutoFilterRow=false;
+        view.OptionsView.ShowGroupPanel=false;view.OptionsView.ShowAutoFilterRow=true;
         view.OptionsView.EnableAppearanceEvenRow=true;view.OptionsView.ColumnAutoWidth=false;
         view.OptionsFind.AllowFindPanel=false;view.OptionsFind.AlwaysVisible=false;
         view.RowHeight=30;view.ColumnPanelRowHeight=34;
@@ -34,10 +42,11 @@ public partial class Form1
         view.Appearance.EvenRow.BackColor=Color.FromArgb(247,249,252);
         view.Appearance.FocusedRow.BackColor=Color.FromArgb(225,237,253);
         view.OptionsSelection.EnableAppearanceFocusedCell=false;
+        SpreadsheetGridStyle.Apply(view);
     }
     private static Control ReportDetail(MemoEdit detail,string title)
     {
-        GroupControl group=new(){Text=title,Dock=DockStyle.Bottom,Height=125};
+        GroupControl group=new(){Name=detail.Name+"Group",Text=title,Dock=DockStyle.Bottom,Height=90};
         detail.Dock=DockStyle.Fill;detail.Properties.ReadOnly=true;detail.Properties.ScrollBars=ScrollBars.Vertical;
         group.Controls.Add(detail);return group;
     }
@@ -56,7 +65,9 @@ public partial class Form1
     private void DeliveryDatesChanged()
     {
         deliveryLoaded=false;deliveryOperation?.Cancel();
-        if(deliveryPanel.Visible)deliveryResult.Text="Tarih aralığı değişti. Uygulamak için Listele'ye basın.";
+        paymentTrackingOperation?.Cancel();
+        if(!settingReportPreset&&deliveryDatePreset.SelectedIndex!=0)deliveryDatePreset.SelectedIndex=0;
+        if(deliveryPanel.Visible)ScheduleReportRefresh();
     }
     private void ShowDeliveryDetail()
     {

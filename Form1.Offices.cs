@@ -154,6 +154,7 @@ public partial class Form1
         LabelControl label = new() { Text = GetText(key), Margin = new Padding(3, 9, 6, 3) };
         editor.Name = "edit" + key;
         editor.Width = width;
+        if(editor is DateEdit)editor.Width=Math.Max(width,145);
         editor.Margin = new Padding(3, 5, 3, 3);
         editor.AccessibleName = GetText(key);
         pair.Controls.Add(label);
@@ -178,6 +179,7 @@ public partial class Form1
         view.GridControl = grid;
         view.OptionsBehavior.Editable = false;
         view.OptionsBehavior.ReadOnly = true;
+        SpreadsheetGridStyle.Apply(view);
         view.OptionsView.ShowAutoFilterRow = true;
         view.OptionsView.ShowFooter = true;
         view.OptionsView.ShowGroupPanel = allowGroup;
@@ -200,8 +202,8 @@ public partial class Form1
     {
         GridColumn column = view.Columns.AddVisible(field, GetText(captionKey));
         column.OptionsColumn.AllowEdit = false;
-        column.MinWidth = 60;
-        column.Width = format is "n2" ? 110 : 120;
+        column.MinWidth = format is "n2" ? 150 : format is "n0" ? 105 : format is not null ? 145 : 110;
+        column.Width = Math.Max(column.MinWidth,format is "n2" ? 150 : 150);
         if (format is not null)
         {
             column.DisplayFormat.FormatType = format == "n2" || format == "n0" ? FormatType.Numeric : FormatType.DateTime;
@@ -784,7 +786,7 @@ public partial class Form1
             customerPager.ShowServerPage(page.Items, page.Number, page.TotalCount);
             customerView.Columns[nameof(SmsRecipient.BirthDate)].Visible = category.Kind == MessageCategoryKind.Birthday;
             customerView.Columns[nameof(SmsRecipient.DaysToBirthday)].Visible = category.Kind == MessageCategoryKind.Birthday;
-            customerView.BestFitColumns();
+            SpreadsheetGridStyle.FitColumns(customerView);
             tabLoaded["Customers"] = true;
             MarkSearchLoaded(search, query, page.TotalPages == 1,
                 $"{page.TotalCount:n0} müşteri ({category.Name}) · Sayfa {page.Number:n0}/{page.TotalPages:n0} · "
@@ -838,7 +840,7 @@ public partial class Form1
             Page<PhoneEntry> page = await repository.ReadPhonesAsync(settings!, SelectedOfficeCode(phoneOffice), query.Text, token);
             if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
             phonePager.Bind(page.Items);
-            phoneView.BestFitColumns();
+            SpreadsheetGridStyle.FitColumns(phoneView);
             tabLoaded["PhoneBook"] = true;
             MarkSearchLoaded(search, query, !page.HasMore, IntegrationText.Format(page.HasMore ? "PhoneResultsLimited" : "PhoneResults",
                 page.Items.Count, page.Items.Select(phone => phone.CustomerCode).Distinct(StringComparer.Ordinal).Count()));

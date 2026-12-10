@@ -388,7 +388,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="TemplateDefaultDue" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamızda vadesi {Gun} gün geçmiş taksitlerinizin kalan tutarı {Borc} {TaksitParaBirimi}'dir. Ödemeniz için mağazamızla iletişime geçebilirsiniz.</value></data>
   <data name="TemplateDefaultBirthday" xml:space="preserve"><value>Sayın {AdSoyad}, doğum gününüzü kutlar, sağlıklı ve mutlu bir yıl dileriz. {Ofis}</value></data>
   <data name="TemplateDefaultGeneral" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamızdaki kayıtlı bakiyeniz {Borc} TL'dir. Bilgi almak için mağazamızla iletişime geçebilirsiniz.</value></data>
-  <data name="SmsTemplateInvalid" xml:space="preserve"><value>Şablon boş olamaz, en fazla 1000 karakter olabilir. Yalnız {AdSoyad}, {CariKodu}, {Ofis}, {Borc}, {Gun}, {DogumGunu} alanlarını kullanın.</value></data>
+  <data name="SmsTemplateInvalid" xml:space="preserve"><value>Şablon boş olamaz ve 1000 karakteri geçemez. Kişisel alanları alan ekleme listesinden seçin; doğum günü için {AdSoyad}, {Ofis}, {DogumGunu} ve {DogumTarihi} kullanılabilir.</value></data>
   <data name="SmsDraftTooLong" xml:space="preserve"><value>Kişiselleştirilmiş mesaj 1000 karakter sınırını aşıyor. Şablonu kısaltın.</value></data>
   <data name="SmsSelectionRequired" xml:space="preserve"><value>Taslak için 1 ile 500 arasında alıcı seçin.</value></data>
   <data name="StartupLoading" xml:space="preserve"><value>SMS yönetim merkeziniz açılıyor…</value></data>

@@ -30,7 +30,7 @@ public partial class Form1
         void Heading(string title){LabelControl label=new(){Text=title,AutoSizeMode=LabelAutoSizeMode.Vertical};label.Appearance.FontStyleDelta=FontStyle.Bold;Add(label);}
         Heading("Ödeme sonrası teşekkür");
         Add(settingsPaymentThanks);
-        Add(new LabelControl{Text="Yeni tamamlanan ödeme fişi için bir teşekkür gönderilir. Otomatik Mesajlar düzeninde gönderim 09:00–21:00 arasında, merkez hariç tüm ofislerde yapılır.",AutoSizeMode=LabelAutoSizeMode.Vertical});
+        Add(new LabelControl{Text="Yeni ödeme fişi için bir teşekkür gönderilir. 09:00–21:00 arasında, merkez hariç, bakiyesi pozitif ve geciken taksiti olan müşteriler kapsamdadır. Bakiyesini kapatan müşteriye otomatik teşekkür gönderilmez.",AutoSizeMode=LabelAutoSizeMode.Vertical});
         settingsThanksTemplate.Properties.TextEditStyle=TextEditStyles.DisableTextEditor;
         settingsThanksTemplate.SelectedIndexChanged+=(_,_)=>settingsThanksPreview.Text=(settingsThanksTemplate.SelectedItem as SettingsTemplateOption)?.Text ?? "";
         Add(settingsThanksTemplate);settingsThanksPreview.Properties.ReadOnly=true;Add(settingsThanksPreview);

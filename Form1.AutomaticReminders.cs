@@ -99,7 +99,7 @@ public partial class Form1
         try
         {
             ReminderSettings settings = await reminderStore.LoadAsync(cancellation.Token);
-            settings=settings with{RepeatDays=1};
+            settings=settings with{RepeatDays=1,OnlyOverdueBalances=settings.OnlyOverdueBalances||ConnectDatabaseOnStartup};
             if (ConnectDatabaseOnStartup) ContinuousRunSupport.PreventSleep(settings.Enabled||settings.PaymentThanksEnabled);
             string window = $"{settings.StartTime:HH:mm}–{settings.EndTime:HH:mm} (Türkiye)";
             if (!settings.Enabled && !settings.PaymentThanksEnabled)
@@ -126,16 +126,16 @@ public partial class Form1
                 settings = settings with { StartTime = new(9, 0), EndTime = new(21, 0), CentralOfficeCodes = centralCodes };
                 window = "09:00–21:00 (Türkiye) · Merkez hariç tüm ofisler";
             }
-            IReadOnlyList<AutomaticSmsPlan> bulkPlans = await automaticPlanStore.LoadAsync(cancellation.Token);
+            IReadOnlyList<AutomaticSmsPlan> bulkPlans = await ReadAutomaticPlansForRunAsync(cancellation.Token);
             string databaseScope = AutomationDatabaseScope(database);
-            AutomaticSmsPlan[] ready = bulkPlans.Select(plan => settings.OfficeAutomationPolicy ? OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes) : plan)
+            AutomaticSmsPlan[] ready = bulkPlans.Select(plan => settings.OfficeAutomationPolicy ? OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes,settings.OnlyOverdueBalances) : plan with{OnlyOverdueBalances=plan.OnlyOverdueBalances||settings.OnlyOverdueBalances})
                 .Where(plan => settings.Enabled && settings.PeriodicPlansEnabled && (plan.Mode!=AutomaticSmsMode.PaymentThanks||!ErSoftDatabaseSetup.IsTarget(database.Database)) && plan.DatabaseScope == databaseScope
                 && AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
             if(settings.PaymentThanksEnabled && await GetPaymentFeaturePlanAsync(database,settings,cancellation.Token) is {} feature)
                 ready=ready.Prepend(feature).ToArray();
             if (settings.OfficeAutomationPolicy)
                 ready = ready.Concat(OfficeAutomationPolicy.BuiltInPlans(settings, databaseScope))
-                    .Select(plan => OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes))
+                    .Select(plan => OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes,settings.OnlyOverdueBalances))
                     .Where(plan => AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
             if (settings.OfficeAutomationPolicy && (TimeOnly.FromDateTime(AutomaticClock()) < new TimeOnly(9, 0)
                 || TimeOnly.FromDateTime(AutomaticClock()) >= new TimeOnly(21, 0)))

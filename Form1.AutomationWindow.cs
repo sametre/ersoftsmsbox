@@ -39,6 +39,7 @@ public partial class Form1
     {
         if (!AutomaticSmsPlanner.IsAutomatic(message.Source)) return true;
         ReminderSettings settings = await reminderStore.LoadAsync(token);
+        if((settings.OnlyOverdueBalances||ConnectDatabaseOnStartup)&&!await HasCurrentAutomaticBalanceAsync(message,token))return false;
         if (!settings.OfficeAutomationPolicy) return true;
         TimeOnly now = TimeOnly.FromDateTime(AutomaticClock());
         if (now < new TimeOnly(9, 0) || now >= new TimeOnly(21, 0)) return false;
@@ -52,5 +53,15 @@ public partial class Form1
             && (message.CategoryKey != "LegalOverdue" || settings.IncludeLegal)
             && (message.CategoryKey != "ExecutionOverdue" || settings.IncludeExecution);
         return settings.PeriodicPlansEnabled;
+    }
+
+    private async Task<bool> HasCurrentAutomaticBalanceAsync(SmsOutgoing message,CancellationToken token)
+    {
+        if(connectedDatabase is not {} database)return false;
+        if(ErSoftDatabaseSetup.IsTarget(database.Database))
+            return await repository.ReadCurrentBalanceAsync(database,message.CustomerCode,token)>0
+                &&(await repository.ReadCurrentOverdueAsync(database,message.CustomerCode,token)).Amount>0;
+        var fresh=await ReadAutomaticCustomersAsync(database,new CustomerFilter(message.OfficeCode,message.CustomerCode,MessageCategory.Find("Overdue"),true,screenSettings?.NebimDatabase??""),token);
+        return fresh.Items.Any(customer=>customer.CustomerCode==message.CustomerCode&&customer.OfficeCode==message.OfficeCode&&OfficeAutomationPolicy.HasOverdueBalance(customer));
     }
 }

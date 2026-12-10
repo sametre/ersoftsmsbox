@@ -12,6 +12,8 @@ public sealed record ReminderSettings
     public bool Enabled { get; init; }
     public int ContinuousActivationVersion { get; init; }
     public bool OfficeAutomationPolicy { get; init; }
+    public bool OnlyOverdueBalances { get; init; }
+    public int AutomaticTemplateVersion { get; init; }
     public string[] CentralOfficeCodes { get; init; } = [];
     public bool BirthdayEnabled { get; init; } = true;
     public bool TuesdayCampaignEnabled { get; init; } = true;

@@ -30,6 +30,7 @@ internal static class AutomaticSmsPlanner
         int invalid = 0, conflicts = 0, repeats = 0, ineligible = 0, duplicates = 0;
         foreach (SmsRecipient customer in scoped)
         {
+            if(plan.OnlyOverdueBalances&&!OfficeAutomationPolicy.HasOverdueBalance(customer)){ineligible++;continue;}
             decimal balance=category.Kind==MessageCategoryKind.DueRange ? customer.OverdueAmount ?? 0 : customer.Debt;
             bool balanceMatches = plan.Balance switch { SmsBalanceFilter.Zero => balance == 0, SmsBalanceFilter.Positive => balance > 0, _ => true };
             bool categoryMatches = category.Kind switch

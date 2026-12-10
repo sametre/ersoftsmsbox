@@ -178,6 +178,7 @@ public sealed class SmsSendService
             {
                 status = SmsLogStatus.NotSent;
                 detail = !recordValid ? message.OverdueAmount is not null ? "Geciken taksit tutarı değişmiş veya kapanmış; mesaj yeniden hesaplanmadan gönderilmedi."
+                    : message.PaymentEventId.Length==0&&AutomaticSmsPlanner.IsAutomatic(message.Source)?"Alıcı, bakiye veya gecikmiş taksit koşulu değişti; otomatik mesaj gönderilmedi."
                     : "Ödeme fişi değişmiş, tamamlanmamış veya iadeye bağlanmış; gönderim yapılmadı."
                     : !withinWindow ? guardReason?.Invoke() ?? IntegrationText.Get("ReminderOutsideWindow") : IntegrationText.Get("SmsStoppedBeforeSend");
                 retryable = true;

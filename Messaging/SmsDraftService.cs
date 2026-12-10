@@ -55,7 +55,7 @@ public static class SmsDraftService
     /// <summary>
     /// Gets the placeholders a template may contain.
     /// </summary>
-    public static IReadOnlyList<string> Placeholders { get; } = ["{AdSoyad}", "{CariKodu}", "{Ofis}", "{Borc}", "{Gun}", "{DogumGunu}",
+    public static IReadOnlyList<string> Placeholders { get; } = ["{AdSoyad}", "{CariKodu}", "{Ofis}", "{Borc}", "{Gun}", "{DogumGunu}","{DogumTarihi}","{DoğumGünü}","{DoğumTarihi}",
         "{OdemeTutari}", "{ParaBirimi}", "{OdemeTarihi}", "{OdemeBelgeNo}", "{GecikenTaksitTutari}", "{GecikenTaksitSayisi}", "{TaksitParaBirimi}"];
     public static IReadOnlyList<string> PaymentPlaceholders { get; } = ["{OdemeTutari}", "{ParaBirimi}", "{OdemeTarihi}", "{OdemeBelgeNo}"];
 
@@ -180,7 +180,8 @@ public static class SmsDraftService
         "{TaksitParaBirimi}" when recipient.OverdueAmount > 0 => recipient.OverdueCurrency,
         "{GecikenTaksitSayisi}" or "{TaksitParaBirimi}" => throw new ArgumentException("Geciken taksit tutarı Nebim kayıtlarından doğrulanamadı."),
         "{Gun}" => (recipient.DaysOverdue ?? 0).ToString(TurkishCulture),
-        "{DogumGunu}" => recipient.BirthDate?.ToString("dd MMMM", TurkishCulture) ?? "",
+        "{DogumGunu}" or "{DoğumGünü}" => recipient.BirthDate?.ToString("dd MMMM", TurkishCulture) ?? "",
+        "{DogumTarihi}" or "{DoğumTarihi}" => recipient.BirthDate?.ToString("dd.MM.yyyy",TurkishCulture)??"",
         "{OdemeTutari}" when payment is not null => payment.Amount.ToString("#,0.00##", TurkishCulture),
         "{ParaBirimi}" when payment is not null => payment.Currency,
         "{OdemeTarihi}" when payment is not null => payment.Date.ToString("dd.MM.yyyy HH:mm", TurkishCulture),
@@ -207,7 +208,7 @@ public static class SmsDraftService
         {
             if (!Placeholders.Contains(match.Value, StringComparer.Ordinal))
             {
-                throw new ArgumentException(IntegrationText.Get("SmsTemplateInvalid"), nameof(template));
+                throw new ArgumentException($"Şablonda desteklenmeyen alan: {match.Value}. Alan ekleme listesinden geçerli bir alan seçin.", nameof(template));
             }
         }
         string literal = Placeholder.Replace(template, "");

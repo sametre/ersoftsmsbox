@@ -1,0 +1,9 @@
+ERSoftSMSBox 1.0.35
+
+Otomatik mesajlar yalnızca doğrulanmış bakiyesi pozitif ve gecikmiş taksit tutarı bulunan müşterilere gönderilir. Sıfır veya alacak bakiyesine, gecikmiş taksiti olmayan müşteriye otomatik mesaj gönderilmez.
+Bu kural doğum günü, kampanya, taksit hatırlatması ve ödeme teşekkürü dahil tüm otomatik mesajlara uygulanır. Ödemesiyle bakiyesini kapatan müşteriye otomatik teşekkür gönderilmez.
+Gönderimden hemen önce EVDUNYASI cari hareketlerinden canlı bakiye ve ödenmemiş taksit tekrar doğrulanır. Eski pozitif özet, borcu kapanmış müşteriye mesaj gönderilmesine neden olamaz.
+Güncelleme ilk açılışta gerekli doğum günü, taksit, avukat/icra ve ödeme teşekkür şablonlarını tamamlar. Hatalı doğum günü alanları geçerli varsayılan metinle düzeltilir; geçerli özel metinler korunur, önceki dosya yedeklenir.
+Doğum günü şablonunda AdSoyad, Ofis, DogumGunu ve DogumTarihi alanları kullanılabilir. Türkçe DoğumGünü ve DoğumTarihi yazımları da desteklenir. Doğum günü şablonuna ödeme alanı eklenmesi engellenir.
+Parametreleri bozulmuş özel bir plan, standart doğum günü/taksit/ödeme kontrollerini durdurmaz. Sorunlu özel plan dosyası değiştirilmeden atlanır ve rapora kaydedilir.
+Merkez ofis hariç tutma, Türkiye saatiyle 09:00–21:00 aralığı ve aynı ödeme/müşteriye tekrar göndermeme kontrolleri korunur.

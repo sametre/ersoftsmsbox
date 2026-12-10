@@ -20,6 +20,7 @@ public sealed record AutomaticSmsPlan
     public bool ExcludeCentralOffice { get; init; }
     public DayOfWeek? SendDay { get; init; }
     public bool CalendarDayRepeat { get; init; }
+    public bool OnlyOverdueBalances { get; init; }
     public string CategoryKey { get; init; } = "AllCustomers";
     public SmsBalanceFilter Balance { get; init; } = SmsBalanceFilter.Any;
     public int BalancePolicyVersion { get; init; }

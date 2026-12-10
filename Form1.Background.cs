@@ -52,6 +52,12 @@ public partial class Form1
         {
             var previous=await reminderStore.LoadAsync();
             await reminderStore.EnableContinuousOnUpgradeAsync();
+            if(previous.AutomaticTemplateVersion<35)
+            {
+                await reminderStore.UpdateAsync(current=>current with{OnlyOverdueBalances=true});
+                await templateStore.EnsureAutomaticDefaultsAsync();
+                await reminderStore.UpdateAsync(current=>current with{OnlyOverdueBalances=true,AutomaticTemplateVersion=35});
+            }
             if(previous.ContinuousActivationVersion<33)
             {
                 var service=await apiSettingsProvider.LoadSettingsAsync();

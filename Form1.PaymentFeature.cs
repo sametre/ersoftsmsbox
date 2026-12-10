@@ -17,7 +17,7 @@ public partial class Form1
         string scope=AutomationDatabaseScope(database with{Database=source});
         if(settings.PaymentSourceScope!=scope || settings.PaymentThanksSince is null)
         {
-            var plans=await automaticPlanStore.LoadAsync(token);
+            var plans=await ReadAutomaticPlansForRunAsync(token);
             var old=plans.Where(p=>p.Enabled&&p.Mode==AutomaticSmsMode.PaymentThanks&&p.DatabaseScope==AutomationDatabaseScope(database)).ToArray();
             DateTime since=old.Where(p=>p.ReceiptDatabase.Equals(source,StringComparison.OrdinalIgnoreCase)&&p.ReceiptSince.HasValue)
                 .Select(p=>p.ReceiptSince!.Value).DefaultIfEmpty(await repository.ReadServerTimeAsync(database,token)).Min();
@@ -42,7 +42,7 @@ public partial class Form1
         }
         return new(){Id=PaymentFeatureId,Name="Ödeme sonrası teşekkür",DatabaseScope=AutomationDatabaseScope(database),
             Mode=AutomaticSmsMode.PaymentThanks,ReceiptDatabase=source,ReceiptSince=settings.PaymentThanksSince,
-            Template=text,AllDay=true,Balance=SmsBalanceFilter.Any,CategoryKey="AllCustomers",RepeatDays=1};
+            Template=text,AllDay=true,Balance=SmsBalanceFilter.Any,CategoryKey="AllCustomers",RepeatDays=1,OnlyOverdueBalances=settings.OnlyOverdueBalances};
     }
 
     private async Task<bool> RunPaymentFeatureQueueAsync(DatabaseSettings database,AutomaticSmsPlan plan,CancellationToken token)
@@ -84,6 +84,16 @@ public partial class Form1
                 SmsRecipient? contact=resolved.Contact;
                 if(contact is null)
                 {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting",resolved.Reason,token);waiting++;continue;}
+                if(plan.OnlyOverdueBalances)
+                {
+                    decimal? balance=await repository.ReadCurrentBalanceAsync(database,receipt.CustomerCode,token);
+                    var overdue=await repository.ReadCurrentOverdueAsync(database,receipt.CustomerCode,token);
+                    if(balance is null||overdue.Amount is null)
+                    {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting","Bakiye ve geciken taksit doğrulaması bekleniyor.",token);waiting++;continue;}
+                    if(balance<=0||overdue.Amount<=0)
+                    {await paymentQueue.CompleteAsync(database,scope,lease,"Ignored","Sıfır bakiye veya gecikmiş taksiti olmayan cari: otomatik mesaj gönderilmez.",token);continue;}
+                    contact=contact with{Debt=balance.Value,BalanceVerified=true,OverdueAmount=overdue.Amount,OverdueCurrency=overdue.Currency};
+                }
                 var names=officeSummaries.GroupBy(o=>o.OfficeCode).ToDictionary(g=>g.Key,g=>g.First().OfficeDescription);
                 PaymentThanksPlan prepared=PaymentThanksPlanner.Prepare(plan,[receipt],[contact],history.Entries,AutomaticClock(),scope,names);
                 SmsOutgoing? outgoing=prepared.Summary.Messages.SingleOrDefault();

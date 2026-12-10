@@ -18,6 +18,20 @@ public partial class Form1
     internal static string AutomationDatabaseScope(DatabaseSettings database)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{database.Server.Trim()}|{database.Database.Trim()}".ToUpperInvariant())));
 
+    private async Task<IReadOnlyList<AutomaticSmsPlan>> ReadAutomaticPlansForRunAsync(CancellationToken token)
+    {
+        try{return await automaticPlanStore.LoadAsync(token);}
+        catch(Exception error) when(error is ArgumentException or JsonException or InvalidDataException)
+        {
+            DateTime now=AutomaticClock();
+            string detail="Özel otomatik plan dosyasındaki parametreler geçersiz. Özel planlar atlandı; standart doğum günü, taksit ve ödeme kontrolleri devam eder.";
+            SetReminderStatus(detail);
+            if(RecordAutomaticCheck("invalid-plan-file",new ReminderPlan([],0,0,0,0,0,0,0),now))
+                await reminderRuns.SaveAsync(new(now,now,"09:00–21:00","Özel plan ayarı hatalı",0,0,0,0,0,detail,PlanName:"Özel otomatik planlar"));
+            return [];
+        }
+    }
+
     private void ConfigureBulkAutomation()
     {
         ConfigureToolbarButton(bulkAutomatic, "BulkSmsAutomatic", "AutomaticSmsButton", "Ready");
@@ -91,7 +105,10 @@ public partial class Form1
             IReadOnlyDictionary<string, string> categoryTemplates = await templateStore.LoadAsync(token);
             IReadOnlyList<CustomTemplate> own = await customTemplateStore.LoadAsync(token);
             IReadOnlyDictionary<string, TemplateSchedule> schedules = await templateScheduleStore.LoadAsync(token);
-            return PlanTemplates.Resolve(plan, categoryTemplates, own, DateOnly.FromDateTime(AutomaticClock()), schedules);
+            var resolved=PlanTemplates.Resolve(plan, categoryTemplates, own, DateOnly.FromDateTime(AutomaticClock()), schedules);
+            if(resolved.Plan is {} active&&active.CategoryKey.StartsWith("Birthday",StringComparison.Ordinal))
+                MessageTemplateStore.ValidateForCategory(MessageCategory.Find(active.CategoryKey),active.Template);
+            return resolved;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -107,7 +124,10 @@ public partial class Form1
         {
             if (token.IsCancellationRequested || connectedDatabase != database || apiTestInProgress) break;
             // A plan tied to a template sends that template's current text, from its date and with its day count.
-            (AutomaticSmsPlan? current, string? skipped) = await ResolvePlanTemplateAsync(savedPlan, token);
+            (AutomaticSmsPlan? current, string? skipped) resolved;
+            try{resolved=await ResolvePlanTemplateAsync(savedPlan, token);}
+            catch(ArgumentException error){SetReminderStatus(savedPlan.Name+" · "+error.Message);continue;}
+            (AutomaticSmsPlan? current, string? skipped) = resolved;
             if (current is not { } plan)
             {
                 SetReminderStatus(savedPlan.Name + " · " + skipped);
@@ -163,7 +183,7 @@ public partial class Form1
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
                 or CryptographicException or ArgumentException or InvalidOperationException or SqlException or OperationCanceledException)
             {
-                string error = GetText(exception is OperationCanceledException ? "ReminderRunStopped" : "ReminderRunError");
+                string error = exception is ArgumentException?exception.Message:exception is SqlException sql?$"Veri okunamadı (SQL {sql.Number}). Otomatik aktarım ve veritabanı bağlantısı kontrol edilecek.":GetText(exception is OperationCanceledException ? "ReminderRunStopped" : "ReminderRunError");
                 SetReminderStatus(plan.Name + " · " + error);
                 try
                 {

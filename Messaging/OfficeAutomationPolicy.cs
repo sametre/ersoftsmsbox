@@ -20,9 +20,12 @@ internal static class OfficeAutomationPolicy
         => !string.IsNullOrWhiteSpace(code) && !IsCentral(code, description)
             && !excluded.Contains(code.Trim(), StringComparer.OrdinalIgnoreCase);
 
-    internal static AutomaticSmsPlan Apply(AutomaticSmsPlan plan, IReadOnlyCollection<string> centralCodes)
+    internal static AutomaticSmsPlan Apply(AutomaticSmsPlan plan, IReadOnlyCollection<string> centralCodes,bool onlyOverdueBalances=false)
         => plan with { ExcludeCentralOffice = true, ExcludedOfficeCodes = plan.ExcludedOfficeCodes.Concat(centralCodes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-            StartTime = new(9, 0), EndTime = new(21, 0), AllDay = false };
+            StartTime = new(9, 0), EndTime = new(21, 0), AllDay = false,OnlyOverdueBalances=plan.OnlyOverdueBalances||onlyOverdueBalances };
+
+    internal static bool HasOverdueBalance(SmsRecipient customer)
+        =>customer.BalanceVerified&&customer.Debt>0&&customer.OverdueAmount>0;
 
     internal static AutomaticSmsPlan[] BuiltInPlans(ReminderSettings settings, string scope)
     {

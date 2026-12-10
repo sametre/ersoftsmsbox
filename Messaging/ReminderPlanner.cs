@@ -76,6 +76,7 @@ internal static class ReminderPlanner
         HashSet<string> plannedPhones = [];
         foreach (SmsRecipient customer in customers)
         {
+            if(settings.OnlyOverdueBalances&&!OfficeAutomationPolicy.HasOverdueBalance(customer)){ineligible++;continue;}
             if (settings.OfficeAutomationPolicy && !OfficeAutomationPolicy.Allows(customer.OfficeCode, customer.OfficeDescription, settings.CentralOfficeCodes))
             { ineligible++; continue; }
             if (customer.LegalFollowUp && !settings.IncludeLegal || customer.ExecutionFollowUp && !settings.IncludeExecution

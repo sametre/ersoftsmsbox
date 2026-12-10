@@ -50,6 +50,27 @@ public sealed class MessageTemplateStore
         };
     }
 
+    internal static void ValidateForCategory(MessageCategory category,string template)
+    {
+        SmsDraftService.ValidateTemplate(template);
+        if(category.Kind==MessageCategoryKind.Birthday)
+        {
+            string[] otherFields=[..SmsDraftService.PaymentPlaceholders,"{Borc}","{Gun}","{GecikenTaksitTutari}","{GecikenTaksitSayisi}","{TaksitParaBirimi}"];
+            string? invalid=otherFields.FirstOrDefault(field=>template.Contains(field,StringComparison.Ordinal));
+            if(invalid is not null)throw new ArgumentException($"Doğum günü şablonunda {invalid} alanı kullanılamaz. {{AdSoyad}}, {{Ofis}}, {{DogumGunu}} veya {{DogumTarihi}} alanlarını kullanın.");
+        }
+        else if(category.Key!="PaymentThanks"&&SmsDraftService.PaymentPlaceholders.Any(field=>template.Contains(field,StringComparison.Ordinal)))
+            throw new ArgumentException("Ödeme alanları yalnızca ödeme teşekkürü şablonunda kullanılabilir.");
+    }
+
+    internal async Task EnsureAutomaticDefaultsAsync(CancellationToken token=default)
+    {
+        var repaired=new Dictionary<string,string>(await LoadAsync(token).ConfigureAwait(false));
+        foreach(var category in MessageCategory.WithTemplates.Where(category=>category.Kind is MessageCategoryKind.DueRange or MessageCategoryKind.Birthday||category.Key=="PaymentThanks"))
+            if(string.IsNullOrWhiteSpace(repaired.GetValueOrDefault(category.Key)))repaired[category.Key]=DefaultFor(category);
+        await SaveAsync(repaired,token).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Loads saved templates merged over the defaults for every category that carries a template.
     /// A value this version cannot use is skipped without affecting the others.
@@ -67,8 +88,13 @@ public sealed class MessageTemplateStore
                 && property.Value.GetString() is { } template
                 && (template.Length == 0 || !string.IsNullOrWhiteSpace(template) && template.Length <= 1000))
             {
-                templates[property.Name] = template==LegacyDueDefault && MessageCategory.WithTemplates.Any(category=>category.Key==property.Name && category.Kind==MessageCategoryKind.DueRange)
-                    ? DefaultFor(MessageCategory.Find(property.Name)) : template;
+                if(template.Length>0&&MessageCategory.WithTemplates.FirstOrDefault(category=>category.Key==property.Name) is {} category)
+                {
+                    try{ValidateForCategory(category,template);}
+                    catch(ArgumentException){continue;}
+                    templates[property.Name]=template==LegacyDueDefault&&category.Kind==MessageCategoryKind.DueRange?DefaultFor(category):template;
+                }
+                else templates[property.Name]=template;
             }
         }
 
@@ -99,7 +125,7 @@ public sealed class MessageTemplateStore
                 continue;
             }
             MessageCategory category = MessageCategory.Find(key);
-            SmsDraftService.ValidateTemplate(template);
+            ValidateForCategory(category,template);
             valid[category.Key] = template;
         }
         JsonElement? existing = await UserDataFile.ReadBeforeReplaceAsync(filePath, JsonValueKind.Object, cancellationToken).ConfigureAwait(false);

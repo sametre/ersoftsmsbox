@@ -51,6 +51,8 @@ internal static class PaymentThanksPlanner
             { conflicts++; skipped.Add(new(draft, "Bu carinin birden fazla farklı telefonu var; ödeme için birincil telefon seçilmelidir.")); continue; }
             if (customer is null || phone.Length == 0)
             { invalid++; skipped.Add(new(draft, "Cari/telefon kaydı bulunamadı veya telefon geçersiz; güncel müşteri kaydı bekleniyor.")); continue; }
+            if(plan.OnlyOverdueBalances&&!OfficeAutomationPolicy.HasOverdueBalance(customer))
+            {ineligible++;skipped.Add(new(draft,"Bakiye pozitif ve geciken taksit doğrulanmış olmalıdır. Sıfır bakiye veya gecikmesiz cari otomatik gönderim dışında."));continue;}
             SmsRecipient person = customer with { OfficeCode = receipt.OfficeCode, OfficeDescription = office };
             string text = SmsDraftService.RenderPayment(person, plan.Template, receipt.Amount.Value, receipt.Currency, receipt.Time, draft.PaymentDocument);
             if (text.Length > 1000) throw new ArgumentException("Ödeme teşekkür mesajı 1.000 karakteri aşıyor.");

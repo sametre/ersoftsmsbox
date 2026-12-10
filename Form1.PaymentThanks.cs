@@ -47,8 +47,8 @@ public partial class Form1
 
     private async Task<bool> ValidateOutgoingFinanceAsync(SmsOutgoing message,CancellationToken token)
     {
-        if (!await ValidateAutomaticOfficeAsync(message, token)) return false;
         if (message.PaymentEventId.Length>0) return await ValidateReceiptMessageAsync(message,token);
+        if (!await ValidateAutomaticOfficeAsync(message, token)) return false;
         if (message.OverdueAmount is null) return !MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
         if (connectedDatabase is not { } database) return false;
         if(ErSoftDatabaseSetup.IsTarget(database.Database))

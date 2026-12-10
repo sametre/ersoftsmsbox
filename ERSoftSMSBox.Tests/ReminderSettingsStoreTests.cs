@@ -42,11 +42,11 @@ public class ReminderSettingsStoreTests
         await store.SaveAsync(expected);
         ReminderSettings actual = await new ReminderSettingsStore(filePath).LoadAsync();
 
-        Assert.That(actual, Is.EqualTo(expected));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(actual), Is.EqualTo(System.Text.Json.JsonSerializer.Serialize(expected)));
     }
 
     [Test]
-    public async Task ContinuousUpgradeEnablesAutomationOncePreservesWindowsAndDoesNotUndoLaterManualPause()
+    public async Task ContinuousUpgradeAppliesOfficeWindowOnceAndDoesNotUndoLaterManualPause()
     {
         var store=new ReminderSettingsStore(filePath);DateTime since=new(2026,12,9,10,0,0);
         await store.SaveAsync(new(){Enabled=false,PaymentThanksEnabled=false,StartWithWindows=false,PaymentThanksSince=since,
@@ -54,7 +54,8 @@ public class ReminderSettingsStoreTests
         var enabled=await store.EnableContinuousOnUpgradeAsync();
         Assert.That(enabled.Enabled&&enabled.PaymentThanksEnabled&&enabled.DueRemindersEnabled&&enabled.PeriodicPlansEnabled&&enabled.StartWithWindows,Is.True);
         Assert.That(enabled.PaymentThanksSince,Is.EqualTo(since));Assert.That(enabled.PaymentSourceScope,Is.EqualTo("source"));
-        Assert.That(enabled.StartTime,Is.EqualTo(new TimeOnly(9,30)));Assert.That(enabled.EndTime,Is.EqualTo(new TimeOnly(17,45)));
+        Assert.That(enabled.StartTime,Is.EqualTo(new TimeOnly(9,0)));Assert.That(enabled.EndTime,Is.EqualTo(new TimeOnly(21,0)));
+        Assert.That(enabled.OfficeAutomationPolicy && enabled.BirthdayEnabled && enabled.TuesdayCampaignEnabled, Is.True);
         await store.UpdateAsync(current=>current with{Enabled=false,PaymentThanksEnabled=false});
         var restarted=await store.EnableContinuousOnUpgradeAsync();Assert.That(restarted.Enabled||restarted.PaymentThanksEnabled,Is.False);
     }
@@ -117,7 +118,14 @@ public class ReminderSettingsStoreTests
             // The outcome under test is preservation of the previous file.
         }
 
-        Assert.That(await store.LoadAsync(), Is.EqualTo(original));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(await store.LoadAsync()), Is.EqualTo(System.Text.Json.JsonSerializer.Serialize(original)));
+    }
+
+    [Test]
+    public void CampaignCannotUseReceiptOnlyPlaceholders()
+    {
+        ReminderSettingsStore store = new(filePath);
+        Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(new() { TuesdayCampaignTemplate = "Ödeme: {OdemeTutari}" }));
     }
 
     [Test]

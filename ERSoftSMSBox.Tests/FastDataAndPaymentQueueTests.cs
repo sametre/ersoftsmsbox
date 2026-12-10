@@ -216,6 +216,50 @@ public class FastDataAndPaymentQueueTests
     }
 
     [Test]
+    [Apartment(ApartmentState.STA)]
+    public void OfficePolicyDefersNightPaymentsExcludesCentralAndKeepsReceiptHistoryOnRestart()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        try { Complete(OfficePolicyPaymentScenarioAsync()); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+    }
+
+    private async Task OfficePolicyPaymentScenarioAsync()
+    {
+        await using SqlDatabaseFixture db = new(); await db.Start();
+        await db.Execute($"""
+            DECLARE @h uniqueidentifier=NEWID(),@l uniqueidentifier=NEWID();
+            INSERT [{db.Source}].dbo.trPaymentHeader SELECT @h,CurrAccTypeCode,CurrAccCode,CompanyCode,N'HQ',N'P2',N'PAY2',DocumentDate,DocumentTime,Description,DocCurrencyCode,LocalCurrencyCode,1,GETDATE(),GETDATE() FROM [{db.Source}].dbo.trPaymentHeader WHERE PaymentNumber=N'P1';
+            INSERT [{db.Source}].dbo.trPaymentLine VALUES(@l,@h,1,1,NULL,NULL,GETDATE(),GETDATE());
+            INSERT [{db.Source}].dbo.trPaymentLineCurrency VALUES(@l,N'TRY',25);
+            """);
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftOfficePayment", Guid.NewGuid().ToString("N"));
+        var logs = new SmsLogStore(Path.Combine(directory, "log"));
+        var settings = new ReminderSettingsStore(Path.Combine(directory, "reminder-settings.json"));
+        string scope = Form1.AutomationDatabaseScope(db.Settings with { Database = db.Source });
+        await settings.SaveAsync(new() { Enabled = false, PaymentThanksEnabled = true, OfficeAutomationPolicy = true,
+            CentralOfficeCodes = ["HQ"], PaymentSourceScope = scope, PaymentThanksSince = DateTime.Now.AddHours(-1) });
+        using var handler = new SmsSendServiceTests.ScriptedHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("Mesaj basari ile iletildi.") });
+        Form1 Open(DateTime now)
+        {
+            Form1 form = new(new EyfelSoftProvider(directory), new HttpClient(handler, false), logs);
+            form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory, "templates.json")), new CustomTemplateStore(Path.Combine(directory, "custom.json")));
+            form.UseAutomaticDatabase(db.Settings, db.Source); form.AutomaticClock = () => now; form.Show();
+            return form;
+        }
+        using (Form1 night = Open(DateTime.Today.AddHours(21))) Complete(night.CheckAutomaticRemindersAsync());
+        Assert.That(handler.Requests, Is.Empty);
+        using (Form1 morning = Open(DateTime.Today.AddDays(1).AddHours(9))) Complete(morning.CheckAutomaticRemindersAsync());
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(await db.Scalar("SELECT COUNT(*) FROM app.PaymentNotification WHERE Status=N'Sent'"), Is.EqualTo(1));
+        Assert.That(await db.Scalar("SELECT COUNT(*) FROM app.PaymentNotification WHERE Status=N'Ignored'"), Is.EqualTo(1));
+        using (Form1 restarted = Open(DateTime.Today.AddDays(1).AddHours(9))) Complete(restarted.CheckAutomaticRemindersAsync());
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That((await logs.ReadAsync(null, null)).Entries.Single(e => e.Status == SmsLogStatus.Sent).OfficeCode, Is.EqualTo("01"));
+    }
+
+    [Test]
     public async Task SharedQueueHasOneOwnerAndExpiredSendingIsNotSentAgain()
     {
         await using SqlDatabaseFixture db=new();await db.Start();PaymentNotificationQueue queue=new();string scope=new('A',64);

@@ -75,6 +75,24 @@ public class AutomaticUpdateTests
         now=now.AddMinutes(4); Complete(form.AutomaticUpdateTickAsync()); Assert.That(checks,Is.EqualTo(1));
         now=now.AddMinutes(2); Complete(form.AutomaticUpdateTickAsync()); Assert.That(checks,Is.EqualTo(2)); Assert.That(applied,Is.Zero);
     }
+    [Test] public void UnsavedAutomaticMessageWindowDefersRestart()
+    {
+        using Form1 form = Open();
+        form.Ribbon.Items["AutomaticMessages"].PerformClick();
+        AutomaticMessagesForm dialog = form.OwnedForms.OfType<AutomaticMessagesForm>().Single();
+        Stopwatch timer = Stopwatch.StartNew();
+        while (!Find<Button>(dialog, "automationSave").Enabled)
+        {
+            if (timer.Elapsed.TotalSeconds > 10) Assert.Fail("Automatic message settings did not load");
+            UiTestPump.DoEvents(); Thread.Sleep(5);
+        }
+        Find<TextBox>(dialog, "automationCampaignText").Text = "Yeni kampanya metni";
+        Complete(form.CheckAndDownloadUpdateAsync()); now = now.AddMinutes(1);
+        Complete(form.AutomaticUpdateTickAsync()); Assert.That(applied, Is.Zero);
+        Assert.That(Find<LabelControl>(form, "updateStatus").Text, Does.Contain("Kaydedilmemiş"));
+        dialog.Dispose(); Complete(form.AutomaticUpdateTickAsync()); now = now.AddSeconds(16);
+        Complete(form.AutomaticUpdateTickAsync()); Assert.That(applied, Is.EqualTo(1));
+    }
     [Test] public void PostponeResumesAppAndWaitsFifteenMinutes()
     {
         using Form1 form=Open(); Complete(form.CheckAndDownloadUpdateAsync());

@@ -30,7 +30,7 @@ public partial class Form1
         void Heading(string title){LabelControl label=new(){Text=title,AutoSizeMode=LabelAutoSizeMode.Vertical};label.Appearance.FontStyleDelta=FontStyle.Bold;Add(label);}
         Heading("Ödeme sonrası teşekkür");
         Add(settingsPaymentThanks);
-        Add(new LabelControl{Text="Yeni tamamlanan ödeme fişi için bir teşekkür gönderilir. Bu özellik 24 saat çalışır; müşteri bakiyesine göre engellenmez.",AutoSizeMode=LabelAutoSizeMode.Vertical});
+        Add(new LabelControl{Text="Yeni tamamlanan ödeme fişi için bir teşekkür gönderilir. Otomatik Mesajlar düzeninde gönderim 09:00–21:00 arasında, merkez hariç tüm ofislerde yapılır.",AutoSizeMode=LabelAutoSizeMode.Vertical});
         settingsThanksTemplate.Properties.TextEditStyle=TextEditStyles.DisableTextEditor;
         settingsThanksTemplate.SelectedIndexChanged+=(_,_)=>settingsThanksPreview.Text=(settingsThanksTemplate.SelectedItem as SettingsTemplateOption)?.Text ?? "";
         Add(settingsThanksTemplate);settingsThanksPreview.Properties.ReadOnly=true;Add(settingsThanksPreview);
@@ -47,6 +47,8 @@ public partial class Form1
         }
         Add(CreateToolbar(new LabelControl{Text="Gönderim saatleri (Türkiye):"},settingsDueFrom,new LabelControl{Text="–"},settingsDueTo));
         Heading("Çalışma tercihleri");Add(settingsPeriodic);Add(settingsStartup);
+        SimpleButton automation = new() { Name="settingsOpenAutomation",Text="Otomatik Mesajlar penceresini aç",AutoSize=true };
+        automation.Click+=(_,_)=>ShowAutomaticMessages();Add(automation);
         settingsSave.ImageOptions.SvgImage=menuImages["Ready"];
         settingsSave.Click+=async(_,_)=>await SaveApplicationSettingsAsync();
         Add(settingsSave);Add(settingsStatus);applicationSettingsPanel.Controls.Add(root);
@@ -69,6 +71,7 @@ public partial class Form1
             settingsIncludeLegal.Checked=saved.IncludeLegal;settingsIncludeExecution.Checked=saved.IncludeExecution;
             settingsPeriodic.Checked=saved.Enabled&&saved.PeriodicPlansEnabled;settingsStartup.Checked=saved.StartWithWindows;
             settingsDueFrom.Time=DateTime.Today.Add(saved.StartTime.ToTimeSpan());settingsDueTo.Time=DateTime.Today.Add(saved.EndTime.ToTimeSpan());
+            settingsDueFrom.Enabled=settingsDueTo.Enabled=!saved.OfficeAutomationPolicy;
             List<SettingsTemplateOption> options=[];
             if(saved.PaymentThanksTemplateKey.Length==0&&saved.PaymentThanksTemplate!=PaymentThanksPlanner.DefaultTemplate)
                 options.Add(new("","Kayıtlı teşekkür metni",saved.PaymentThanksTemplate));
@@ -96,7 +99,7 @@ public partial class Form1
                 PaymentThanksEnabled=settingsPaymentThanks.Checked,PaymentThanksTemplate=selected?.Text??latest.PaymentThanksTemplate,
                 PaymentThanksTemplateKey=selected?.Key??latest.PaymentThanksTemplateKey,
                 PaymentThanksSince=settingsPaymentThanks.Checked&&!latest.PaymentThanksEnabled ? null : latest.PaymentThanksSince,
-                StartWithWindows=settingsStartup.Checked,StartTime=TimeOnly.FromDateTime(settingsDueFrom.Time),EndTime=TimeOnly.FromDateTime(settingsDueTo.Time)
+                StartWithWindows=settingsStartup.Checked,StartTime=latest.OfficeAutomationPolicy ? new(9,0) : TimeOnly.FromDateTime(settingsDueFrom.Time),EndTime=latest.OfficeAutomationPolicy ? new(21,0) : TimeOnly.FromDateTime(settingsDueTo.Time)
             };
             ReminderSettings captured=changed;
             changed=await reminderStore.UpdateAsync(current=>captured with{

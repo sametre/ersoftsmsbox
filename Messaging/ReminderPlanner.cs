@@ -56,6 +56,8 @@ internal static class ReminderPlanner
         Dictionary<string, DateTime> lastByPhone = new(StringComparer.Ordinal);
         Dictionary<(string Office, string Customer), DateTime> lastByCustomer = [];
         foreach (SmsLogEntry entry in history.Where(entry => entry.Time > earliest
+            && (!settings.OfficeAutomationPolicy || entry.Source == "AutomaticDue" || entry.Source == ""
+                || MessageCategory.All.Any(category => category.Key == entry.CategoryKey && category.Kind == MessageCategoryKind.DueRange))
             && (entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown
                 || entry.Source == "AutomaticDue" && entry.Status == SmsLogStatus.Failed)
             && (entry.Scope == scope || string.IsNullOrEmpty(entry.Scope))))
@@ -74,6 +76,8 @@ internal static class ReminderPlanner
         HashSet<string> plannedPhones = [];
         foreach (SmsRecipient customer in customers)
         {
+            if (settings.OfficeAutomationPolicy && !OfficeAutomationPolicy.Allows(customer.OfficeCode, customer.OfficeDescription, settings.CentralOfficeCodes))
+            { ineligible++; continue; }
             if (customer.LegalFollowUp && !settings.IncludeLegal || customer.ExecutionFollowUp && !settings.IncludeExecution
                 || customer.DueDate is null || customer.OverdueAmount is null or <= 0) { ineligible++; continue; }
             MessageCategory? category = customer.ExecutionFollowUp && customer.CaseInfoVerified ? MessageCategory.Find("ExecutionOverdue")

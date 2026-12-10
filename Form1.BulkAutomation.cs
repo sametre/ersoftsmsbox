@@ -22,7 +22,7 @@ public partial class Form1
     {
         ConfigureToolbarButton(bulkAutomatic, "BulkSmsAutomatic", "AutomaticSmsButton", "Ready");
         bulkAutomatic.Appearance.FontStyleDelta = FontStyle.Bold;
-        bulkAutomatic.Click += async (_, _) => await ShowBulkAutomationAsync();
+        bulkAutomatic.Click += (_, _) => ShowAutomaticMessages();
         bulkAutomaticSummary.Name = "BulkSmsAutomaticSummary";
         bulkAutomaticSummary.Text = GetText("AutomaticSmsInitial");
         bulkAutomaticSummary.AutoSizeMode = LabelAutoSizeMode.Vertical;

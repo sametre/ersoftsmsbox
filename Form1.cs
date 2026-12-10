@@ -73,6 +73,7 @@ public partial class Form1 : RibbonForm
         RibbonPageGroup smsGroup = AddPage(ribbon, "SmsPage", "SendGroup");
         BarButtonItem newSmsButton = AddButton(ribbon, smsGroup, "NewSms", ModuleButtonClick);
         AddButton(ribbon, smsGroup, "BulkSms", ModuleButtonClick);
+        AddButton(ribbon, smsGroup, "AutomaticMessages", ModuleButtonClick);
         AddButton(ribbon, smsGroup, "Templates", OfficesButtonClick);
         AddButton(ribbon, smsGroup, "TemplateTests", ModuleButtonClick);
 
@@ -338,7 +339,7 @@ public partial class Form1 : RibbonForm
     {
         SelectRibbonPage(key switch
         {
-            "NewSms" or "BulkSms" or "Templates" or "TemplateTests" => "SmsPage",
+            "NewSms" or "BulkSms" or "Templates" or "TemplateTests" or "AutomaticMessages" => "SmsPage",
             "Offices" or "Customers" or "PhoneBook" or "SentSms" or "DatabaseSettings" => "OfficesPage",
             "SentMessages" or "DeliveryReports" or "PaymentTracking" => "ReportsPage",
             "ConnectionSettings" or "ApplicationSettings" or "AppUpdate" => "SettingsPage",
@@ -346,6 +347,7 @@ public partial class Form1 : RibbonForm
         });
         switch (key)
         {
+            case "AutomaticMessages": ShowAutomaticMessages(); return;
             case "TemplateTests": ShowTemplateTests();return;
             case "PaymentTracking": ShowPaymentTracking();return;
             case "Offices" or "Customers" or "PhoneBook" or "SentSms" or "Templates" or "NewSms" or "BulkSms":

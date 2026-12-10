@@ -11,6 +11,11 @@ public sealed record ReminderSettings
 {
     public bool Enabled { get; init; }
     public int ContinuousActivationVersion { get; init; }
+    public bool OfficeAutomationPolicy { get; init; }
+    public string[] CentralOfficeCodes { get; init; } = [];
+    public bool BirthdayEnabled { get; init; } = true;
+    public bool TuesdayCampaignEnabled { get; init; } = true;
+    public string TuesdayCampaignTemplate { get; init; } = Messaging.OfficeAutomationPolicy.DefaultCampaign;
     public bool DueRemindersEnabled { get; init; } = true;
     public bool PeriodicPlansEnabled { get; init; } = true;
     public bool StartWithWindows { get; init; } = true;
@@ -103,9 +108,11 @@ public sealed class ReminderSettingsStore
     }
 
     internal Task<ReminderSettings> EnableContinuousOnUpgradeAsync(CancellationToken token=default)
-        =>UpdateAsync(current=>current.ContinuousActivationVersion>=31 ? current : current with{
+        =>UpdateAsync(current=>current.ContinuousActivationVersion>=33 ? current : current with{
             Enabled=true,DueRemindersEnabled=true,PeriodicPlansEnabled=true,PaymentThanksEnabled=true,
-            StartWithWindows=true,RepeatDays=1,ContinuousActivationVersion=31
+            StartWithWindows=true,RepeatDays=1,ContinuousActivationVersion=33,OfficeAutomationPolicy=true,
+            StartTime=new(9,0),EndTime=new(21,0),IncludeLegal=true,IncludeExecution=true,
+            BirthdayEnabled=true,TuesdayCampaignEnabled=true
         },token);
 
     private async Task SaveCoreAsync(ReminderSettings settings,CancellationToken cancellationToken)
@@ -139,6 +146,11 @@ public sealed class ReminderSettingsStore
     private static void Validate(ReminderSettings settings)
     {
         SmsDraftService.ValidateTemplate(settings.PaymentThanksTemplate);
+        SmsDraftService.ValidateTemplate(settings.TuesdayCampaignTemplate);
+        if (SmsDraftService.PaymentPlaceholders.Any(field => settings.TuesdayCampaignTemplate.Contains(field, StringComparison.Ordinal)))
+            throw new ArgumentException("Salı kampanya mesajında ödeme fişine ait alanlar kullanılamaz. {AdSoyad} ve {Ofis} alanlarını kullanabilirsiniz.");
+        if (settings.CentralOfficeCodes is null || settings.CentralOfficeCodes.Any(code => string.IsNullOrWhiteSpace(code) || code.Length > 50))
+            throw new ArgumentException("Merkez ofis kodlarını kontrol edin.");
         if (settings.RepeatDays is < 1 or > 365)
         {
             throw new ArgumentOutOfRangeException(nameof(settings), IntegrationText.Get("ReminderDaysInvalid"));

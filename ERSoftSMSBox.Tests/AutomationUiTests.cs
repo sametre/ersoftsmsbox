@@ -28,6 +28,38 @@ public class AutomationUiTests
     }
 
     [Test]
+    public void AutomaticMessagesHasItsOwnWindowAndPersistsCentralExclusionAndTuesdayText()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationWindow", Guid.NewGuid().ToString("N"));
+        var store = new ReminderSettingsStore(Path.Combine(directory, "reminder-settings.json"));
+        using AutomaticMessagesForm dialog = new(store, [new OfficeOption("HQ", "Merkez Ofis"), new OfficeOption("01", "İzmir"), new OfficeOption("NEW", "Yeni ofis")]);
+        dialog.Show();
+        Wait(() => Find<Button>(dialog, "automationSave").Enabled);
+        Assert.That(Find<CheckedListBox>(dialog, "automationCentralOffices").CheckedItems.Cast<OfficeOption>().Select(o => o.Code), Is.EqualTo(new[] { "HQ" }));
+        Find<CheckBox>(dialog, "automationEnabled").Checked = true;
+        Find<TextBox>(dialog, "automationCampaignText").Text = "Sayın {AdSoyad}, salı fırsatları için {Ofis} mağazamıza bekleriz.";
+        Find<Button>(dialog, "automationSave").PerformClick();
+        Wait(() => Find<Button>(dialog, "automationSave").Enabled);
+        ReminderSettings saved = store.LoadAsync().GetAwaiter().GetResult();
+        Assert.That(saved.CentralOfficeCodes, Is.EqualTo(new[] { "HQ" }));
+        Assert.That(saved.OfficeAutomationPolicy && saved.BirthdayEnabled && saved.TuesdayCampaignEnabled && saved.StartWithWindows, Is.True);
+        Assert.That(saved.StartTime, Is.EqualTo(new TimeOnly(9, 0))); Assert.That(saved.EndTime, Is.EqualTo(new TimeOnly(21, 0)));
+        Assert.That(saved.TuesdayCampaignTemplate, Does.Contain("salı fırsatları"));
+        SaveImage(dialog, "automatic-messages-window.png");
+    }
+
+    [Test]
+    public void RibbonOpensAutomaticMessagesInAnOwnedWindow()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationNavigation", Guid.NewGuid().ToString("N"));
+        using Form1 form = new();
+        form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory, "templates.json")), new CustomTemplateStore(Path.Combine(directory, "custom.json")));
+        form.Show(); form.Ribbon.Items["AutomaticMessages"].PerformClick();
+        Wait(() => form.OwnedForms.Any(f => f.Name == "AutomaticMessagesWindow"));
+        Assert.That(form.OwnedForms.Single(f => f.Name == "AutomaticMessagesWindow").Visible, Is.True);
+    }
+
+    [Test]
     public void PaymentAndDailySettingsAreInlineAndHaveFixedEditableTemplates()
     {
         string directory=Path.Combine(Path.GetTempPath(),"ERSoftSettingsUi",Guid.NewGuid().ToString("N"));

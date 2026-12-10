@@ -16,6 +16,7 @@ public partial class Form1
             ("HomePage", "svgimages/icon%20builder/actions_home.svg"),
             ("NewSms", "svgimages/icon%20builder/actions_send.svg"),
             ("BulkSms", "svgimages/outlook%20inspired/mailmerge.svg"),
+            ("AutomaticMessages", "svgimages/scheduling/import.svg"),
             ("Templates", "svgimages/business%20objects/bo_document.svg"),
             ("TemplateTests", "svgimages/business%20objects/bo_document.svg"),
             ("PaymentTracking", "svgimages/icon%20builder/business_report.svg"),

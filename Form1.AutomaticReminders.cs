@@ -112,14 +112,37 @@ public partial class Form1
             if (database is null)
             {
                 SetReminderStatus(GetText("ReminderWaitingDatabase"));
+                if (ConnectDatabaseOnStartup) await ConnectSavedDatabaseAsync();
                 return;
+            }
+            if (settings.OfficeAutomationPolicy)
+            {
+                string[] centralCodes = GetCentralOfficeCodes(settings);
+                if (centralCodes.Length == 0)
+                {
+                    SetReminderStatus("Gönderim bekliyor: Otomatik Mesajlar penceresinden merkez ofisi seçin. Merkez ofis belirlenmeden SMS gönderilmez.");
+                    return;
+                }
+                settings = settings with { StartTime = new(9, 0), EndTime = new(21, 0), CentralOfficeCodes = centralCodes };
+                window = "09:00–21:00 (Türkiye) · Merkez hariç tüm ofisler";
             }
             IReadOnlyList<AutomaticSmsPlan> bulkPlans = await automaticPlanStore.LoadAsync(cancellation.Token);
             string databaseScope = AutomationDatabaseScope(database);
-            AutomaticSmsPlan[] ready = bulkPlans.Where(plan => settings.Enabled && settings.PeriodicPlansEnabled && (plan.Mode!=AutomaticSmsMode.PaymentThanks||!ErSoftDatabaseSetup.IsTarget(database.Database)) && plan.DatabaseScope == databaseScope
+            AutomaticSmsPlan[] ready = bulkPlans.Select(plan => settings.OfficeAutomationPolicy ? OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes) : plan)
+                .Where(plan => settings.Enabled && settings.PeriodicPlansEnabled && (plan.Mode!=AutomaticSmsMode.PaymentThanks||!ErSoftDatabaseSetup.IsTarget(database.Database)) && plan.DatabaseScope == databaseScope
                 && AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
             if(settings.PaymentThanksEnabled && await GetPaymentFeaturePlanAsync(database,settings,cancellation.Token) is {} feature)
                 ready=ready.Prepend(feature).ToArray();
+            if (settings.OfficeAutomationPolicy)
+                ready = ready.Concat(OfficeAutomationPolicy.BuiltInPlans(settings, databaseScope))
+                    .Select(plan => OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes))
+                    .Where(plan => AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
+            if (settings.OfficeAutomationPolicy && (TimeOnly.FromDateTime(AutomaticClock()) < new TimeOnly(9, 0)
+                || TimeOnly.FromDateTime(AutomaticClock()) >= new TimeOnly(21, 0)))
+            {
+                SetReminderStatus("Servis çalışıyor · SMS gönderimi 09:00–21:00 (Türkiye) · Merkez hariç tüm ofisler · Sonraki gönderim penceresi bekleniyor.");
+                return;
+            }
             AutomaticSmsPlan? paymentFeature=ready.FirstOrDefault(plan=>plan.Id==PaymentFeatureId);
             // Due templates given their own date run even when due reminders as a whole are off.
             IReadOnlyDictionary<string, TemplateSchedule> schedules = await templateScheduleStore.LoadAsync(cancellation.Token);
@@ -142,7 +165,7 @@ public partial class Form1
             IReadOnlyDictionary<string, string> savedTemplates = await templateStore.LoadAsync(cancellation.Token);
             // Automatic reminders read all matching customers; the interactive 2,000-row display limit does not apply.
             Page<SmsRecipient> page = await ReadAutomaticCustomersAsync(database,
-                new CustomerFilter(database.OfficeCode, "", MessageCategory.Find("Overdue"), false, screenSettings?.NebimDatabase ?? ""), cancellation.Token);
+                new CustomerFilter(settings.OfficeAutomationPolicy ? "" : database.OfficeCode, "", MessageCategory.Find("Overdue"), false, screenSettings?.NebimDatabase ?? ""), cancellation.Token);
             string scope = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{database.Server}|{database.Database}|{database.OfficeCode}".ToUpperInvariant())));
             SmsLogReadResult history = await smsLogStore.ReadAsync(ReminderPlanner.HistoryStart(settings, schedules, started), null, cancellation.Token);
             if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
@@ -239,5 +262,6 @@ public partial class Form1
         reminderStatus = text;
         if(!IsDisposed && applicationSettingsPanel.Visible)settingsStatus.Text=text;
         if (!IsDisposed) deliveryAutomaticStatus.Text = text;
+        if (automationWindow is { IsDisposed: false }) automationWindow.SetStatus(text);
     }
 }

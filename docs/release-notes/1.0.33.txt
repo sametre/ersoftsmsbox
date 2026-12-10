@@ -1,0 +1,10 @@
+ERSoftSMSBox 1.0.33
+
+Otomatik Mesajlar için ayrı bir pencere eklendi. SMS menüsünden veya Toplu SMS ekranındaki otomatik mesaj düğmesinden açılır.
+Merkez ofis hariç tüm ofisler otomatik kapsamdadır; yeni eklenen ofisler de dahil edilir. Merkez ofis adıyla algılanır; gerektiğinde pencereden merkez ofis kodları seçilebilir. Merkez belirlenemezse gönderim bekler.
+Tüm otomatik SMS'ler Türkiye saatiyle 09:00–21:00 arasında gönderilir. Eski planlar ve ödeme teşekkürleri de bu sınıra uyar.
+Geciken taksitler, avukat ve icra takibindeki geciken taksitler günlük hatırlatmaya dahildir. Mesajlarda güncel geciken taksit tutarı kullanılır.
+Doğum günü kutlaması doğum gününde, kampanya mesajı her salı otomatik gönderilir. Salı mesajının metni ayrı pencereden düzenlenebilir.
+Yeni ödeme fişleri için bir kez teşekkür gönderilir. Saat dışında oluşan ödemeler sonraki gönderim penceresinde işlenir. Yeniden açılışlarda önceki gönderimler korunur.
+Arka plan kontrolü sürer; Windows oturumu açıldığında başlatma ve program durursa yeniden açma kullanılır. Bilgisayar ve Windows oturumu açık, internet ve veritabanı bağlantısı kullanılabilir olmalıdır.
+Güncelleme yeni otomatik düzeni bir kez etkinleştirir. Sonradan kapattığınız özellikler yeniden açılışta kendiliğinden etkinleştirilmez.

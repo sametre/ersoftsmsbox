@@ -16,6 +16,10 @@ public sealed record AutomaticSmsPlan
     public string DatabaseScope { get; init; } = "";
     public string[] OfficeCodes { get; init; } = [];
     public bool AllOffices { get; init; } = true;
+    public string[] ExcludedOfficeCodes { get; init; } = [];
+    public bool ExcludeCentralOffice { get; init; }
+    public DayOfWeek? SendDay { get; init; }
+    public bool CalendarDayRepeat { get; init; }
     public string CategoryKey { get; init; } = "AllCustomers";
     public SmsBalanceFilter Balance { get; init; } = SmsBalanceFilter.Any;
     public int BalancePolicyVersion { get; init; }
@@ -40,7 +44,8 @@ public sealed record AutomaticSmsPlan
     public void Validate()
     {
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || Name.Length > 100 || string.IsNullOrWhiteSpace(DatabaseScope)
-            || OfficeCodes is null || !AllOffices && OfficeCodes.Length == 0
+            || OfficeCodes is null || ExcludedOfficeCodes is null || !AllOffices && OfficeCodes.Length == 0
+            || SendDay.HasValue && !Enum.IsDefined(SendDay.Value)
             || OfficeCodes.Any(code => string.IsNullOrWhiteSpace(code) || code.Length > 50)
             || !Enum.IsDefined(Balance) || RepeatDays is < 1 or > 365 || !RunsAllDay && StartTime >= EndTime
             || StartTime.Ticks % TimeSpan.TicksPerMinute != 0 || EndTime.Ticks % TimeSpan.TicksPerMinute != 0

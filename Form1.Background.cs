@@ -52,7 +52,7 @@ public partial class Form1
         {
             var previous=await reminderStore.LoadAsync();
             await reminderStore.EnableContinuousOnUpgradeAsync();
-            if(previous.ContinuousActivationVersion<31)
+            if(previous.ContinuousActivationVersion<33)
             {
                 var service=await apiSettingsProvider.LoadSettingsAsync();
                 if(!service.IsActive)await apiSettingsProvider.SaveSettingsAsync(service with{IsActive=true});

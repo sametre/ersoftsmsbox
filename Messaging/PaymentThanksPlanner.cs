@@ -37,6 +37,8 @@ internal static class PaymentThanksPlanner
                 ? candidates.FirstOrDefault(candidate => SmsDraftService.NormalizePhone(candidate.Phone) == phones[0]) : candidates.FirstOrDefault();
             string phone = phones.Length == 1 ? phones[0] : "";
             string office = officeNames?.GetValueOrDefault(receipt.OfficeCode) ?? receipt.OfficeCode;
+            if (plan.ExcludeCentralOffice && !OfficeAutomationPolicy.Allows(receipt.OfficeCode, office, plan.ExcludedOfficeCodes))
+            { ineligible++; continue; }
             SmsOutgoing draft = new(receipt.CustomerCode, customer?.FullName ?? "", receipt.OfficeCode, office, phone, plan.Template,
                 Source: "AutomaticReceipt", CategoryKey: "AllCustomers", Scope: scope, PlanId: plan.Id, PlanName: plan.Name,
                 ScheduleWindow: AutomaticSmsPlanner.WindowText(plan), BalanceAtSend: customer?.BalanceVerified==true ? customer.Debt : null,

@@ -47,6 +47,7 @@ public partial class Form1
 
     private async Task<bool> RunPaymentFeatureQueueAsync(DatabaseSettings database,AutomaticSmsPlan plan,CancellationToken token)
     {
+        if (!AutomaticSmsPlanner.InWindow(plan, AutomaticClock())) return false;
         string scope=AutomationDatabaseScope(database with{Database=plan.ReceiptDatabase});
         await paymentQueue.ReconcileConfirmedAsync(database,scope,await repository.ReadConfirmedPaymentsAsync(scope,token),token);
         if(!(await apiSettingsProvider.LoadSettingsAsync(token)).IsActive){SetReminderStatus("Ödeme teşekkürü bekliyor: SMS servisi kapalı.");return false;}
@@ -56,7 +57,7 @@ public partial class Form1
         DateTime started=AutomaticClock();List<Guid> attempts=[];
         for(int i=0;i<20&&!token.IsCancellationRequested;i++)
         {
-            if(connectedDatabase!=database||apiTestInProgress)break;
+            if(connectedDatabase!=database||apiTestInProgress||!AutomaticSmsPlanner.InWindow(plan,AutomaticClock()))break;
             PaymentLease? lease=await paymentQueue.ClaimAsync(database,scope,token);
             if(lease is null)break;
             worked=true;processed++;bool sending=false;
@@ -76,6 +77,9 @@ public partial class Form1
                 {await paymentQueue.CompleteAsync(database,scope,lease,"Waiting","Ödeme fişinin tamamlanması bekleniyor.",token);waiting++;continue;}
                 if(!receipt.CanThank)
                 {await paymentQueue.CompleteAsync(database,scope,lease,"Ignored",receipt.ExclusionReason,token);continue;}
+                string receiptOffice = officeSummaries.FirstOrDefault(o => o.OfficeCode == receipt.OfficeCode)?.OfficeDescription ?? receipt.OfficeCode;
+                if (plan.ExcludeCentralOffice && !OfficeAutomationPolicy.Allows(receipt.OfficeCode, receiptOffice, plan.ExcludedOfficeCodes))
+                { await paymentQueue.CompleteAsync(database,scope,lease,"Ignored","Merkez ofis otomatik gönderim kapsamı dışında.",token); continue; }
                 PaymentContactResolution resolved=await repository.ResolvePaymentContactAsync(database,receipt.CustomerCode,token);
                 SmsRecipient? contact=resolved.Contact;
                 if(contact is null)
@@ -98,7 +102,7 @@ public partial class Form1
                 planned++;
                 sending=true;
                 SmsSendSummary summary=await sender.SendAsync(send.ToSend,[],null,token,
-                    ()=>!IsDisposed&&connectedDatabase==database&&!apiTestInProgress,()=>"Ödeme gönderimi durduruldu.",ValidateReceiptMessageAsync);
+                    ()=>!IsDisposed&&connectedDatabase==database&&!apiTestInProgress&&AutomaticSmsPlanner.InWindow(plan,AutomaticClock()),()=>"Ödeme gönderimi durduruldu.",ValidateReceiptMessageAsync);
                 var result=summary.Entries.LastOrDefault();
                 string status=result?.Status switch{SmsLogStatus.Sent=>"Sent",SmsLogStatus.Failed=>"Failed",SmsLogStatus.NotSent=>"Waiting",_=>"Unknown"};
                 await paymentQueue.CompleteAsync(database,scope,lease,status,result?.Detail??"Gönderim sonucu teyit edilemedi.",CancellationToken.None);

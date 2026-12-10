@@ -128,7 +128,8 @@ public partial class Form1
         if (officeBusy || sentReportBusy || databaseBusy || databaseCacheBusy || financeCacheBusy || settingsSaving || templateTestsBusy || paymentTrackingBusy || apiSettingsBusy || integrationBusy || deliveryBusy || !templateSave.Enabled)
             return "Güncelleme hazır. Devam eden işlem veya kayıt işlemi bekleniyor.";
         if (Application.OpenForms.Cast<Form>().Any(form=>form!=this && form.Modal)) return "Güncelleme hazır. Açık düzenleme penceresi kapandığında otomatik kurulacak.";
-        if (templateChangesPending || settingsChangesPending || apiSettingsDirty || integrationDirty || databaseChangesPending)
+        if (templateChangesPending || settingsChangesPending || apiSettingsDirty || integrationDirty || databaseChangesPending
+            || automationWindow is { IsDisposed: false, HasUnsavedChanges: true })
             return "Güncelleme hazır. Kaydedilmemiş şablon veya ayarları kaydedin; ardından otomatik kurulacak.";
         return null;
     }

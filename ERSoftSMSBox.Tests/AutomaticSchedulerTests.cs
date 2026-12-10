@@ -244,6 +244,51 @@ public class AutomaticSchedulerTests
     }
 
     [Test]
+    public void OfficePolicyOverridesOldAllDayPlanExcludesCentralAndIncludesNewBranchesAcrossRestart()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false, PaymentThanksEnabled = false,
+            OfficeAutomationPolicy = true, CentralOfficeCodes = ["HQ"], BirthdayEnabled = false, TuesdayCampaignEnabled = false }));
+        Complete(Plans.SaveAsync([Plan() with { AllDay = true, AllOffices = true, Balance = SmsBalanceFilter.Any }]));
+        SmsRecipient[] rows = [Customer("A", 0, "HQ", "05321234567"), Customer("B", 0, "01", "05339876543") with { OfficeDescription = "Merkez Ofis" },
+            Customer("C", 0, "NEW", "05341112233")];
+        using (Form1 form = Form(() => rows))
+        {
+            form.AutomaticClock = () => Now.Date.AddHours(8).AddMinutes(59); Check(form);
+            Assert.That(handler.Requests, Is.Empty);
+            form.AutomaticClock = () => Now.Date.AddHours(9); Check(form);
+            Assert.That(handler.Requests, Has.Count.EqualTo(1));
+            form.AutomaticClock = () => Now.Date.AddHours(21); Check(form);
+            Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        }
+        using (Form1 form = Form(() => rows)) Check(form);
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries.Single().OfficeCode, Is.EqualTo("NEW"));
+    }
+
+    [Test]
+    public void OfficePolicyWaitsWithoutReadingRecipientsUntilCentralOfficeIsIdentified()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, OfficeAutomationPolicy = true }));
+        Complete(Plans.SaveAsync([Plan()]));
+        using Form1 form = Form(() => throw new AssertionException("Merkez belirlenmeden alıcı okunmamalı"));
+        Check(form);
+        Assert.That(handler.Requests, Is.Empty);
+    }
+
+    [Test]
+    public void BuiltInBirthdayAndTuesdayCampaignSendOnceEachEvenWithCustomPlansDisabled()
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false, PeriodicPlansEnabled = false,
+            PaymentThanksEnabled = false, OfficeAutomationPolicy = true, CentralOfficeCodes = ["HQ"] }));
+        using Form1 form = Form(() => [Customer("A", 0, "01", "05321234567") with { DaysToBirthday = 0 }]);
+        form.AutomaticClock = () => new DateTime(2026, 12, 8, 10, 0, 0);
+        Check(form); Check(form);
+        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        var entries = Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries;
+        Assert.That(entries.Select(entry => entry.PlanId), Is.EquivalentTo(new Guid?[] { OfficeAutomationPolicy.BirthdayId, OfficeAutomationPolicy.CampaignId }));
+    }
+
+    [Test]
     public void MasterOffDoesNotReadPaymentTablesOrSendReceiptPlans()
     {
         Complete(Settings.SaveAsync(new() { Enabled = false }));

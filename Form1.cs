@@ -23,11 +23,11 @@ public partial class Form1 : RibbonForm
     /// <summary>
     /// Creates the SMS management shell.
     /// </summary>
-    public Form1() : this(new EyfelSoftProvider(), new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }))
+    public Form1() : this(new NetGsmProvider(), new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }))
     {
     }
 
-    internal Form1(EyfelSoftProvider apiSettingsProvider, HttpClient apiSettingsHttpClient, SmsLogStore? smsLog = null)
+    internal Form1(SmsProvider apiSettingsProvider, HttpClient apiSettingsHttpClient, SmsLogStore? smsLog = null)
     {
         ArgumentNullException.ThrowIfNull(apiSettingsProvider);
         ArgumentNullException.ThrowIfNull(apiSettingsHttpClient);
@@ -95,7 +95,7 @@ public partial class Form1 : RibbonForm
         AddButton(ribbon, settingsGroup, "AppUpdate", ModuleButtonClick);
 
         RibbonPageGroup integrationsGroup = AddPage(ribbon, "IntegrationsPage", "IntegrationsGroup");
-        foreach (SmsProvider provider in SmsProvider.All)
+        foreach (SmsProvider provider in new[] { apiSettingsProvider })
         {
             AddButton(ribbon, integrationsGroup, provider.Key, IntegrationsButtonClick);
         }

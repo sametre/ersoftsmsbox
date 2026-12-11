@@ -1,0 +1,6 @@
+Manuel ve otomatik SMS gönderimleri Netgsm servisine taşındı.
+Bağlantı Ayarları ekranına Netgsm v3 API anahtarı ve onaylı gönderici başlığı eklendi. Hesap bilgileri ve oturum belirteçleri Windows kullanıcısına özel şifreli saklanır; güncellemeden sonra her bilgisayarda tanımlanmalıdır.
+Oturum belirteçleri önbelleğe alınır ve süresi dolmadan yenilenir. Aynı API anahtarı, birbirinden bağımsız bilgisayarlarda paylaşılmamalıdır; her kurulum için ayrı API alt kullanıcısı/anahtarı tanımlanmalıdır.
+Bağlantı kontrolü SMS göndermeden hesap erişimini ve onaylı başlıkları doğrular; tek başlık varsa otomatik seçilir.
+Türkçe ve Unicode mesajlar için uygun kodlama kullanılır. Kabul edilen gönderimlerin Netgsm görev kimliği SMS raporuna kaydedilir.
+Bağlantı kesilmesi veya belirsiz servis yanıtı başarılı gönderim sayılmaz ve otomatik tekrarlanmaz. Gönderim kabulü telefon teslim onayı değildir.

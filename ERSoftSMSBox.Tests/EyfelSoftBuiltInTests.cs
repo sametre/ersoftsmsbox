@@ -68,12 +68,13 @@ public class EyfelSoftBuiltInTests
     }
 
     [Test]
-    public void WhenProvidersAreListedThenEvDunyasiIsTheOnlyOne()
+    public void WhenProvidersAreListedThenNetGsmIsTheOnlyOne()
     {
         Assert.That(SmsProvider.All, Has.Count.EqualTo(1));
-        Assert.That(SmsProvider.Default, Is.InstanceOf<EyfelSoftProvider>());
+        Assert.That(SmsProvider.Default, Is.InstanceOf<NetGsmProvider>());
         Assert.That(SmsProvider.All[0], Is.SameAs(SmsProvider.Default));
-        Assert.That(() => SmsProvider.Find("NetGsm"), Throws.ArgumentException);
+        Assert.That(SmsProvider.Find("NetGsm"), Is.SameAs(SmsProvider.Default));
+        Assert.That(() => SmsProvider.Find("EyfelSoft"), Throws.ArgumentException);
         Assert.That(() => SmsProvider.Find("IletiMerkezi"), Throws.ArgumentException);
     }
 

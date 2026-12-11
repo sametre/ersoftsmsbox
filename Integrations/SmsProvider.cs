@@ -8,9 +8,10 @@ public sealed record SmsProviderAccount(decimal Balance, long Sms, IReadOnlyList
     bool CredentialsVerified = true);
 
 /// <summary>
-/// Values edited on the settings screens: whether sending is on, and the fixed service address shown to the user.
+/// Values edited on the settings screens. Null account fields preserve previously saved credentials.
 /// </summary>
-public sealed record SmsProviderDraft(bool IsActive = false, string Identifier = "")
+public sealed record SmsProviderDraft(bool IsActive = false, string Identifier = "",
+    string? ApiKey = null, string? Sender = null)
 {
     public override string ToString() => $"SmsProviderDraft {{ IsActive = {IsActive} }}";
 }
@@ -22,9 +23,9 @@ public sealed record SmsProviderDraft(bool IsActive = false, string Identifier =
 public abstract class SmsProvider
 {
     /// <summary>
-    /// Gets every provider in menu order: only Eyfelsoft Ev Dünyası.
+    /// Gets the currently supported SMS service.
     /// </summary>
-    public static IReadOnlyList<SmsProvider> All { get; } = [new EyfelSoftProvider()];
+    public static IReadOnlyList<SmsProvider> All { get; } = [new NetGsmProvider()];
 
     /// <summary>
     /// Gets the provider shown when the integration screen opens.
@@ -43,6 +44,9 @@ public abstract class SmsProvider
     /// </summary>
     public abstract string Key { get; }
 
+    public abstract string ApiUrl { get; }
+    public string EndpointHost => new Uri(ApiUrl).Host;
+
     /// <summary>
     /// Gets the localized display name.
     /// </summary>
@@ -56,7 +60,7 @@ public abstract class SmsProvider
     /// <summary>
     /// Reads the saved configuration.
     /// </summary>
-    public abstract Task<SmsProviderDraft> LoadAsync(CancellationToken cancellationToken);
+    public abstract Task<SmsProviderDraft> LoadAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Persists the configuration encrypted for the current Windows user.
@@ -70,6 +74,11 @@ public abstract class SmsProvider
     /// </summary>
     public abstract Task<SmsProviderAccount> GetAccountAsync(HttpClient httpClient, SmsProviderDraft draft,
         CancellationToken cancellationToken);
+
+    public abstract Task<string> SendAsync(HttpClient httpClient, SmsProviderDraft draft, string phone,
+        string message, CancellationToken cancellationToken);
+
+    public virtual string ReadMessageId(string response) => "";
 
     /// <inheritdoc />
     public override string ToString() => Key;

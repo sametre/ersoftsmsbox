@@ -50,7 +50,7 @@ public partial class Form1
         if (!AutomaticSmsPlanner.InWindow(plan, AutomaticClock())) return false;
         string scope=AutomationDatabaseScope(database with{Database=plan.ReceiptDatabase});
         await paymentQueue.ReconcileConfirmedAsync(database,scope,await repository.ReadConfirmedPaymentsAsync(scope,token),token);
-        if(!(await apiSettingsProvider.LoadSettingsAsync(token)).IsActive){SetReminderStatus("Ödeme teşekkürü bekliyor: SMS servisi kapalı.");return false;}
+        if(!(await apiSettingsProvider.LoadAsync(token)).IsActive){SetReminderStatus("Ödeme teşekkürü bekliyor: SMS servisi kapalı.");return false;}
         await paymentQueue.EnqueueAsync(database,scope,plan.ReceiptSince!.Value,token);
         SmsLogReadResult? history=null;
         int sent=0,waiting=0,failed=0,uncertain=0,notSent=0,processed=0,planned=0;bool worked=false;

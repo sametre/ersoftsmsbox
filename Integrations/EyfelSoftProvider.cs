@@ -14,6 +14,13 @@ public sealed class EyfelSoftProvider : SmsProvider
         => store = new("eyfelsoft.dat", () => EyfelSoftSettings.BuiltIn, storageDirectory);
 
     public override string Key => "EyfelSoft";
+    public override string ApiUrl => EyfelSoftSettings.ApiUrl;
+
+    public override Task<string> SendAsync(HttpClient httpClient, SmsProviderDraft draft, string phone,
+        string message, CancellationToken cancellationToken)
+        => new EyfelSoftClient(httpClient).SendAsync(new EyfelSoftSettings(draft.IsActive), phone, message, cancellationToken);
+
+    public override string ReadMessageId(string response) => EyfelSoftClient.ReadMessageId(response);
 
     public override async Task<SmsProviderDraft> LoadAsync(CancellationToken cancellationToken)
         => new((await LoadSettingsAsync(cancellationToken).ConfigureAwait(false)).IsActive, EyfelSoftSettings.ApiUrl);

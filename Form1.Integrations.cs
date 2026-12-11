@@ -9,8 +9,7 @@ using ERSoftSMSBox.Integrations;
 namespace ERSoftSMSBox;
 
 /// <summary>
-/// Integrations page: the Eyfelsoft Ev Dünyası service, the only SMS service. Its address is fixed;
-/// the page turns sending on or off and checks that the service answers.
+/// Shows the current SMS service and checks the saved account without sending a message.
 /// </summary>
 public partial class Form1
 {
@@ -37,7 +36,7 @@ public partial class Form1
         integrationsPanel.AutoScroll = true;
         integrationsPanel.Visible = false;
         integrationsPanel.AccessibleName = GetText("IntegrationsPage");
-        integrationsPanel.AccessibleDescription = GetText("EyfelSoftDescription");
+        integrationsPanel.AccessibleDescription = GetText(apiSettingsProvider.TextKey("Description"));
         integrationsPanel.VisibleChanged += IntegrationActionClickAsync;
         Disposed += IntegrationResourcesDisposed;
 
@@ -69,8 +68,8 @@ public partial class Form1
 
         integrationIdentifier.Name = "integrationIdentifier";
         integrationIdentifier.Properties.ReadOnly = true;
-        integrationIdentifier.Text = EyfelSoftSettings.ApiUrl;
-        AddIntegrationField(fields, "EyfelSoftIdentifier", integrationIdentifier, 1);
+        integrationIdentifier.Text = apiSettingsProvider.ApiUrl;
+        AddIntegrationField(fields, apiSettingsProvider.TextKey("Identifier"), integrationIdentifier, 1);
 
         LabelControl securityNote = new()
         {
@@ -81,6 +80,12 @@ public partial class Form1
         };
         fields.Controls.Add(securityNote, 0, 2);
         fields.SetColumnSpan(securityNote, 2);
+        if (apiSettingsProvider is NetGsmProvider)
+        {
+            securityNote.Text += Environment.NewLine + "API anahtarı ve gönderici başlığı Bağlantı Ayarları ekranından düzenlenir.";
+            securityNote.Cursor = Cursors.Hand;
+            securityNote.Click += (_, _) => ShowApiSettings();
+        }
 
         FlowLayoutPanel buttons = new()
         {
@@ -107,7 +112,7 @@ public partial class Form1
         integrationResult.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         integrationResult.Margin = new Padding(3, 12, 3, 16);
         integrationResult.Text = GetText("IntegrationInactive");
-        integrationResult.AccessibleName = GetText("EyfelSoftEvDunyasi");
+        integrationResult.AccessibleName = apiSettingsProvider.Name;
         fields.Controls.Add(integrationResult, 0, 4);
         fields.SetColumnSpan(integrationResult, 2);
         integrationsPanel.Controls.Add(fields);
@@ -170,7 +175,7 @@ public partial class Form1
         SelectRibbonPage("IntegrationsPage");
         sectionTitle.Text = apiSettingsProvider.Name;
         ActivateWorkspace(integrationsPanel);
-        sectionDescription.Text = GetText("EyfelSoftDescription");
+        sectionDescription.Text = GetText(apiSettingsProvider.TextKey("Description"));
         statusText.Caption = GetText("IntegrationsPage") + " — " + apiSettingsProvider.Name;
         quickActions.Visible = false;
         integrationsPanel.Visible = true;
@@ -185,7 +190,7 @@ public partial class Form1
         integrationsPanel.Visible = false;
     }
 
-    private SmsProviderDraft GetIntegrationDraft() => new(integrationEnabled.Checked, EyfelSoftSettings.ApiUrl);
+    private SmsProviderDraft GetIntegrationDraft() => new(integrationEnabled.Checked, apiSettingsProvider.ApiUrl);
 
     private async void IntegrationActionClickAsync(object? sender, EventArgs e)
     {
@@ -194,7 +199,7 @@ public partial class Form1
             return;
         }
 
-        EyfelSoftProvider provider = apiSettingsProvider;
+        SmsProvider provider = apiSettingsProvider;
         using CancellationTokenSource cancellation = new();
         integrationOperation = cancellation;
         integrationBusy = true;
@@ -244,7 +249,7 @@ public partial class Form1
                 await provider.GetAccountAsync(integrationHttpClient, GetIntegrationDraft(), cancellation.Token);
                 if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested)
                 {
-                    integrationResult.Text = GetText("EyfelSoftConnectionAvailable");
+                    integrationResult.Text = GetText(apiSettingsProvider.TextKey("ConnectionAvailable"));
                 }
             }
         }
@@ -281,6 +286,10 @@ public partial class Form1
             ShowIntegrationError("IntegrationStorageInvalid");
         }
         catch (InvalidOperationException exception)
+        {
+            ShowIntegrationMessage(exception.Message);
+        }
+        catch (ArgumentException exception)
         {
             ShowIntegrationMessage(exception.Message);
         }

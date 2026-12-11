@@ -453,7 +453,16 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DashboardColOffice" xml:space="preserve"><value>Ofis</value></data>
   <data name="DatabaseDebtors" xml:space="preserve"><value>Borçlu</value></data>
   <data name="ApiSettingsState" xml:space="preserve"><value>SMS bağlantısı</value></data>
-  <data name="ApiSettingsHelp" xml:space="preserve"><value>SMS&apos;ler Eyfelsoft Ev Dünyası servisiyle gönderilir; servis adresi sabittir. Bağlantı kontrolü SMS göndermez. Test SMS&apos;i gerçek bir mesaj gönderir ve Teslimat Raporları ekranına yazılır.</value></data>
+  <data name="ApiSettingsHelp" xml:space="preserve"><value>Bağlantı kontrolü SMS göndermez. Test SMS&apos;i gerçek bir mesaj gönderir ve Teslimat Raporları ekranına yazılır. Netgsm v3 API anahtarını ve onaylı gönderici başlığını girin. Hesap bilgileri bu Windows kullanıcısı için şifrelenerek saklanır. Gönderim kabulü, telefona teslim edildiği anlamına gelmez.</value></data>
+  <data name="NetGsm" xml:space="preserve"><value>Netgsm — Ev Dünyası</value></data>
+  <data name="NetGsmHint" xml:space="preserve"><value>Netgsm SMS bağlantısını yönetin.</value></data>
+  <data name="NetGsmDescription" xml:space="preserve"><value>Manuel ve otomatik SMS&apos;ler Netgsm üzerinden gönderilir. Hesap bilgilerini Bağlantı Ayarları ekranından kaydedin.</value></data>
+  <data name="NetGsmIdentifier" xml:space="preserve"><value>Netgsm servis adresi</value></data>
+  <data name="NetGsmUsercode" xml:space="preserve"><value>Netgsm abone numarası</value></data>
+  <data name="NetGsmApiKey" xml:space="preserve"><value>Netgsm API anahtarı</value></data>
+  <data name="NetGsmSender" xml:space="preserve"><value>Onaylı gönderici başlığı</value></data>
+  <data name="NetGsmConnectionAvailable" xml:space="preserve"><value>Netgsm hesap erişimi ve gönderici başlıkları doğrulandı. Bu kontrol SMS göndermez ve bakiye sorgulamaz.</value></data>
+  <data name="NetGsmInvalidResponse" xml:space="preserve"><value>Netgsm beklenen biçimde yanıt vermedi.</value></data>
   <data name="ApiSettingsSave" xml:space="preserve"><value>Ayarları Kaydet</value></data>
   <data name="ApiSettingsSaveConnect" xml:space="preserve"><value>Kaydet ve Bağlantıyı Kontrol Et</value></data>
   <data name="ApiSettingsIdle" xml:space="preserve"><value>Eyfelsoft bağlantı adresi hazırdır. Gönderim sonuçları Teslimat Raporları ekranında gösterilir.</value></data>

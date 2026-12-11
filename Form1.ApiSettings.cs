@@ -13,6 +13,8 @@ public partial class Form1
     private readonly PanelControl apiSettingsPanel = new();
     private readonly TextEdit apiUrl = new();
     private readonly TextEdit apiServiceName = new();
+    private readonly TextEdit apiKey = new();
+    private readonly TextEdit apiSender = new();
     private readonly CheckEdit apiEnabled = new();
     private readonly SimpleButton apiSave = new();
     private readonly SimpleButton apiSaveConnect = new();
@@ -20,7 +22,7 @@ public partial class Form1
     private readonly LabelControl apiResult = new();
     private readonly TextEdit apiTestPhone = new();
     private readonly SimpleButton apiTestSend = new();
-    private readonly EyfelSoftProvider apiSettingsProvider;
+    private readonly SmsProvider apiSettingsProvider;
     private readonly HttpClient apiSettingsHttpClient;
     private TableLayoutPanel? apiFields;
     private CancellationTokenSource? apiSettingsOperation;
@@ -60,12 +62,25 @@ public partial class Form1
         for (int row = 0; row < root.RowCount; row++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         apiEnabled.Text = GetText("IntegrationEnabled");
-        // The service and its address are fixed: Eyfelsoft Ev Dünyası is the only SMS service.
+        // The endpoint is fixed; Netgsm account credentials are encrypted in the settings store.
         apiServiceName.Properties.ReadOnly = apiUrl.Properties.ReadOnly = true;
-        apiServiceName.Text = GetText("EyfelSoftEvDunyasi");
-        apiUrl.Text = EyfelSoftSettings.ApiUrl;
-        apiFields = CreateDatabaseFields(
-            ("ApiServiceChoice", apiServiceName), ("ApiSettingsState", apiEnabled), ("EyfelSoftApiUrl", apiUrl));
+        apiServiceName.Text = apiSettingsProvider.Name;
+        apiUrl.Text = apiSettingsProvider.ApiUrl;
+        if (apiSettingsProvider is NetGsmProvider)
+        {
+            apiKey.Properties.UseSystemPasswordChar = true;
+            apiSender.Properties.MaxLength = 35;
+            apiFields = CreateDatabaseFields(("ApiServiceChoice", apiServiceName), ("ApiSettingsState", apiEnabled),
+                ("EyfelSoftApiUrl", apiUrl), ("NetGsmApiKey", apiKey),
+                ("NetGsmSender", apiSender));
+        }
+        else
+        {
+            apiFields = CreateDatabaseFields(("ApiServiceChoice", apiServiceName), ("ApiSettingsState", apiEnabled),
+                ("EyfelSoftApiUrl", apiUrl));
+        }
+        apiKey.Name = "apiKey";
+        apiSender.Name = "apiSender";
         apiServiceName.Name = "apiServiceName";
         apiUrl.Name = "apiUrl";
         apiEnabled.Name = "apiEnabled";
@@ -108,13 +123,16 @@ public partial class Form1
         apiTestPhone.Name = "apiTestPhone";
         root.Controls.Add(CreateToolbar(testPhone, apiTestSend), 0, 5);
         apiSettingsPanel.Controls.Add(root);
-        apiEnabled.EditValueChanged += (_, _) =>
+        void DraftChanged(object? sender, EventArgs e)
         {
             if (apiSettingsPopulating) return;
             apiSettingsDirty = true;
             apiResult.Text = GetText("IntegrationUnsaved");
             UpdateApiSettingsControls();
-        };
+        }
+        apiEnabled.EditValueChanged += DraftChanged;
+        apiKey.EditValueChanged += DraftChanged;
+        apiSender.EditValueChanged += DraftChanged;
         UpdateApiSettingsControls();
         return apiSettingsPanel;
     }
@@ -142,7 +160,9 @@ public partial class Form1
 
     private void InvalidateApiSettings() => apiSettingsLoaded = false;
 
-    private SmsProviderDraft ReadApiSettings() => new(apiEnabled.Checked, EyfelSoftSettings.ApiUrl);
+    private SmsProviderDraft ReadApiSettings() => apiSettingsProvider is NetGsmProvider
+        ? new(apiEnabled.Checked, apiSettingsProvider.ApiUrl, apiKey.Text.Trim(), apiSender.Text.Trim())
+        : new(apiEnabled.Checked, apiSettingsProvider.ApiUrl);
 
     private void PopulateApiSettings(SmsProviderDraft settings)
     {
@@ -150,6 +170,8 @@ public partial class Form1
         try
         {
             apiEnabled.Checked = settings.IsActive;
+            apiKey.Text = settings.ApiKey ?? "";
+            apiSender.Text = settings.Sender ?? "";
             apiSettingsLoaded = true;
             apiSettingsDirty = false;
         }
@@ -188,9 +210,16 @@ public partial class Form1
             if (action == ApiSettingsAction.SaveConnect)
             {
                 SmsProviderDraft stored = await apiSettingsProvider.LoadAsync(cancellation.Token);
-                await apiSettingsProvider.GetAccountAsync(apiSettingsHttpClient, stored, cancellation.Token);
+                SmsProviderAccount account = await apiSettingsProvider.GetAccountAsync(apiSettingsHttpClient, stored, cancellation.Token);
+                if (apiSettingsProvider is NetGsmProvider && string.IsNullOrEmpty(stored.Sender) && account.Senders.Count == 1)
+                {
+                    stored = stored with { Sender = account.Senders[0] };
+                    await apiSettingsProvider.SaveAsync(stored, cancellation.Token);
+                    if (!IsDisposed && !Disposing) PopulateApiSettings(stored);
+                }
                 if (!IsDisposed && !Disposing && !cancellation.IsCancellationRequested)
-                    apiResult.Text = GetText("ApiSettingsSaved") + Environment.NewLine + GetText("EyfelSoftConnectionAvailable");
+                    apiResult.Text = GetText("ApiSettingsSaved") + Environment.NewLine + GetText(apiSettingsProvider.TextKey("ConnectionAvailable"))
+                        + (account.Senders.Count > 0 ? Environment.NewLine + "Onaylı başlıklar: " + string.Join(", ", account.Senders) : "");
             }
         }
         catch (OperationCanceledException) { SetApiSettingsError(GetText("IntegrationCancelled"), saved); }

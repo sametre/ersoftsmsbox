@@ -60,8 +60,8 @@ public partial class Form1
             }
             if(previous.ContinuousActivationVersion<33)
             {
-                var service=await apiSettingsProvider.LoadSettingsAsync();
-                if(!service.IsActive)await apiSettingsProvider.SaveSettingsAsync(service with{IsActive=true});
+                var service=await apiSettingsProvider.LoadAsync();
+                if(!service.IsActive)await apiSettingsProvider.SaveAsync(service with{IsActive=true}, default);
             }
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException

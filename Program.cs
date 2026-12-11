@@ -35,7 +35,7 @@ namespace ERSoftSMSBox
                     return;
                 }
             }
-            // The installed app reconnects to the saved EVDUNYASI database and uses the built-in Eyfelsoft SMS service.
+            // The installed app reconnects to the saved EVDUNYASI database and uses the saved Netgsm account.
             using Form1 main=new() { ConnectDatabaseOnStartup = true, StartInBackground = background, ShowInTaskbar = !background };
             RegisteredWaitHandle? activationWait=null;
             main.Shown+=(_,_)=>activationWait=ThreadPool.RegisterWaitForSingleObject(activation,(_,_)=>

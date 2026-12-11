@@ -22,7 +22,7 @@ public class Form1Tests
         ("Templates", "officesPanel"), ("Offices", "officesPanel"), ("Customers", "officesPanel"),
         ("PhoneBook", "officesPanel"), ("SentSms", "officesPanel"), ("SentMessages", "officesPanel"),
         ("DatabaseSettings", "databasePanel"), ("ConnectionSettings", "apiSettingsPanel"),
-        ("EyfelSoft", "integrationsPanel"), ("ApplicationSettings", "applicationSettingsPanel"),
+        ("NetGsm", "integrationsPanel"), ("ApplicationSettings", "applicationSettingsPanel"),
         ("TemplateTests", "templateTestsPanel"),("PaymentTracking","deliveryReportsPanel"),
         ("AppUpdate", "updatePanel"), ("DeliveryReports", "deliveryReportsPanel")
     ];

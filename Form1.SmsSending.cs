@@ -13,7 +13,7 @@ public partial class Form1
     private readonly SmsLogStore smsLogStore;
     private readonly SmsSendService smsSendService;
     private CancellationTokenSource? smsSendOperation;
-    private EyfelSoftSettings? smsProviderSettings;
+    private SmsProviderDraft? smsProviderSettings;
     private bool smsProviderLoadFailed;
     private bool smsSending;
 
@@ -52,7 +52,7 @@ public partial class Form1
         UpdateSmsSendControls();
         try
         {
-            EyfelSoftSettings settings = await apiSettingsProvider.LoadSettingsAsync(cancellation.Token);
+            SmsProviderDraft settings = await apiSettingsProvider.LoadAsync(cancellation.Token);
             smsProviderSettings = settings;
             UpdateSmsProviderStatus();
             if (!settings.IsActive)
@@ -130,12 +130,12 @@ public partial class Form1
         public void Report(SmsSendProgress value){observer(value);target.Report(value);}
     }
 
-    private string BuildSendConfirmation(SmsSendPlan plan, int excluded, EyfelSoftSettings settings)
+    private string BuildSendConfirmation(SmsSendPlan plan, int excluded, SmsProviderDraft settings)
     {
         int parts = plan.ToSend.Sum(message => message.Text.Length <= 160 ? 1 : (message.Text.Length + 152) / 153);
         StringBuilder text = new();
         text.AppendLine(IntegrationText.Format("SmsConfirmCount", plan.ToSend.Count, parts,
-            settings.ServiceName, settings.EndpointHost));
+            apiSettingsProvider.Name, apiSettingsProvider.EndpointHost));
         if (excluded > 0) text.AppendLine(IntegrationText.Format("SmsConfirmExcluded", excluded));
         if (plan.Duplicates.Count > 0) text.AppendLine(IntegrationText.Format("SmsConfirmDuplicates", plan.Duplicates.Count));
         SmsOutgoing first = plan.ToSend[0];
@@ -214,7 +214,7 @@ public partial class Form1
     {
         try
         {
-            smsProviderSettings = await apiSettingsProvider.LoadSettingsAsync();
+            smsProviderSettings = await apiSettingsProvider.LoadAsync();
             smsProviderLoadFailed = false;
         }
         catch (CryptographicException) { smsProviderSettings = null; smsProviderLoadFailed = true; }
@@ -228,8 +228,8 @@ public partial class Form1
     {
         string provider = smsProviderSettings is null ? GetText(smsProviderLoadFailed ? "SmsServiceUnreadable" : "SmsServiceLoading")
             : smsProviderSettings.IsActive
-                ? IntegrationText.Format("SmsServiceActive", smsProviderSettings.ServiceName, smsProviderSettings.EndpointHost)
-                : IntegrationText.Format("SmsServiceInactive", smsProviderSettings.ServiceName);
+                ? IntegrationText.Format("SmsServiceActive", apiSettingsProvider.Name, apiSettingsProvider.EndpointHost)
+                : IntegrationText.Format("SmsServiceInactive", apiSettingsProvider.Name);
         string data = connectedDatabase is null ? GetText("SmsDataDisconnected")
             : IntegrationText.Format("SmsDataConnected", connectedDatabase.Server, connectedDatabase.Database,
                 officeSummaries.Count.ToString("n0", CultureInfo.CurrentCulture));

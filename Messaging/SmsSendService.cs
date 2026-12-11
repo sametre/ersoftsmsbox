@@ -37,7 +37,7 @@ public sealed record SmsSendSummary(IReadOnlyList<SmsLogEntry> Entries, bool Log
 }
 
 /// <summary>
-/// Sends SMS one by one through the saved Eyfelsoft settings and records every outcome in the SMS log.
+/// Sends SMS one by one through the saved provider settings and records every outcome in the SMS log.
 /// Nothing is retried automatically: a timeout is logged as "unknown" because the provider may already have sent it.
 /// </summary>
 public sealed class SmsSendService
@@ -48,11 +48,11 @@ public sealed class SmsSendService
     /// <summary>The same text to the same number within this window is skipped as a duplicate.</summary>
     public static readonly TimeSpan DuplicateWindow = TimeSpan.FromHours(24);
 
-    private readonly EyfelSoftProvider provider;
+    private readonly SmsProvider provider;
     private readonly HttpClient httpClient;
     private readonly SmsLogStore log;
 
-    public SmsSendService(EyfelSoftProvider provider, HttpClient httpClient, SmsLogStore log)
+    public SmsSendService(SmsProvider provider, HttpClient httpClient, SmsLogStore log)
     {
         this.provider = provider ?? throw new ArgumentNullException(nameof(provider));
         this.httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -134,10 +134,10 @@ public sealed class SmsSendService
         ArgumentNullException.ThrowIfNull(excluded);
         if (messages.Count > MaxBatchSize)
             throw new ArgumentException(IntegrationText.Get("SmsSelectionRequired"), nameof(messages));
-        EyfelSoftSettings settings = await provider.LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        SmsProviderDraft settings = await provider.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (!settings.IsActive)
             throw new InvalidOperationException(IntegrationText.Get("SmsProviderInactive"));
-        sendingProviderName = settings.ServiceName;
+        sendingProviderName = provider.Name;
 
         string batchId = Clock().ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture)
             + "-" + Guid.NewGuid().ToString("N")[..6];
@@ -157,10 +157,8 @@ public sealed class SmsSendService
 
         foreach (SmsLogEntry entry in excluded)
         {
-            await Record(entry with { BatchId = batchId, Provider = settings.ServiceName }).ConfigureAwait(false);
+            await Record(entry with { BatchId = batchId, Provider = provider.Name }).ConfigureAwait(false);
         }
-
-        EyfelSoftClient client = new(httpClient);
         int sent = 0, failed = 0, unknown = 0;
         for (int index = 0; index < messages.Count; index++)
         {
@@ -209,9 +207,9 @@ public sealed class SmsSendService
                     }
                     else
                     {
-                        detail = await client.SendAsync(settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
+                        detail = await provider.SendAsync(httpClient, settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
                         status = SmsLogStatus.Sent;
-                        providerMessageId=EyfelSoftClient.ReadMessageId(detail);
+                        providerMessageId=provider.ReadMessageId(detail);
                     }
                 }
                 catch (OperationCanceledException)

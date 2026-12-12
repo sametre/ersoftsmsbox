@@ -85,23 +85,30 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
     {
         await using SqlConnection connection=await OpenAsync(settings,token).ConfigureAwait(false);
         using SqlCommand command=Command(connection,"""
+            WITH OfficeKeys AS(
+                SELECT CompanyCode,OfficeCode FROM app.Office WHERE IsPresent=1
+                UNION SELECT CompanyCode,OfficeCode FROM app.Customer WHERE IsPresent=1
+            ), Offices AS(
+                SELECT k.CompanyCode,k.OfficeCode,COALESCE(o.OfficeDescription,k.OfficeCode) AS OfficeDescription
+                FROM OfficeKeys k LEFT JOIN app.Office o ON o.CompanyCode=k.CompanyCode AND o.OfficeCode=k.OfficeCode AND o.IsPresent=1
+            )
             SELECT o.OfficeCode,MAX(o.OfficeDescription),COUNT(c.CurrAccCode),
                 SUM(CASE WHEN phones.CurrAccCode IS NULL THEN 0 ELSE 1 END),
-                SUM(CASE WHEN f.Debt>0 THEN 1 ELSE 0 END),SUM(COALESCE(f.Debt,0)),
+                SUM(CASE WHEN f.RemainingInstallment>0 THEN 1 ELSE 0 END),SUM(COALESCE(f.RemainingInstallment,0)),
                 SUM(CASE WHEN c.IsLegalFollowUp=1 OR c.IsExecution=1 THEN 1 ELSE 0 END),0,CAST(NULL AS datetime),
-                MAX(CASE WHEN c.CurrAccCode IS NOT NULL AND (f.CurrAccCode IS NULL OR f.BalanceVerified=0) THEN 1 ELSE 0 END)
-            FROM app.Office o LEFT JOIN app.Customer c ON c.CompanyCode=o.CompanyCode AND c.OfficeCode=o.OfficeCode
-                AND c.IsPresent=1 AND (c.IsBlocked=0 OR c.CaseInfoVerified=1 AND (c.IsLegalFollowUp=1 OR c.IsExecution=1))
+                MAX(CASE WHEN c.CurrAccCode IS NOT NULL AND (f.CurrAccCode IS NULL OR f.BalanceVerified=0 OR f.RemainingInstallment IS NULL) THEN 1 ELSE 0 END),
+                SUM(ABS(COALESCE(f.Advance,0)))
+            FROM Offices o LEFT JOIN app.Customer c ON c.CompanyCode=o.CompanyCode AND c.OfficeCode=o.OfficeCode AND c.IsPresent=1
             LEFT JOIN app.CustomerFinance f ON f.CurrAccCode=c.CurrAccCode
             LEFT JOIN(SELECT DISTINCT CompanyCode,CurrAccCode FROM app.vSmsRecipients) phones ON phones.CompanyCode=c.CompanyCode AND phones.CurrAccCode=c.CurrAccCode
-            WHERE o.IsPresent=1 AND o.IsBlocked=0 GROUP BY o.OfficeCode ORDER BY o.OfficeCode;
+            GROUP BY o.OfficeCode ORDER BY o.OfficeCode;
             """);
         List<OfficeSummary> offices=[];
         await using(SqlDataReader reader=await command.ExecuteReaderAsync(token).ConfigureAwait(false))
             while(await reader.ReadAsync(token).ConfigureAwait(false))
             {
 
-                offices.Add(new(reader.GetString(0),reader.GetString(1),reader.GetInt32(2),reader.GetInt32(3),reader.GetInt32(4),reader.GetDecimal(5),reader.GetInt32(6),0,null,reader.GetInt32(9)==0));
+                offices.Add(new(reader.GetString(0),reader.GetString(1),reader.GetInt32(2),reader.GetInt32(3),reader.GetInt32(4),reader.GetDecimal(5),reader.GetInt32(6),0,null,reader.GetInt32(9)==0,reader.GetDecimal(10)));
             }
         var sent=await SentAsync(new("","",null,null),token).ConfigureAwait(false);
         return offices.Select(o=>o with { SentCount=sent.Count(s=>s.OfficeCode==o.OfficeCode),LastSentDate=sent.Where(s=>s.OfficeCode==o.OfficeCode).Select(s=>(DateTime?)s.Time).Max() }).ToArray();
@@ -110,7 +117,7 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
     internal static string CustomerSql(bool paged,bool due)
     {
         string columns="CustomerCode,FullName,OfficeCode,OfficeDescription,Phone,PhoneCount,Debt,ReferenceDate,DaysOverdue,Stage,LastReminderDate,SentCount,LegalFollowUp,LastPaymentDate,DueDate,RecordedPaymentDate,BirthDate,DaysToBirthday,BalanceInvalid,ExecutionFollowUp,CaseInfoVerified,FinanceUpdatedAt,CollectionStatusCode"
-            +",OverdueAmount,OverdueCurrency,OverdueInstallmentCount";
+            +",OverdueAmount,OverdueCurrency,OverdueInstallmentCount,RemainingInstallment,Advance";
         string selection=paged ? $"""
             SELECT p.*,totals.TotalCount FROM (SELECT COUNT_BIG(*) AS TotalCount FROM Matching) totals
             OUTER APPLY(SELECT {columns},CAST(1 AS bit) AS IsPageRow FROM Matching ORDER BY OfficeCode,FullName,CustomerCode
@@ -132,11 +139,12 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
                         THEN DATEADD(year,DATEDIFF(year,c.BirthDate,GETDATE())+1,c.BirthDate) ELSE DATEADD(year,DATEDIFF(year,c.BirthDate,GETDATE()),c.BirthDate) END) AS DaysToBirthday,
                     CASE WHEN f.BalanceVerified=1 AND f.RefreshedAtUtc>=DATEADD(minute,-15,SYSUTCDATETIME()) THEN 0 ELSE 1 END AS BalanceInvalid,
                     c.IsExecution AS ExecutionFollowUp,c.CaseInfoVerified,f.RefreshedAtUtc AS FinanceUpdatedAt,c.CollectionStatusCode,
-                    f.OverdueAmount,f.OverdueCurrency,COALESCE(f.InstallmentCount,0) AS OverdueInstallmentCount
+                    f.OverdueAmount,f.OverdueCurrency,COALESCE(f.InstallmentCount,0) AS OverdueInstallmentCount,
+                    f.RemainingInstallment,f.Advance
                 FROM app.Customer c LEFT JOIN app.Office o ON o.CompanyCode=c.CompanyCode AND o.OfficeCode=c.OfficeCode AND o.IsPresent=1
                 LEFT JOIN Phones p ON p.CompanyCode=c.CompanyCode AND p.CurrAccCode=c.CurrAccCode AND p.Choice=1
                 LEFT JOIN app.CustomerFinance f ON f.CurrAccCode=c.CurrAccCode
-                WHERE c.IsPresent=1 AND (c.IsBlocked=0 OR c.CaseInfoVerified=1 AND (c.IsLegalFollowUp=1 OR c.IsExecution=1))
+                WHERE c.IsPresent=1 AND (@IncludeBlocked=1 OR c.IsBlocked=0 OR c.CaseInfoVerified=1 AND (c.IsLegalFollowUp=1 OR c.IsExecution=1))
             ), Matching AS(
                 SELECT * FROM Base WHERE (@Office=N'' OR OfficeCode=@Office)
                     AND {{ErSoftSql.SearchCondition("CONCAT(CustomerCode,N' ',FullName,N' ',OfficeDescription)","Phone")}}
@@ -146,7 +154,7 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
                     AND (@BirthdayDays IS NULL OR DaysToBirthday<=@BirthdayDays)
                     AND (@CaseFilter=0 OR CaseInfoVerified=1 AND (@CaseFilter=1 AND LegalFollowUp=1 OR @CaseFilter=2 AND ExecutionFollowUp=1))
                     AND (@ExcludeLegal=0 OR LegalFollowUp=0 AND ExecutionFollowUp=0 AND CollectionStatusCode NOT IN(2,4))
-                    AND (@CampaignOnly=0 OR BalanceInvalid=0 AND Debt=0 AND OverdueAmount=0 AND OverdueInstallmentCount=0
+                    AND (@CampaignOnly=0 OR BalanceInvalid=0 AND Debt=0 AND RemainingInstallment=0 AND OverdueAmount=0 AND OverdueInstallmentCount=0
                         AND LastPaymentDate IS NOT NULL AND CaseInfoVerified=1 AND LegalFollowUp=0 AND ExecutionFollowUp=0 AND CollectionStatusCode=0)
             )
             {{selection}} OPTION(RECOMPILE);

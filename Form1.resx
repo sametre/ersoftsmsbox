@@ -292,7 +292,9 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DatabaseCustomerCode" xml:space="preserve"><value>Müşteri kodu</value></data>
   <data name="DatabaseFullName" xml:space="preserve"><value>Adı soyadı</value></data>
   <data name="DatabasePhone" xml:space="preserve"><value>Telefon</value></data>
-  <data name="DatabaseDebt" xml:space="preserve"><value>Kalan borç</value></data>
+  <data name="DatabaseDebt" xml:space="preserve"><value>Kalan taksit bakiyesi</value></data>
+  <data name="CustomerAdvance" xml:space="preserve"><value>Avans</value></data>
+  <data name="SentRecordedDebt" xml:space="preserve"><value>Gönderimdeki bakiye</value></data>
   <data name="DatabaseReferenceDate" xml:space="preserve"><value>Son ödeme / vade</value></data>
   <data name="DatabaseTemplate" xml:space="preserve"><value>SMS şablonu</value></data>
   <data name="DatabaseTemplateHelp" xml:space="preserve"><value>Alanlar: {AdSoyad}, {CariKodu}, {Ofis}, {Borc}, {Gun}, {DogumGunu}. En fazla 1000 karakter.</value></data>
@@ -321,7 +323,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="OfficeCustomerCount" xml:space="preserve"><value>Müşteri</value></data>
   <data name="OfficeWithPhoneCount" xml:space="preserve"><value>Telefonu olan</value></data>
   <data name="OfficeDebtorCount" xml:space="preserve"><value>Borçlu</value></data>
-  <data name="OfficeTotalDebt" xml:space="preserve"><value>Toplam bakiye</value></data>
+  <data name="OfficeTotalDebt" xml:space="preserve"><value>Toplam kalan taksit</value></data>
   <data name="OfficeLegalCount" xml:space="preserve"><value>Avukatlık</value></data>
   <data name="OfficeSentCount" xml:space="preserve"><value>Gönderilen SMS</value></data>
   <data name="OfficeLastSentDate" xml:space="preserve"><value>Son gönderim</value></data>

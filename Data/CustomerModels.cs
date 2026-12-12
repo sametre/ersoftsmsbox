@@ -5,11 +5,12 @@ namespace ERSoftSMSBox.Data;
 
 internal sealed record ErSoftSourceSettings(string NebimDatabase,string SourceDatabase="EVDUNYASI");
 internal sealed record OfficeSummary(string OfficeCode,string OfficeDescription,int CustomerCount,int WithPhoneCount,
-    int DebtorCount,decimal TotalDebt,int LegalCount,int SentCount,DateTime? LastSentDate,bool FinanceReady=true)
+    int DebtorCount,decimal TotalDebt,int LegalCount,int SentCount,DateTime? LastSentDate,bool FinanceReady=true,decimal Advance=0)
 {
-    public decimal? DisplayTotalDebt=>FinanceReady ? TotalDebt : null;
+    public decimal? DisplayTotalDebt=>FinanceReady ? Math.Max(0,TotalDebt) : null;
+    public decimal? DisplayAdvance=>FinanceReady ? Math.Abs(Advance) : null;
 }
-internal sealed record CustomerFilter(string OfficeCode,string Search,MessageCategory Category,bool RequirePhone,string NebimDatabase,bool ExcludeLegal=false)
+internal sealed record CustomerFilter(string OfficeCode,string Search,MessageCategory Category,bool RequirePhone,string NebimDatabase,bool ExcludeLegal=false,bool IncludeBlocked=false)
 {
     internal void Validate()
     {

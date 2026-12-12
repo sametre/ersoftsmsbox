@@ -126,6 +126,7 @@ public partial class Form1
         AddColumn(composer.View, nameof(SmsRecipient.CustomerCode), "DatabaseCustomerCode");
         AddColumn(composer.View, nameof(SmsRecipient.OfficeDescription), "DatabaseOffice").Width = 150;
         AddColumn(composer.View, nameof(SmsRecipient.DisplayDebt), "DatabaseDebt", "n2");
+        AddColumn(composer.View, nameof(SmsRecipient.DisplayAdvance), "CustomerAdvance", "n2");
         AddColumn(composer.View, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
         AddColumn(composer.View, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
         AddColumn(composer.View, nameof(SmsRecipient.CampaignStatus), "CampaignStatus");

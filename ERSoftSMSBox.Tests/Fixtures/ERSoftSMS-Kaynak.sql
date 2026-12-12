@@ -18,6 +18,8 @@ CREATE TABLE dbo.trPaymentLineCurrency(PaymentLineID uniqueidentifier,CurrencyCo
 CREATE TABLE dbo.tpPaymentReturn(PaymentHeaderID uniqueidentifier,ReturnPaymentHeaderID uniqueidentifier);
 CREATE TABLE dbo.trCurrAccBook(CurrAccBookID uniqueidentifier,CurrAccTypeCode tinyint,CurrAccCode nvarchar(30),CompanyCode numeric(4,0),OfficeCode nvarchar(5),DocumentDate date,DocumentTime time,DocumentNumber nvarchar(50),ApplicationCode nvarchar(10),ApplicationID uniqueidentifier,LineDescription nvarchar(200),Description nvarchar(200),DocCurrencyCode nvarchar(10),LocalCurrencyCode nvarchar(10),CreatedDate datetime,LastUpdatedDate datetime);
 CREATE TABLE dbo.trCurrAccBookCurrency(CurrAccBookID uniqueidentifier,CurrencyCode nvarchar(10),Debit money,Credit money);
+CREATE TABLE dbo.RetailInstallments(CurrAccTypeCode tinyint,CurrAccCode nvarchar(30),CompanyCode numeric(4,0),OfficeCode nvarchar(5),DocumentDate date,RemainingAmount decimal(28,4));
+CREATE TABLE dbo.CurrAccCredits(CurrAccTypeCode tinyint,CurrAccCode nvarchar(30),CompanyCode numeric(4,0),OfficeCode nvarchar(5),DocumentDate date,Loc_Balance decimal(28,4));
 CREATE TABLE dbo.bsPaymentTypeDesc(PaymentTypeCode tinyint,LangCode nvarchar(5),PaymentTypeDescription nvarchar(100));
 CREATE TABLE dbo.prCurrAccBadDebtStatus(CurrAccTypeCode tinyint,CurrAccCode nvarchar(30),DebtStatusTypeCode tinyint);
 CREATE TABLE dbo.trBadDebtTransHeader(BadDebtTransHeaderID uniqueidentifier,BadDebtTransTypeCode tinyint,OperationDate date,OperationTime time,CreatedDate datetime,IsCompleted bit);
@@ -51,3 +53,4 @@ INSERT dbo.trPaymentLineCurrency VALUES(@pl,N'TRY',350),(@pl,N'USD',5);
 DECLARE @book uniqueidentifier=NEWID();
 INSERT dbo.trCurrAccBook VALUES(@book,4,N'C1',2,N'01',GETDATE(),'12:00',N'BOOK1',N'TEST',NEWID(),N'Cari',N'Test',N'TRY',N'TRY',GETDATE(),GETDATE());
 INSERT dbo.trCurrAccBookCurrency VALUES(@book,N'TRY',5000,350);
+INSERT dbo.RetailInstallments VALUES(4,N'C1',2,N'01',CONVERT(date,GETDATE()),650),(4,N'C1',2,N'01',CONVERT(date,GETDATE()),4000);

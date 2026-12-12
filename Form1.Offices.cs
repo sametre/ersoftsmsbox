@@ -230,6 +230,7 @@ public partial class Form1
         AddColumn(officeView, nameof(OfficeSummary.WithPhoneCount), "OfficeWithPhoneCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.DebtorCount), "OfficeDebtorCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.DisplayTotalDebt), "OfficeTotalDebt", "n2", SummaryItemType.Sum);
+        AddColumn(officeView, nameof(OfficeSummary.DisplayAdvance), "CustomerAdvance", "n2", SummaryItemType.Sum);
         AddColumn(officeView, nameof(OfficeSummary.LegalCount), "OfficeLegalCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.SentCount), "OfficeSentCount", "n0", SummaryItemType.Sum).Summary[0].DisplayFormat = "{0:n0}";
         AddColumn(officeView, nameof(OfficeSummary.LastSentDate), "OfficeLastSentDate", "dd.MM.yyyy");
@@ -273,6 +274,7 @@ public partial class Form1
         AddColumn(customerView, nameof(SmsRecipient.Phone), "DatabasePhone");
         AddColumn(customerView, nameof(SmsRecipient.PhoneCount), "CustomerPhoneCount", "n0").Width = 70;
         AddColumn(customerView, nameof(SmsRecipient.DisplayDebt), "DatabaseDebt", "n2", SummaryItemType.Sum);
+        AddColumn(customerView, nameof(SmsRecipient.DisplayAdvance), "CustomerAdvance", "n2", SummaryItemType.Sum);
         AddColumn(customerView, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
         AddColumn(customerView, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
         AddColumn(customerView, nameof(SmsRecipient.CampaignStatus), "CampaignStatus");
@@ -456,7 +458,7 @@ public partial class Form1
         AddColumn(sentDetailView, nameof(SentMessage.CustomerCode), "DatabaseCustomerCode", summary: SummaryItemType.Count);
         AddColumn(sentDetailView, nameof(SentMessage.FullName), "DatabaseFullName").Width = 200;
         AddColumn(sentDetailView, nameof(SentMessage.Phone), "DatabasePhone");
-        AddColumn(sentDetailView, nameof(SentMessage.Debt), "DatabaseDebt", "n2", SummaryItemType.Sum);
+        AddColumn(sentDetailView, nameof(SentMessage.Debt), "SentRecordedDebt", "n2", SummaryItemType.Sum);
         AddColumn(sentDetailView, nameof(SentMessage.ReferenceDate), "DatabaseReferenceDate", "dd.MM.yyyy");
         AddColumn(sentDetailView, nameof(SentMessage.DaysOverdue), "CustomerDaysOverdue", "n0").Width = 80;
         AddColumn(sentDetailView, nameof(SentMessage.Category), "CustomerCategory").Width = 150;
@@ -764,7 +766,7 @@ public partial class Form1
             MessageCategory category = customerCategory.SelectedItem as MessageCategory ?? MessageCategory.All[0];
             bool excludeLegal = category.Key is not ("LegalOverdue" or "ExecutionOverdue");
             CustomerFilter filter = new(SelectedOfficeCode(customerOffice), query.Text, category, customerRequirePhone.Checked,
-                screenSettings?.NebimDatabase ?? "", ExcludeLegal: excludeLegal);
+                screenSettings?.NebimDatabase ?? "", ExcludeLegal: excludeLegal, IncludeBlocked: true);
             CustomerPageRequest request = new(1, int.MaxValue);
             request.Validate();
             filter.Validate();
@@ -802,7 +804,7 @@ public partial class Form1
             MarkSearchLoaded(search, query, page.TotalPages == 1,
                 $"{page.TotalCount:n0} müşteri ({category.Name}) · Tüm kayıtlar · "+(page.Items.Any(c=>!c.BalanceVerified)
                     ? "Finansal özetler arka planda yenileniyor."
-                    : $"Toplam bakiye: {page.Items.Sum(customer=>customer.Debt):n2} TL."));
+                    : $"Gösterilen müşterilerin kalan taksit toplamı: {page.Items.Sum(customer=>customer.DisplayDebt):n2} TL. Tüm müşterilerin toplamı Ofisler ekranındadır."));
         });
     }
 

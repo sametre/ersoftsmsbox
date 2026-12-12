@@ -10,9 +10,11 @@ public sealed record SmsRecipient(string CustomerCode, string FullName, string O
     int SentCount = 0, bool LegalFollowUp = false, DateTime? BirthDate = null, int? DaysToBirthday = null,
     DateTime? LastPaymentDate = null, DateTime? DueDate = null, DateTime? RecordedPaymentDate = null,
     DateTime? LastReminderDate = null, decimal? OverdueAmount = null, string OverdueCurrency = "", int OverdueInstallmentCount = 0,
-    bool UseOverdueAmount = false,bool BalanceVerified=true,bool ExecutionFollowUp=false,bool CaseInfoVerified=false,DateTime? FinanceUpdatedAt=null,int CollectionStatusCode=0)
+    bool UseOverdueAmount = false,bool BalanceVerified=true,bool ExecutionFollowUp=false,bool CaseInfoVerified=false,DateTime? FinanceUpdatedAt=null,int CollectionStatusCode=0,
+    decimal? RemainingInstallment=null,decimal? Advance=null)
 {
-    public decimal? DisplayDebt=>BalanceVerified ? Debt : null;
+    public decimal? DisplayDebt=>BalanceVerified ? Math.Max(0,RemainingInstallment ?? Debt) : null;
+    public decimal? DisplayAdvance=>BalanceVerified ? Math.Abs(Advance ?? 0) : null;
     public bool CampaignEligible => CampaignEligibility.Allows(this);
     public string CampaignStatus => CampaignEligible ? "Kampanyaya uygun" : !BalanceVerified || !CaseInfoVerified || OverdueAmount is null
         ? "Bilgiler doğrulanmalı" : "Kampanya kapsamı dışında";

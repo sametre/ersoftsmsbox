@@ -58,6 +58,7 @@ public partial class Form1
                 && SmsDraftService.NormalizePhone(customer.Phone) == message.Phone && CampaignEligibility.Allows(customer));
             if (!matches || !ErSoftDatabaseSetup.IsTarget(campaignDatabase.Database)) return matches;
             return await repository.ReadCurrentBalanceAsync(campaignDatabase, message.CustomerCode, token) == 0
+                && await repository.ReadCurrentBalanceAsync(campaignDatabase, message.CustomerCode, token,remainingInstallment:true) == 0
                 && (await repository.ReadCurrentOverdueAsync(campaignDatabase, message.CustomerCode, token)).Amount == 0
                 && await repository.CurrentCaseMatchesAsync(campaignDatabase, message.CustomerCode, "Campaign", token);
         }

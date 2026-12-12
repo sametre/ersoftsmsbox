@@ -110,6 +110,7 @@ public class FastDataAndPaymentQueueTests
     private async Task PaymentScenarioAsync()
     {
         await using SqlDatabaseFixture db=new();await db.Start();
+        await db.Execute("DELETE FROM app.CustomerFinance;"); // Exercise receipt sending before any finance snapshot exists.
         await db.Execute("UPDATE app.CustomerCommunication SET IsPresent=0;");
         string directory=Path.Combine(Path.GetTempPath(),"ERSoftNewPayment",Guid.NewGuid().ToString("N"));
         var logs=new SmsLogStore(Path.Combine(directory,"logs"));

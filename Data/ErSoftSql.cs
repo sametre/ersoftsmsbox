@@ -26,6 +26,7 @@ internal static class ErSoftSql
         command.Parameters.Add("@CaseFilter",SqlDbType.Int).Value=filter.Category.Key=="LegalOverdue" ? 1 : filter.Category.Key=="ExecutionOverdue" ? 2 : 0;
         command.Parameters.Add("@CampaignOnly",SqlDbType.Bit).Value=filter.Category.Kind==MessageCategoryKind.Campaign;
         command.Parameters.Add("@ExcludeLegal",SqlDbType.Bit).Value=filter.ExcludeLegal;
+        command.Parameters.Add("@IncludeBlocked",SqlDbType.Bit).Value=filter.IncludeBlocked;
     }
 
     internal static SmsRecipient ReadCustomer(SqlDataReader reader, bool birthday)
@@ -40,7 +41,9 @@ internal static class ErSoftSql
                 ReadOptionalText(reader,"OverdueCurrency"),ReadOptionalInt(reader,"OverdueInstallmentCount"),HasColumn(reader,"OverdueAmount"),
                 !HasColumn(reader,"BalanceInvalid") || ReadOptionalInt(reader,"BalanceInvalid")==0,
                 ReadOptionalBool(reader,"ExecutionFollowUp"),ReadOptionalBool(reader,"CaseInfoVerified"),
-                HasColumn(reader,"FinanceUpdatedAt") ? ReadDate(reader,reader.GetOrdinal("FinanceUpdatedAt")) : null,ReadOptionalInt(reader,"CollectionStatusCode"));
+                HasColumn(reader,"FinanceUpdatedAt") ? ReadDate(reader,reader.GetOrdinal("FinanceUpdatedAt")) : null,ReadOptionalInt(reader,"CollectionStatusCode"),
+                HasColumn(reader,"RemainingInstallment") && !reader.IsDBNull(reader.GetOrdinal("RemainingInstallment")) ? ReadDecimal(reader,reader.GetOrdinal("RemainingInstallment")) : null,
+                HasColumn(reader,"Advance") && !reader.IsDBNull(reader.GetOrdinal("Advance")) ? ReadDecimal(reader,reader.GetOrdinal("Advance")) : null);
 
     internal static void AddSearchParameters(SqlCommand command, string? search)
     {

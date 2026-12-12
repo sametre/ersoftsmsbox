@@ -129,7 +129,7 @@ public class ErSoftDatabaseSetupTests
             Assert.That(screen.NebimDatabase,Is.EqualTo(target));
             Assert.That(await Scalar("SELECT OBJECT_ID(N'dbo.EkranTanimlama')"),Is.EqualTo(DBNull.Value),"native connection must not require unrelated source tables");
             var offices=await native.ReadOfficesAsync(settings,CancellationToken.None);
-            Assert.That(offices.Single().CustomerCount,Is.EqualTo(1));
+            Assert.That(offices.Single().CustomerCount,Is.EqualTo(2),"office totals include blocked customers as well as SMS recipients");
             Assert.That(offices.Single().TotalDebt,Is.EqualTo(4650));
             var all=await native.ReadCustomerPageAsync(settings,new("","",MessageCategory.Find("AllCustomers"),false,target),new(1,50),CancellationToken.None);
             Assert.That(all.TotalCount,Is.EqualTo(1));Assert.That(all.Items.Single().Debt,Is.EqualTo(4650));

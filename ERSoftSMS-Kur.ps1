@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 ERSoftSMS veritabanini ve ilk aktarimi kurar. SQL Server'in bulundugu Windows
 sunucusuna yalniz bu dosyayi kopyalamak yeterlidir. SQL komutlari dosyaya gomuludur.
@@ -607,6 +607,8 @@ CREATE TABLE app.CustomerFinance(
 );
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'app.CustomerFinance') AND name=N'IX_CustomerFinance_Due')
 CREATE INDEX IX_CustomerFinance_Due ON app.CustomerFinance(OldestDueDate,CurrAccCode) INCLUDE(OverdueAmount,OverdueCurrency,InstallmentCount);
+IF COL_LENGTH(N'app.CustomerFinance',N'RemainingInstallment') IS NULL ALTER TABLE app.CustomerFinance ADD RemainingInstallment decimal(28,4) NULL;
+IF COL_LENGTH(N'app.CustomerFinance',N'Advance') IS NULL ALTER TABLE app.CustomerFinance ADD Advance decimal(28,4) NULL;
 IF OBJECT_ID(N'app.FinanceRefreshRun',N'U') IS NULL
 CREATE TABLE app.FinanceRefreshRun(
     RunID bigint IDENTITY PRIMARY KEY,StartedAtUtc datetime2(3) NOT NULL,FinishedAtUtc datetime2(3) NULL,
@@ -655,6 +657,28 @@ WITH Ranked AS(
 )
 SELECT CompanyCode,CurrAccTypeCode,CurrAccCode,OfficeCode,FullName,BirthDate,IsSendAdvertSMS,
     CommunicationID,NormalizedPhone,CanSendAdvert,SourceUpdatedAt,SynchronizedAt FROM Ranked WHERE DuplicateRank=1;
+GO
+IF OBJECT_ID(N'dbo.vRetailCustomerBalance',N'V') IS NULL EXEC(N'CREATE VIEW dbo.vRetailCustomerBalance AS SELECT 1 AS Placeholder');
+GO
+-- Same balance contract as the supplied Nebim report. No company/office policy narrows this all-office snapshot.
+ALTER VIEW dbo.vRetailCustomerBalance AS
+WITH Balance AS(
+    SELECT r.CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,
+        SUM(CONVERT(decimal(28,4),r.RemainingAmount)) AS RemainingInstallment,CONVERT(decimal(28,4),0) AS Advance
+    FROM [__SOURCE__].dbo.RetailInstallments r
+    WHERE r.CurrAccTypeCode=4 AND r.DocumentDate<=CONVERT(date,GETDATE()) AND r.RemainingAmount>0
+    GROUP BY r.CurrAccCode
+    UNION ALL
+    SELECT c.CurrAccCode COLLATE DATABASE_DEFAULT,CONVERT(decimal(28,4),0),SUM(CONVERT(decimal(28,4),c.Loc_Balance))
+    FROM [__SOURCE__].dbo.CurrAccCredits c
+    WHERE c.CurrAccTypeCode=4 AND c.DocumentDate<=CONVERT(date,GETDATE())
+    GROUP BY c.CurrAccCode
+)
+SELECT b.CurrAccCode,SUM(b.RemainingInstallment) AS RemainingInstallment,SUM(b.Advance) AS Advance,
+    SUM(b.RemainingInstallment+b.Advance) AS Debt,CONVERT(int,1) AS Verified
+FROM Balance b
+WHERE EXISTS(SELECT 1 FROM [__SOURCE__].dbo.cdCurrAcc c WHERE c.CurrAccTypeCode=4 AND c.CurrAccCode COLLATE DATABASE_DEFAULT=b.CurrAccCode)
+GROUP BY b.CurrAccCode;
 GO
 IF OBJECT_ID(N'app.usp_RefreshFinance',N'P') IS NULL EXEC(N'CREATE PROCEDURE app.usp_RefreshFinance AS RETURN 0;');
 GO
@@ -725,18 +749,8 @@ BEGIN
                    CASE WHEN COUNT(DISTINCT CurrencyCode)=1 THEN MIN(CurrencyCode) END AS CurrencyCode
             FROM OverdueInstallments GROUP BY CurrAccCode
         ),
-        AccountCurrencyRows AS(
-            SELECT CurrAccBookID,CurrencyCode,COUNT_BIG(*) AS RowsCount,MIN(Debit) AS Debit,MIN(Credit) AS Credit
-            FROM dbo.trCurrAccBookCurrency GROUP BY CurrAccBookID,CurrencyCode
-        ), AccountBalances AS(
-            SELECT b.CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,
-                SUM(CONVERT(decimal(28,4),r.Debit-r.Credit)) AS Debt,
-                CASE WHEN MAX(CASE WHEN r.RowsCount=1 AND r.Debit IS NOT NULL AND r.Credit IS NOT NULL THEN 0 ELSE 1 END)>0
-                    OR COUNT(DISTINCT r.CurrencyCode)>1 THEN 0 ELSE 1 END AS Verified
-            FROM dbo.trCurrAccBook b JOIN app.Customer c ON c.CurrAccCode=b.CurrAccCode COLLATE DATABASE_DEFAULT AND c.IsPresent=1
-            LEFT JOIN AccountCurrencyRows r ON r.CurrAccBookID=b.CurrAccBookID AND r.CurrencyCode COLLATE DATABASE_DEFAULT=
-                COALESCE(NULLIF(c.CurrencyCode,N''),NULLIF(b.DocCurrencyCode COLLATE DATABASE_DEFAULT,N''),b.LocalCurrencyCode COLLATE DATABASE_DEFAULT)
-            WHERE b.CurrAccTypeCode=4 GROUP BY b.CurrAccCode
+        AccountBalances AS(
+            SELECT CurrAccCode,RemainingInstallment,Advance,Debt,Verified FROM dbo.vRetailCustomerBalance
         ), PaymentDates AS(
             SELECT h.CurrAccCode COLLATE DATABASE_DEFAULT AS CurrAccCode,MAX(h.DocumentDate) AS LastPaymentDate
             FROM dbo.trPaymentHeader h WHERE h.CurrAccTypeCode=4 AND h.IsCompleted=1
@@ -749,7 +763,8 @@ BEGIN
         SELECT c.CurrAccCode,CASE WHEN COALESCE(b.Verified,1)=1 THEN COALESCE(b.Debt,0) END AS Debt,
             CONVERT(bit,COALESCE(b.Verified,1)) AS BalanceVerified,p.LastPaymentDate,
             i.OldestDueDate,CASE WHEN i.CurrAccCode IS NULL THEN CONVERT(decimal(28,4),0) ELSE i.OverdueAmount END AS OverdueAmount,
-            i.CurrencyCode COLLATE DATABASE_DEFAULT AS OverdueCurrency,COALESCE(i.InstallmentCount,0) AS InstallmentCount
+            i.CurrencyCode COLLATE DATABASE_DEFAULT AS OverdueCurrency,COALESCE(i.InstallmentCount,0) AS InstallmentCount,
+            COALESCE(b.RemainingInstallment,0) AS RemainingInstallment,COALESCE(b.Advance,0) AS Advance
         INTO #Finance FROM app.Customer c LEFT JOIN AccountBalances b ON b.CurrAccCode=c.CurrAccCode
         LEFT JOIN OverdueSummary i ON i.CurrAccCode COLLATE DATABASE_DEFAULT=c.CurrAccCode
         LEFT JOIN PaymentDates p ON p.CurrAccCode=c.CurrAccCode WHERE c.IsPresent=1;
@@ -757,10 +772,11 @@ BEGIN
         BEGIN TRANSACTION;
         UPDATE t SET Debt=s.Debt,BalanceVerified=s.BalanceVerified,LastPaymentDate=s.LastPaymentDate,
             OldestDueDate=s.OldestDueDate,OverdueAmount=s.OverdueAmount,OverdueCurrency=s.OverdueCurrency,
-            InstallmentCount=s.InstallmentCount,RefreshedAtUtc=@now
+            InstallmentCount=s.InstallmentCount,RefreshedAtUtc=@now,RemainingInstallment=s.RemainingInstallment,Advance=s.Advance
         FROM app.CustomerFinance t JOIN #Finance s ON s.CurrAccCode=t.CurrAccCode;
-        INSERT app.CustomerFinance SELECT s.CurrAccCode,s.Debt,s.BalanceVerified,s.LastPaymentDate,s.OldestDueDate,
-            s.OverdueAmount,s.OverdueCurrency,s.InstallmentCount,@now FROM #Finance s
+        INSERT app.CustomerFinance(CurrAccCode,Debt,BalanceVerified,LastPaymentDate,OldestDueDate,OverdueAmount,OverdueCurrency,InstallmentCount,RefreshedAtUtc,RemainingInstallment,Advance)
+            SELECT s.CurrAccCode,s.Debt,s.BalanceVerified,s.LastPaymentDate,s.OldestDueDate,
+            s.OverdueAmount,s.OverdueCurrency,s.InstallmentCount,@now,s.RemainingInstallment,s.Advance FROM #Finance s
             WHERE NOT EXISTS(SELECT 1 FROM app.CustomerFinance t WHERE t.CurrAccCode=s.CurrAccCode);
         DELETE t FROM app.CustomerFinance t WHERE NOT EXISTS(SELECT 1 FROM #Finance s WHERE s.CurrAccCode=t.CurrAccCode);
         UPDATE app.FinanceRefreshRun SET Status=N'Succeeded',FinishedAtUtc=SYSUTCDATETIME(),CustomerCount=(SELECT COUNT(*) FROM #Finance) WHERE RunID=@run;

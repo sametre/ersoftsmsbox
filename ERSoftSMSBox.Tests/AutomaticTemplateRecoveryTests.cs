@@ -103,7 +103,7 @@ public class AutomaticTemplateRecoveryTests
         using(var restarted=Open(logs))Complete(restarted.CheckAutomaticRemindersAsync());
         Assert.That(handler.Requests,Has.Count.EqualTo(1));
         Assert.That(await File.ReadAllTextAsync(Path.Combine(directory,"automatic-sms-plans.json")),Is.EqualTo(invalidPlans));
-        await db.Execute($"UPDATE [{db.Source}].dbo.trCurrAccBookCurrency SET Credit=Debit;");
+        await db.Execute($"UPDATE [{db.Source}].dbo.RetailInstallments SET RemainingAmount=0;");
         Assert.That(await repository.ReadCurrentBalanceAsync(db.Settings,"C1",CancellationToken.None),Is.Zero);
         var freshLedger=new SmsLogStore(Path.Combine(directory,"zero-balance-log"));
         using(var zeroBalance=Open(freshLedger))Complete(zeroBalance.CheckAutomaticRemindersAsync());

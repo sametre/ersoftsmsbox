@@ -78,23 +78,14 @@ internal sealed partial class ErSoftRepository
         return await command.ExecuteScalarAsync(token) is int allowed&&allowed==1;
     }
 
-    internal async Task<decimal?> ReadCurrentBalanceAsync(DatabaseSettings settings,string customer,CancellationToken token)
+    internal async Task<decimal?> ReadCurrentBalanceAsync(DatabaseSettings settings,string customer,CancellationToken token,bool remainingInstallment=false)
     {
         await using var connection=await OpenAsync(settings,token);
-        using SqlCommand command=Command(connection,"""
-            WITH Amounts AS(
-                SELECT r.CurrAccBookID,r.CurrencyCode,COUNT_BIG(*) AS AmountRows,MIN(r.Debit) AS Debit,MIN(r.Credit) AS Credit
-                FROM dbo.trCurrAccBookCurrency r JOIN dbo.trCurrAccBook b ON b.CurrAccBookID=r.CurrAccBookID
-                WHERE b.CurrAccTypeCode=4 AND b.CurrAccCode=@Customer GROUP BY r.CurrAccBookID,r.CurrencyCode
-            )
-            SELECT CASE WHEN COUNT_BIG(*)=0 THEN CONVERT(decimal(28,4),0)
-                WHEN MAX(CASE WHEN a.AmountRows=1 AND a.Debit IS NOT NULL AND a.Credit IS NOT NULL THEN 0 ELSE 1 END)>0
-                    OR COUNT(DISTINCT a.CurrencyCode)>1 THEN NULL
-                ELSE SUM(CONVERT(decimal(28,4),a.Debit-a.Credit)) END
-            FROM dbo.trCurrAccBook b JOIN app.Customer c ON c.CurrAccCode=b.CurrAccCode COLLATE DATABASE_DEFAULT AND c.IsPresent=1
-            LEFT JOIN Amounts a ON a.CurrAccBookID=b.CurrAccBookID AND a.CurrencyCode COLLATE DATABASE_DEFAULT=
-                COALESCE(NULLIF(c.CurrencyCode,N''),NULLIF(b.DocCurrencyCode COLLATE DATABASE_DEFAULT,N''),b.LocalCurrencyCode COLLATE DATABASE_DEFAULT)
-            WHERE b.CurrAccTypeCode=4 AND b.CurrAccCode=@Customer;
+        string column=remainingInstallment ? "RemainingInstallment" : "Debt";
+        using SqlCommand command=Command(connection,$"""
+            SELECT COALESCE(b.{column},CONVERT(decimal(28,4),0))
+            FROM app.Customer c LEFT JOIN dbo.vRetailCustomerBalance b ON b.CurrAccCode=c.CurrAccCode
+            WHERE c.IsPresent=1 AND c.CurrAccCode=@Customer;
             """);
         command.Parameters.Add("@Customer",SqlDbType.NVarChar,30).Value=customer;
         object? result=await command.ExecuteScalarAsync(token);return result is null or DBNull?null:Convert.ToDecimal(result);

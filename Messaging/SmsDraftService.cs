@@ -173,7 +173,7 @@ public static class SmsDraftService
         "{AdSoyad}" => recipient.FullName,
         "{CariKodu}" => recipient.CustomerCode,
         "{Ofis}" => recipient.OfficeDescription,
-        "{Borc}" => (recipient.UseOverdueAmount ? RequireOverdueAmount(recipient) : recipient.BalanceVerified ? recipient.Debt
+        "{Borc}" => (recipient.UseOverdueAmount ? RequireOverdueAmount(recipient) : recipient.BalanceVerified ? Math.Max(0,recipient.RemainingInstallment ?? recipient.Debt)
             : throw new ArgumentException("Cari bakiye henüz güncel olarak doğrulanmadı. Veri yenilemesini bekleyin.")).ToString("N2", TurkishCulture),
         "{GecikenTaksitTutari}" => RequireOverdueAmount(recipient).ToString("N2", TurkishCulture),
         "{GecikenTaksitSayisi}" when recipient.OverdueAmount > 0 => recipient.OverdueInstallmentCount.ToString(TurkishCulture),

@@ -73,6 +73,11 @@ public sealed class ReminderSettingsStore
             ReminderSettings settings = await JsonSerializer.DeserializeAsync<ReminderSettings>(stream,
                 cancellationToken: cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidDataException(IntegrationText.Get("ReminderSettingsInvalid"));
+            // Older files stored only the interval and hours. Absence of the switch is not an explicit opt-out.
+            stream.Position = 0;
+            using JsonDocument saved = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (!saved.RootElement.TryGetProperty(nameof(ReminderSettings.Enabled), out _))
+                settings = settings with { Enabled = settings.DueRemindersEnabled };
             Validate(settings);
 
             return settings;

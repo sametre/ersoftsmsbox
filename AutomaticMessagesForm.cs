@@ -8,7 +8,8 @@ internal sealed class AutomaticMessagesForm : XtraForm
 {
     private readonly ReminderSettingsStore store;
     private readonly OfficeOption[] offices;
-    private readonly CheckBox enabled = new() { Name = "automationEnabled", Text = "Otomatik mesajlar açık", AutoSize = true };
+    private readonly CheckBox enabled = new() { Name = "automationEnabled", Text = "Taksit, doğum günü ve kampanya otomasyonu açık", AutoSize = true };
+    private readonly CheckBox periodic = new() { Name = "automationPeriodic", Text = "Kaydedilmiş özel ve seçili müşteri planlarını çalıştır", AutoSize = true };
     private readonly CheckBox due = new() { Name = "automationDue", Text = "Geciken taksitler: her gün bir hatırlatma", AutoSize = true };
     private readonly CheckBox legal = new() { Name = "automationLegal", Text = "Avukat takibindeki geciken taksitleri dahil et", AutoSize = true };
     private readonly CheckBox execution = new() { Name = "automationExecution", Text = "İcra takibindeki geciken taksitleri dahil et", AutoSize = true };
@@ -23,6 +24,7 @@ internal sealed class AutomaticMessagesForm : XtraForm
     internal bool HasUnsavedChanges { get; private set; }
     internal event EventHandler? SettingsSaved;
     internal event EventHandler? EditTemplates;
+    internal event EventHandler? CheckRequested;
 
     internal AutomaticMessagesForm(ReminderSettingsStore store, OfficeOption[] offices)
     {
@@ -40,7 +42,7 @@ internal sealed class AutomaticMessagesForm : XtraForm
         void Add(Control control) { control.Anchor = AnchorStyles.Left | AnchorStyles.Right; control.Margin = new Padding(4, 5, 4, 5); root.Controls.Add(control); }
         void Label(string text) => Add(new Label { Text = text, AutoSize = true, MaximumSize = new Size(740, 0) });
         Label("Servis sürekli kontrol eder. Tüm otomatik SMS'ler yalnızca 09:00–21:00 arasında (Türkiye saati) gönderilir. Merkez ofis hariç mevcut ve yeni tüm ofisler kapsamdadır.");
-        Add(enabled); Add(due); Add(legal); Add(execution); Add(payment); Add(birthday); Add(campaign);
+        Add(enabled); Add(due); Add(legal); Add(execution); Add(periodic); Add(payment); Add(birthday); Add(campaign);
         Label("Kampanya: yalnızca bakiyesi 0, gecikmiş taksiti olmayan, ödeme kaydı bulunan ve normal takip durumu doğrulanan müşteriler. Diğer otomatik bildirimlerde kayıtlı gecikmiş bakiye koşulu korunur.");
         Label("Gönderim yapılmayacak merkez ofisleri işaretleyin. Adında MERKEZ geçen ofisler otomatik olarak hariç tutulur.");
         Add(central);
@@ -51,10 +53,17 @@ internal sealed class AutomaticMessagesForm : XtraForm
         Add(templates);
         Label("Aynı ödeme için tekrar teşekkür gönderilmez. Saat dışında gelen ödemeler sonraki gönderim penceresinde işlenir. Pencere kapatılsa da servis arka planda çalışır.");
         Label("Bilgisayar açık, Windows oturumu ve internet/veritabanı bağlantısı kullanılabilir olmalıdır. Windows açılışında başlatma ve program durursa yeniden açma etkinleştirilir.");
-        Add(save); Add(status);
+        Add(save);
+        Button checkNow = new() { Name = "automationCheckNow", Text = "Şimdi kontrol et", AutoSize = true };
+        checkNow.Click += (_, _) =>
+        {
+            if (loading || HasUnsavedChanges) { SetStatus("Önce seçimlerinizi Kaydet ve uygula ile kaydedin."); return; }
+            CheckRequested?.Invoke(this, EventArgs.Empty);
+        };
+        Add(checkNow); Add(status);
         Controls.Add(root);
         save.Click += async (_, _) => await SaveAsync();
-        foreach (CheckBox choice in new[] { enabled, due, legal, execution, payment, birthday, campaign })
+        foreach (CheckBox choice in new[] { enabled, due, legal, execution, periodic, payment, birthday, campaign })
             choice.CheckedChanged += (_, _) => { if (!loading) HasUnsavedChanges = true; };
         central.ItemCheck += (_, _) => { if (!loading) HasUnsavedChanges = true; };
         campaignText.TextChanged += (_, _) => { if (!loading) HasUnsavedChanges = true; };
@@ -72,7 +81,8 @@ internal sealed class AutomaticMessagesForm : XtraForm
         {
             ReminderSettings settings = await store.LoadAsync();
             if (IsDisposed) return;
-            enabled.Checked = settings.Enabled || settings.PaymentThanksEnabled;
+            enabled.Checked = settings.Enabled;
+            periodic.Checked = settings.PeriodicPlansEnabled;
             due.Checked = settings.DueRemindersEnabled;
             legal.Checked = settings.IncludeLegal; execution.Checked = settings.IncludeExecution;
             payment.Checked = settings.PaymentThanksEnabled; birthday.Checked = settings.BirthdayEnabled;
@@ -92,12 +102,12 @@ internal sealed class AutomaticMessagesForm : XtraForm
         try
         {
             string[] codes = central.CheckedItems.Cast<OfficeOption>().Select(office => office.Code).ToArray();
-            if (enabled.Checked && codes.Length == 0) throw new ArgumentException("Gönderimden önce merkez ofisi işaretleyin. Ofisler yüklenmediyse veritabanına bağlanıp bu pencereyi yeniden açın.");
+            if ((enabled.Checked || payment.Checked) && codes.Length == 0) throw new ArgumentException("Gönderimden önce merkez ofisi işaretleyin. Ofisler yüklenmediyse veritabanına bağlanıp bu pencereyi yeniden açın.");
             SmsDraftService.ValidateTemplate(campaignText.Text);
             await store.UpdateAsync(current => current with { OfficeAutomationPolicy = true, ContinuousActivationVersion = 33,
                 OnlyOverdueBalances=true,
-                CentralOfficeCodes = codes, Enabled = enabled.Checked, DueRemindersEnabled = due.Checked,
-                IncludeLegal = legal.Checked, IncludeExecution = execution.Checked, PaymentThanksEnabled = enabled.Checked && payment.Checked,
+                CentralOfficeCodes = codes, Enabled = enabled.Checked, DueRemindersEnabled = due.Checked, PeriodicPlansEnabled = periodic.Checked,
+                IncludeLegal = legal.Checked, IncludeExecution = execution.Checked, PaymentThanksEnabled = payment.Checked,
                 BirthdayEnabled = birthday.Checked, TuesdayCampaignEnabled = campaign.Checked, TuesdayCampaignTemplate = campaignText.Text,
                 StartTime = new(9, 0), EndTime = new(21, 0) });
             HasUnsavedChanges = false;

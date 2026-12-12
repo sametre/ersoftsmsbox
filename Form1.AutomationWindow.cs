@@ -31,6 +31,7 @@ public partial class Form1
             if (ConnectDatabaseOnStartup) await ConfigureContinuousRunAsync();
         };
         automationWindow.EditTemplates += (_, _) => { ShowModule("Templates"); Activate(); };
+        automationWindow.CheckRequested += async (_, _) => await CheckAutomaticRemindersAsync();
         automationWindow.SetStatus(reminderStatus);
         automationWindow.Show(this);
     }

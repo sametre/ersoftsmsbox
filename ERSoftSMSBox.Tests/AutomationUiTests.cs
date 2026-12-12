@@ -14,6 +14,33 @@ namespace ERSoftSMSBox.Tests;
 [TestFixture, Apartment(ApartmentState.STA), NonParallelizable]
 public class AutomationUiTests
 {
+    [Test]
+    public void PaymentOnlyModeDoesNotDisplayTheOtherAutomationAsEnabledAndPreservesIndependentSwitches()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationWindow", Guid.NewGuid().ToString("N"));
+        var store = new ReminderSettingsStore(Path.Combine(directory, "settings.json"));
+        store.SaveAsync(new() { Enabled = false, PaymentThanksEnabled = true, PeriodicPlansEnabled = false,
+            CentralOfficeCodes = ["HQ"] }).GetAwaiter().GetResult();
+        using AutomaticMessagesForm dialog = new(store, [new OfficeOption("HQ", "Merkez")]);
+        int checks = 0;
+        dialog.CheckRequested += (_, _) => checks++;
+        dialog.Show();
+        Wait(() => Find<Button>(dialog, "automationSave").Enabled);
+        Assert.That(Find<CheckBox>(dialog, "automationEnabled").Checked, Is.False);
+        Assert.That(Find<CheckBox>(dialog, "automationPeriodic").Checked, Is.False);
+        Assert.That(Find<CheckBox>(dialog, "automationPayment").Checked, Is.True);
+        Find<Button>(dialog, "automationCheckNow").PerformClick();
+        Assert.That(checks, Is.EqualTo(1));
+        Find<CheckBox>(dialog, "automationPeriodic").Checked = true;
+        Find<Button>(dialog, "automationCheckNow").PerformClick();
+        Assert.That(checks, Is.EqualTo(1));
+        Find<Button>(dialog, "automationSave").PerformClick();
+        Wait(() => Find<Button>(dialog, "automationSave").Enabled);
+        ReminderSettings saved = store.LoadAsync().GetAwaiter().GetResult();
+        Assert.That(saved.Enabled, Is.False);
+        Assert.That(saved.PaymentThanksEnabled && saved.PeriodicPlansEnabled, Is.True);
+    }
+
     private static T Find<T>(Control root, string name) where T : Control => (T)root.Controls.Find(name, true).Single();
     private static void Wait(Func<bool> completed)
     {

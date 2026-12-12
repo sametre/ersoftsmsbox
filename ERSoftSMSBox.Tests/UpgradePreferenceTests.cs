@@ -8,6 +8,29 @@ namespace ERSoftSMSBox.Tests;
 public class UpgradePreferenceTests
 {
     [Test]
+    public async Task LegacyHoursOnlySettingsEnableDueRemindersWithoutRewritingUserPreferences()
+    {
+        string path = Path.Combine(NewDirectory(), "settings.json");
+        string original = """{"RepeatDays":3,"StartTime":"10:59:00","EndTime":"18:00:00","ExtraSetting":"keep"}""";
+        await File.WriteAllTextAsync(path, original);
+        var store = new ReminderSettingsStore(path);
+        var loaded = await store.EnableContinuousOnUpgradeAsync();
+        Assert.That(loaded.Enabled && loaded.DueRemindersEnabled, Is.True);
+        Assert.That(loaded.RepeatDays, Is.EqualTo(3));
+        Assert.That(loaded.StartTime, Is.EqualTo(new TimeOnly(10,59)));
+        Assert.That(loaded.EndTime, Is.EqualTo(new TimeOnly(18,0)));
+        Assert.That(await File.ReadAllTextAsync(path), Is.EqualTo(original));
+    }
+
+    [Test]
+    public async Task MissingMasterSwitchDoesNotOverrideAnExplicitDueOptOut()
+    {
+        string path = Path.Combine(NewDirectory(), "settings.json");
+        await File.WriteAllTextAsync(path, """{"DueRemindersEnabled":false,"PaymentThanksEnabled":false}""");
+        Assert.That((await new ReminderSettingsStore(path).LoadAsync()).Enabled, Is.False);
+    }
+
+    [Test]
     public async Task StartupOfNewVersionPreservesOldSettingsByteForByte()
     {
         string directory = NewDirectory(); string path = Path.Combine(directory, "reminder-settings.json");

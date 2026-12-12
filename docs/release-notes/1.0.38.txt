@@ -1,0 +1,5 @@
+Eski sürümlerden kalan, yalnızca saat ve tekrar aralığı içeren otomatik SMS ayarları artık otomatik gönderimi yanlışlıkla kapalı kabul etmez. Kayıtlı saatler, gün aralığı, şablonlar ve açıkça kapatılmış seçimler korunur; ayar dosyası açılışta yeniden yazılmaz.
+Otomatik Mesajlar penceresinde taksit/doğum günü/kampanya anahtarı gerçek durumunu gösterir. Ödeme teşekkürü ayrı yönetilir; özel ve seçili müşteri planlarının etkinliği ayrıca görülebilir ve kaydedilebilir.
+Şimdi kontrol et düğmesi kaydedilmiş ayarlarla otomatik kontrolü hemen çalıştırır. Kaydedilmemiş seçimler sessizce uygulanmaz.
+Otomatik gönderimde servis hatası yalnızca başarısız sayısı olarak kalmaz; Netgsm'in açıklaması çalışma sonucuna eklenir. Yeni kontrol turu önceki gönderim sonucunu genel bir bekleme mesajıyla silmez. Çalışacak plan bulunmadığında kapalı özellikler ve gönderim saatleri açıkça belirtilir.
+Netgsm bağlantısı ve token yenilemesi kontrol edildi. Mükerrer gönderim koruması, bakiye/taksit doğrulaması ve belirsiz SMS sonuçlarının otomatik tekrar gönderilmemesi korunur.

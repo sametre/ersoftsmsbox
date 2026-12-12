@@ -157,6 +157,7 @@ public partial class Form1
                 await reminderRuns.SaveAsync(run);
                 ran = true;
                 SmsSendService sender = new(apiSettingsProvider, apiSettingsHttpClient, smsLogStore) { Clock = AutomaticClock };
+                string serviceIssue = "";
                 foreach (SmsOutgoing[] batch in prepared.Messages.Chunk(AutomaticBatchSize))
                 {
                     if (token.IsCancellationRequested || connectedDatabase != database || apiTestInProgress || !AutomaticSmsPlanner.InWindow(plan, AutomaticClock())) break;
@@ -168,6 +169,7 @@ public partial class Form1
                     run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
                         Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent,
                         AttemptsTracked=true,AttemptIds=[..run.AttemptIds,..summary.Entries.Select(e=>e.Id)] };
+                    serviceIssue = AutomaticServiceIssue(summary, serviceIssue);
                     await reminderRuns.SaveAsync(run);
                     if (summary.LogFailed) throw new IOException(GetText("SmsLogWriteFailed"));
                     if(paymentFeature is not null&&!token.IsCancellationRequested&&connectedDatabase==database)
@@ -176,7 +178,7 @@ public partial class Form1
                 int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown - run.NotSent);
                 run = run with { Finished = AutomaticClock(),
                     Status = GetText(remaining > 0 || token.IsCancellationRequested ? "ReminderRunStopped" : "ReminderRunFinished"),
-                    Detail = IntegrationText.Format("ReminderRunSummary", run.Sent, run.Failed, run.Unknown, run.NotSent, remaining) + " · " + prepared.Detail };
+                    Detail = IntegrationText.Format("ReminderRunSummary", run.Sent, run.Failed, run.Unknown, run.NotSent, remaining) + " · " + prepared.Detail + serviceIssue };
                 await reminderRuns.SaveAsync(run);
                 SetReminderStatus($"{plan.Name} · {run.Finished:dd.MM.yyyy HH:mm:ss} · {window} · {run.Detail}");
             }

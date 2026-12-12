@@ -110,7 +110,8 @@ public partial class Form1
                 SetReminderStatus(GetText("ReminderDisabled"));
                 return;
             }
-            SetReminderStatus(IntegrationText.Format("ReminderWaiting", window, settings.RepeatDays));
+            if (reminderStatus.Length == 0)
+                SetReminderStatus(IntegrationText.Format("ReminderWaiting", window, settings.RepeatDays));
             DatabaseSettings? database = connectedDatabase;
             if (database is null)
             {
@@ -151,7 +152,16 @@ public partial class Form1
             IReadOnlyDictionary<string, TemplateSchedule> schedules = await templateScheduleStore.LoadAsync(cancellation.Token);
             bool dueReady = (settings.DueRemindersEnabled || ReminderPlanner.HasDatedDueTemplate(schedules))
                 && ReminderPlanner.InWindow(settings, AutomaticClock());
-            if (!dueReady && ready.Length == 0) return;
+            if (!dueReady && ready.Length == 0)
+            {
+                string reason = !settings.Enabled
+                    ? "Taksit, doğum günü ve kampanya otomasyonu kapalı. Otomatik Mesajlar penceresinden açabilirsiniz."
+                    : !settings.DueRemindersEnabled && !ReminderPlanner.HasDatedDueTemplate(schedules)
+                        ? "Taksit hatırlatması kapalı; şu anda çalışacak kayıtlı plan yok. Özel planlar: " + (settings.PeriodicPlansEnabled ? "açık." : "kapalı.")
+                        : $"Taksit gönderimi kayıtlı saat aralığını bekliyor: {window}.";
+                SetReminderStatus(reason + (settings.PaymentThanksEnabled ? " Ödeme teşekkürü ayrı olarak kontrol edilir." : ""));
+                return;
+            }
             try { runLock = reminderRuns.Lock(); }
             catch (IOException) { SetReminderStatus(GetText("ReminderOtherInstance")); return; }
             // Share the UI send gate with manual sends before the first network await.
@@ -179,6 +189,7 @@ public partial class Form1
                 Excluded = prepared.Scanned - outgoing.Count, Detail = prepared.Detail };
             await reminderRuns.SaveAsync(run);
             SmsSendService automaticSender = new(apiSettingsProvider, apiSettingsHttpClient, smsLogStore) { Clock = AutomaticClock };
+            string serviceIssue = "";
             foreach (SmsOutgoing[] batch in outgoing.Chunk(AutomaticBatchSize))
             {
                 if (cancellation.IsCancellationRequested || connectedDatabase != database || apiTestInProgress
@@ -191,6 +202,7 @@ public partial class Form1
                 run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
                     Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent,
                     AttemptsTracked=true,AttemptIds=[..run.AttemptIds,..summary.Entries.Select(e=>e.Id)] };
+                serviceIssue = AutomaticServiceIssue(summary, serviceIssue);
                 await reminderRuns.SaveAsync(run);
                 if (summary.LogFailed) throw new IOException(GetText("SmsLogWriteFailed"));
                 if(paymentFeature is not null&&!cancellation.IsCancellationRequested&&connectedDatabase==database)
@@ -200,7 +212,7 @@ public partial class Form1
             run = run with { Finished = AutomaticClock(),
                 Status = GetText(remaining > 0 || cancellation.IsCancellationRequested ? "ReminderRunStopped" : "ReminderRunFinished"),
                 Detail = IntegrationText.Format("ReminderRunSummary", run.Sent, run.Failed, run.Unknown, run.NotSent, remaining)
-                    + " · " + prepared.Detail };
+                    + " · " + prepared.Detail + serviceIssue };
             await reminderRuns.SaveAsync(run);
             SetReminderStatus($"{run.Finished:dd.MM.yyyy HH:mm:ss} · {window} · {run.Detail}");
         }
@@ -266,5 +278,12 @@ public partial class Form1
         if(!IsDisposed && applicationSettingsPanel.Visible)settingsStatus.Text=text;
         if (!IsDisposed) deliveryAutomaticStatus.Text = text;
         if (automationWindow is { IsDisposed: false }) automationWindow.SetStatus(text);
+    }
+
+    private static string AutomaticServiceIssue(SmsSendSummary summary, string previous)
+    {
+        if (previous.Length > 0) return previous;
+        SmsLogEntry? issue = summary.Entries.FirstOrDefault(entry => entry.Status is SmsLogStatus.Failed or SmsLogStatus.Unknown);
+        return issue is null ? "" : " · Servis sonucu: " + issue.Detail;
     }
 }

@@ -11,6 +11,55 @@ namespace ERSoftSMSBox.Tests;
 [TestFixture, Apartment(ApartmentState.STA), NonParallelizable]
 public class AutomaticSchedulerTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RejectedAutomaticDueAndCustomPlansPersistTheNetgsmError(bool customPlan)
+    {
+        Complete(Settings.SaveAsync(new() { Enabled = true, PaymentThanksEnabled = false,
+            DueRemindersEnabled = !customPlan, StartTime = new(9,0), EndTime = new(21,0) }));
+        if (customPlan) Complete(Plans.SaveAsync([Plan() with { Balance = SmsBalanceFilter.Positive,
+            CategoryKey = "Overdue" }]));
+        NetGsmProvider provider = new(directory);
+        Complete(provider.SaveAsync(new(true, NetGsmSettings.ApiUrl, "test-key", "EvDunyasi"), default));
+        using CampaignToolsTests.Handler netgsmHandler = new() { RejectCampaign = true };
+        using Form1 form = new(provider, new HttpClient(netgsmHandler), Log);
+        form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory, "templates.json")), new CustomTemplateStore(Path.Combine(directory, "custom.json")));
+        form.UseAutomaticDatabase(Database);
+        form.AutomaticClock = () => Now;
+        SmsRecipient due = Customer("A",500,"01","05321234567") with { DueDate = Now.AddDays(-3), DaysOverdue = 3 };
+        form.AutomaticCustomerReader = (_, _, _) => Task.FromResult(new Page<SmsRecipient>([due],false));
+        form.Show(); Check(form);
+        var runs = new ReminderRunStore(directory).ReadAsync(null,null,default);
+        Complete(runs);
+        Assert.That(runs.Result.Single().Failed, Is.EqualTo(1));
+        Assert.That(runs.Result.Single().Detail, Does.Contain("Netgsm").And.Contain("İYS marka"));
+    }
+
+    [Test]
+    public void LegacySavedHoursRunAutomaticDueThroughNetgsmAndDoNotRepeat()
+    {
+        Directory.CreateDirectory(directory);
+        string original = """{"RepeatDays":3,"StartTime":"09:00:00","EndTime":"21:00:00","PaymentThanksEnabled":false}""";
+        File.WriteAllText(Path.Combine(directory, "reminder-settings.json"), original);
+        NetGsmProvider provider = new(directory);
+        Complete(provider.SaveAsync(new(true, NetGsmSettings.ApiUrl, "test-key", "EvDunyasi"), default));
+        using CampaignToolsTests.Handler netgsmHandler = new();
+        using Form1 form = new(provider, new HttpClient(netgsmHandler), Log);
+        form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory, "templates.json")), new CustomTemplateStore(Path.Combine(directory, "custom.json")));
+        form.UseAutomaticDatabase(Database);
+        form.AutomaticClock = () => Now;
+        SmsRecipient due = Customer("A",500,"01","05321234567") with { DueDate = Now.AddDays(-3), DaysOverdue = 3 };
+        form.AutomaticCustomerReader = (_, _, _) => Task.FromResult(new Page<SmsRecipient>([due],false));
+        form.Show();
+        Check(form); Check(form);
+        Assert.That(netgsmHandler.Messages, Has.Count.EqualTo(1));
+        SmsLogEntry entry = Log.ReadAsync(null,null).GetAwaiter().GetResult().Entries.Single();
+        Assert.That(entry.Status, Is.EqualTo(SmsLogStatus.Sent));
+        Assert.That(entry.Source, Is.EqualTo("AutomaticDue"));
+        Assert.That(entry.Provider, Is.EqualTo("Netgsm — Ev Dünyası"));
+        Assert.That(File.ReadAllText(Path.Combine(directory,"reminder-settings.json")), Is.EqualTo(original));
+    }
+
     private static readonly DateTime Now = new(2026, 12, 5, 19, 0, 0);
     private static readonly DatabaseSettings Database = new("test-server", "test-db");
     private string directory = "";

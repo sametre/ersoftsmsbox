@@ -13,6 +13,7 @@ internal sealed class NetGsmDeliverySync(NetGsmProvider provider,HttpClient http
         var candidates=history.Entries.Where(entry=>entry.IsNetGsmSms&&entry.ProviderMessageId.Length>0
             &&NetGsmClient.ReadMessageId("ID: "+entry.ProviderMessageId).Length>0
             &&entry.Status is SmsLogStatus.Sent or SmsLogStatus.Unknown
+            &&(!entry.DeliveryCheckedAt.HasValue||entry.DeliveryCheckedAt<=now.AddMinutes(-1))
             &&entry.DeliveryState is not (SmsDeliveryState.Delivered or SmsDeliveryState.NotDelivered))
             .OrderBy(entry=>entry.DeliveryCheckedAt??DateTime.MinValue).ThenByDescending(entry=>entry.Time).ToArray();
         int batches=0,changed=0;
@@ -28,6 +29,8 @@ internal sealed class NetGsmDeliverySync(NetGsmProvider provider,HttpClient http
             {
                 var result=await provider.CreateClient(http).ReadReportPageAsync(settings,jobs,day.Key,page,token).ConfigureAwait(false);
                 reports.AddRange(result.Reports);
+                if(entries.All(entry=>reports.Any(report=>report.JobId==entry.ProviderMessageId&&report.Phone==SmsDraftService.NormalizePhone(entry.Phone))))
+                {complete=true;break;}
                 if(result.Count<100){complete=true;break;}
             }
             if(!complete)throw new InvalidDataException("Netgsm rapor sayfası sınırına ulaşıldı; tamamlanmamış sonuçlar uygulanmadı.");

@@ -251,11 +251,11 @@ public class FastDataAndPaymentQueueTests
         }
         using (Form1 night = Open(DateTime.Today.AddHours(21))) Complete(night.CheckAutomaticRemindersAsync());
         Assert.That(handler.Requests, Is.Empty);
-        using (Form1 morning = Open(DateTime.Today.AddDays(1).AddHours(9))) Complete(morning.CheckAutomaticRemindersAsync());
+        using (Form1 morning = Open(DateTime.Today.AddDays(1).AddHours(10))) Complete(morning.CheckAutomaticRemindersAsync());
         Assert.That(handler.Requests, Has.Count.EqualTo(1));
         Assert.That(await db.Scalar("SELECT COUNT(*) FROM app.PaymentNotification WHERE Status=N'Sent'"), Is.EqualTo(1));
         Assert.That(await db.Scalar("SELECT COUNT(*) FROM app.PaymentNotification WHERE Status=N'Ignored'"), Is.EqualTo(1));
-        using (Form1 restarted = Open(DateTime.Today.AddDays(1).AddHours(9))) Complete(restarted.CheckAutomaticRemindersAsync());
+        using (Form1 restarted = Open(DateTime.Today.AddDays(1).AddHours(10))) Complete(restarted.CheckAutomaticRemindersAsync());
         Assert.That(handler.Requests, Has.Count.EqualTo(1));
         Assert.That((await logs.ReadAsync(null, null)).Entries.Single(e => e.Status == SmsLogStatus.Sent).OfficeCode, Is.EqualTo("01"));
     }

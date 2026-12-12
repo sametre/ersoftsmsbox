@@ -6,6 +6,16 @@ namespace ERSoftSMSBox.Tests;
 [TestFixture]
 public class OfficeAutomationPolicyTests
 {
+    [Test]
+    public void SavedWindowIsHonoredEvenWhenAnOlderVersionDidNotStoreACustomWindowFlag()
+    {
+        ReminderSettings settings=new(){OfficeAutomationPolicy=true,StartTime=new(11,15),EndTime=new(16,45)};
+        Assert.That(OfficeAutomationPolicy.Window(settings),Is.EqualTo((new TimeOnly(11,15),new TimeOnly(16,45))));
+        Assert.That(OfficeAutomationPolicy.InWindow(settings,new DateTime(2026,12,12,10,0,0)),Is.False);
+        Assert.That(OfficeAutomationPolicy.InWindow(settings,new DateTime(2026,12,12,11,15,0)),Is.True);
+        Assert.That(OfficeAutomationPolicy.InWindow(settings,new DateTime(2026,12,12,16,45,0)),Is.False);
+    }
+
     private static readonly DateTime Tuesday = new(2026, 12, 8, 9, 0, 0);
     private static SmsRecipient Customer(string office = "01", string description = "Mağaza")
         => new("A", "Ali", office, description, "05321234567", 500, Tuesday.AddDays(-5), 5,

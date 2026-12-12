@@ -305,8 +305,10 @@ public class AutomaticSchedulerTests
             form.AutomaticClock = () => Now.Date.AddHours(8).AddMinutes(59); Check(form);
             Assert.That(handler.Requests, Is.Empty);
             form.AutomaticClock = () => Now.Date.AddHours(9); Check(form);
+            Assert.That(handler.Requests,Is.Empty,"the saved 10:00 start must not be replaced by 09:00");
+            form.AutomaticClock = () => Now.Date.AddHours(10); Check(form);
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
-            form.AutomaticClock = () => Now.Date.AddHours(21); Check(form);
+            form.AutomaticClock = () => Now.Date.AddHours(18); Check(form);
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
         }
         using (Form1 form = Form(() => rows)) Check(form);

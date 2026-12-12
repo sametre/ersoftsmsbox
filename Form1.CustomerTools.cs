@@ -127,7 +127,7 @@ public partial class Form1
         MessageTemplateStore.ValidateForCategory(category, template);
         if (schedule)
         {
-            DateTime? when = PromptCustomerSchedule(eligible.Length, category.Name);
+            DateTime? when = PromptCustomerSchedule(eligible.Length, category.Name, OfficeAutomationPolicy.Window(await reminderStore.LoadAsync()));
             if (when is null) return;
             await SaveSelectedCustomerPlanAsync(eligible, categoryKey, template, when.Value);
             tabStatus[key].Text = $"{eligible.Length:n0} müşteri için {when:dd.MM.yyyy HH:mm} tarihinde tek seferlik gönderim planlandı. Kapsam dışı: {excluded:n0}. Program açık ve veritabanı bağlı olmalıdır.";
@@ -147,11 +147,11 @@ public partial class Form1
                 && (categoryKey != "ExecutionOverdue" || customer.CaseInfoVerified && customer.ExecutionFollowUp)
                 && (categoryKey != "LegalOverdue" || customer.CaseInfoVerified && customer.LegalFollowUp);
 
-    private DateTime? PromptCustomerSchedule(int count, string name)
+    private DateTime? PromptCustomerSchedule(int count, string name, (TimeOnly Start, TimeOnly End) window)
     {
         DateTime earliest = AutomaticClock().AddMinutes(5);
-        if (earliest.Hour >= 21) earliest = earliest.Date.AddDays(1).AddHours(10);
-        if (earliest.Hour < 9) earliest = earliest.Date.AddHours(10);
+        if (TimeOnly.FromDateTime(earliest) >= window.End) earliest = earliest.Date.AddDays(1).Add(window.Start.ToTimeSpan());
+        if (TimeOnly.FromDateTime(earliest) < window.Start) earliest = earliest.Date.Add(window.Start.ToTimeSpan());
         if (CustomerSchedulePromptOverride is { } prompt) return prompt(earliest);
         using Form dialog = new() { Name = "customerScheduleDialog", Text = "Otomatik gönderim planla", Size = new Size(470, 240),
             FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false };
@@ -160,7 +160,7 @@ public partial class Form1
         DateTimePicker picker = new() { Name = "customerScheduleAt", Format = DateTimePickerFormat.Custom,
             CustomFormat = "dd.MM.yyyy HH:mm", Value = earliest, Width = 240 };
         fields.Controls.Add(picker);
-        fields.Controls.Add(new Label { AutoSize = true, Text = "Türkiye saati · 09:00–21:00 · Gönderirken koşullar tekrar kontrol edilir." });
+        fields.Controls.Add(new Label { AutoSize = true, Text = $"Türkiye saati · {window.Start:HH:mm}–{window.End:HH:mm} · Gönderirken koşullar tekrar kontrol edilir." });
         Button save = new() { Text = "Planı kaydet", AutoSize = true, DialogResult = DialogResult.OK };
         fields.Controls.Add(save); dialog.Controls.Add(fields); dialog.AcceptButton = save;
         return dialog.ShowDialog(this) == DialogResult.OK ? picker.Value : null;
@@ -169,14 +169,16 @@ public partial class Form1
     internal async Task SaveSelectedCustomerPlanAsync(IReadOnlyList<SmsRecipient> recipients, string category, string template, DateTime when)
     {
         if (connectedDatabase is not { } database) throw new InvalidOperationException(GetText("OfficeConnectFirst"));
-        if (when <= AutomaticClock() || when.Hour < 9 || when.Hour >= 21) throw new ArgumentException("İleri bir tarih ve 09:00–21:00 arasında saat seçin.");
+        (TimeOnly start, TimeOnly end) = OfficeAutomationPolicy.Window(await reminderStore.LoadAsync());
+        TimeOnly at = TimeOnly.FromDateTime(when);
+        if (when <= AutomaticClock() || at < start || at >= end) throw new ArgumentException($"İleri bir tarih ve {start:HH:mm}–{end:HH:mm} arasında saat seçin.");
         if (recipients.Count == 0 || recipients.Any(customer => !MatchesCustomerAction(customer, category)))
             throw new ArgumentException("Otomatik plan için uygun müşterileri seçin.");
         AutomaticSmsPlan plan = new() { Name = $"{MessageCategory.Find(category).Name} · {when:dd.MM HH:mm}",
             DatabaseScope = AutomationDatabaseScope(database), CategoryKey = category, Template = template,
             Recipients = recipients.Select(customer => new SmsCustomerKey(customer.OfficeCode, customer.CustomerCode)).Distinct().ToArray(),
             AllOffices = true, Balance = category == "Campaign" ? SmsBalanceFilter.Zero : SmsBalanceFilter.Positive,
-            ScheduledAt = when, SendOnce = true, RepeatDays = 1, StartTime = new(9, 0), EndTime = new(21, 0) };
+            ScheduledAt = when, SendOnce = true, RepeatDays = 1, StartTime = start, EndTime = end };
         plan.Validate();
         IReadOnlyList<AutomaticSmsPlan> plans = await automaticPlanStore.LoadAsync();
         await automaticPlanStore.SaveAsync([..plans, plan]);

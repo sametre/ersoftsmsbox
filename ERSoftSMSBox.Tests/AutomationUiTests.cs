@@ -15,6 +15,28 @@ namespace ERSoftSMSBox.Tests;
 public class AutomationUiTests
 {
     [Test]
+    public void SavingOnlyHoursPreservesDisabledFeatureChoicesAndAnUnavailableTemplateLink()
+    {
+        string directory=Path.Combine(Path.GetTempPath(),"ERSoftHourPreferences",Guid.NewGuid().ToString("N"));
+        var store=new ReminderSettingsStore(Path.Combine(directory,"reminder-settings.json"));
+        store.SaveAsync(new(){Enabled=false,DueRemindersEnabled=true,PeriodicPlansEnabled=true,PaymentThanksEnabled=true,
+            PaymentThanksTemplateKey="Custom:Özel teşekkür",PaymentThanksTemplate="Kendi teşekkürüm {AdSoyad}",OnlyOverdueBalances=false,
+            BirthdayEnabled=false,StartTime=new(11,15),EndTime=new(16,45)}).GetAwaiter().GetResult();
+        using Form1 form=new();form.UseTemplateStores(new(Path.Combine(directory,"templates.json")),new(Path.Combine(directory,"custom.json")));
+        form.Show();form.Ribbon.Items["ApplicationSettings"].PerformClick();
+        Wait(()=>Find<SimpleButton>(form,"settingsSave").Enabled&&Find<ComboBoxEdit>(form,"settingsThanksTemplate").Properties.Items.Count>0);
+        Find<TimeEdit>(form,"settingsDueFrom").Time=DateTime.Today.AddHours(12);
+        Find<TimeEdit>(form,"settingsDueTo").Time=DateTime.Today.AddHours(17);
+        Find<SimpleButton>(form,"settingsSave").PerformClick();Wait(()=>Find<SimpleButton>(form,"settingsSave").Enabled);
+        var saved=store.LoadAsync().GetAwaiter().GetResult();
+        Assert.That(saved.Enabled,Is.False);Assert.That(saved.DueRemindersEnabled&&saved.PeriodicPlansEnabled,Is.True);
+        Assert.That(saved.PaymentThanksTemplateKey,Is.EqualTo("Custom:Özel teşekkür"));
+        Assert.That(saved.PaymentThanksTemplate,Is.EqualTo("Kendi teşekkürüm {AdSoyad}"));
+        Assert.That(saved.BirthdayEnabled||saved.OnlyOverdueBalances,Is.False);
+        Assert.That(saved.StartTime,Is.EqualTo(new TimeOnly(12,0)));Assert.That(saved.EndTime,Is.EqualTo(new TimeOnly(17,0)));
+    }
+
+    [Test]
     public void PaymentOnlyModeDoesNotDisplayTheOtherAutomationAsEnabledAndPreservesIndependentSwitches()
     {
         string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationWindow", Guid.NewGuid().ToString("N"));
@@ -59,6 +81,7 @@ public class AutomationUiTests
     {
         string directory = Path.Combine(Path.GetTempPath(), "ERSoftAutomationWindow", Guid.NewGuid().ToString("N"));
         var store = new ReminderSettingsStore(Path.Combine(directory, "reminder-settings.json"));
+        store.SaveAsync(new(){StartTime=new(9,0),EndTime=new(21,0),OnlyOverdueBalances=false}).GetAwaiter().GetResult();
         using AutomaticMessagesForm dialog = new(store, [new OfficeOption("HQ", "Merkez Ofis"), new OfficeOption("01", "İzmir"), new OfficeOption("NEW", "Yeni ofis")]);
         dialog.Show();
         Wait(() => Find<Button>(dialog, "automationSave").Enabled);
@@ -72,6 +95,20 @@ public class AutomationUiTests
         Assert.That(saved.OfficeAutomationPolicy && saved.BirthdayEnabled && saved.TuesdayCampaignEnabled && saved.StartWithWindows, Is.True);
         Assert.That(saved.StartTime, Is.EqualTo(new TimeOnly(9, 0))); Assert.That(saved.EndTime, Is.EqualTo(new TimeOnly(21, 0)));
         Assert.That(saved.TuesdayCampaignTemplate, Does.Contain("salı fırsatları"));
+        Assert.That(saved.OnlyOverdueBalances,Is.False,"editing hours or campaign text must preserve the existing balance preference");
+        Find<DateTimePicker>(dialog, "automationStartTime").Value = DateTime.Today.AddHours(10).AddMinutes(30);
+        Find<DateTimePicker>(dialog, "automationEndTime").Value = DateTime.Today.AddHours(19);
+        Find<Button>(dialog, "automationSave").PerformClick();
+        Wait(() => Find<Button>(dialog, "automationSave").Enabled);
+        saved = store.LoadAsync().GetAwaiter().GetResult();
+        Assert.That(saved.CustomSendWindow, Is.True);
+        Assert.That(OfficeAutomationPolicy.Window(saved), Is.EqualTo((new TimeOnly(10, 30), new TimeOnly(19, 0))));
+        Assert.That(Find<Label>(dialog, "automationStatus").Text, Does.Contain("10:30–19:00"));
+        Find<DateTimePicker>(dialog, "automationStartTime").Value = DateTime.Today.AddHours(20);
+        Find<Button>(dialog, "automationSave").PerformClick();
+        Wait(() => Find<Button>(dialog, "automationSave").Enabled);
+        Assert.That(Find<Label>(dialog, "automationStatus").Text, Does.Contain("başlangıç saati"));
+        Assert.That(OfficeAutomationPolicy.Window(store.LoadAsync().GetAwaiter().GetResult()), Is.EqualTo((new TimeOnly(10, 30), new TimeOnly(19, 0))));
         SaveImage(dialog, "automatic-messages-window.png");
     }
 
@@ -108,6 +145,8 @@ public class AutomationUiTests
         Wait(()=>Find<SimpleButton>(form,"settingsSave").Enabled);
         var saved=new ReminderSettingsStore(Path.Combine(directory,"reminder-settings.json")).LoadAsync().GetAwaiter().GetResult();
         Assert.That(saved.Enabled,Is.True);Assert.That(saved.RepeatDays,Is.EqualTo(1));
+        Assert.That(Find<TimeEdit>(form,"settingsDueFrom").Enabled&&Find<TimeEdit>(form,"settingsDueTo").Enabled,Is.True);
+        Assert.That(saved.CustomSendWindow,Is.False,"feature switches alone must not rewrite the saved window preference");
         Assert.That(saved.PeriodicPlansEnabled,Is.False);Assert.That(saved.PaymentThanksEnabled,Is.False);
         var templates=new MessageTemplateStore(Path.Combine(directory,"templates.json")).LoadAsync().GetAwaiter().GetResult();
         Assert.That(templates.Keys,Is.SupersetOf(new[]{"PaymentThanks","LegalOverdue","ExecutionOverdue"}));

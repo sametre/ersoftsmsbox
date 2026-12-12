@@ -26,7 +26,7 @@ public partial class Form1
     private async Task RefreshNetGsmDeliveryAsync()
     {
         if(!ConnectDatabaseOnStartup||IsDisposed||smsSending||apiTestInProgress||updateRestartPending||netGsmDeliveryBusy
-            ||apiSettingsProvider is not NetGsmProvider provider||DateTime.UtcNow-lastNetGsmDeliveryCheck<TimeSpan.FromSeconds(30))return;
+            ||apiSettingsProvider is not NetGsmProvider provider||DateTime.UtcNow-lastNetGsmDeliveryCheck<TimeSpan.FromSeconds(60))return;
         netGsmDeliveryBusy=true;
         lastNetGsmDeliveryCheck=DateTime.UtcNow;
         try

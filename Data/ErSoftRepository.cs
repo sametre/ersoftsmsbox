@@ -88,19 +88,29 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
             WITH OfficeKeys AS(
                 SELECT CompanyCode,OfficeCode FROM app.Office WHERE IsPresent=1
                 UNION SELECT CompanyCode,OfficeCode FROM app.Customer WHERE IsPresent=1
+                UNION SELECT CompanyCode,OfficeCode FROM app.OfficeFinance
             ), Offices AS(
-                SELECT k.CompanyCode,k.OfficeCode,COALESCE(o.OfficeDescription,k.OfficeCode) AS OfficeDescription
-                FROM OfficeKeys k LEFT JOIN app.Office o ON o.CompanyCode=k.CompanyCode AND o.OfficeCode=k.OfficeCode AND o.IsPresent=1
+                SELECT k.CompanyCode,k.OfficeCode,COALESCE(o.OfficeDescription,NULLIF(k.OfficeCode,N''),N'Ofis belirtilmemis') AS OfficeDescription
+                FROM OfficeKeys k OUTER APPLY(SELECT MAX(OfficeDescription) AS OfficeDescription FROM app.Office o WHERE o.OfficeCode=k.OfficeCode AND o.IsPresent=1) o
+            ), Contacts AS(
+                SELECT c.CompanyCode,c.OfficeCode,COUNT(*) AS CustomerCount,
+                    SUM(CASE WHEN phones.CurrAccCode IS NULL THEN 0 ELSE 1 END) AS WithPhoneCount,
+                    SUM(CASE WHEN c.IsLegalFollowUp=1 OR c.IsExecution=1 THEN 1 ELSE 0 END) AS LegalCount
+                FROM app.Customer c LEFT JOIN(SELECT DISTINCT CompanyCode,CurrAccCode FROM app.vSmsRecipients) phones
+                    ON phones.CompanyCode=c.CompanyCode AND phones.CurrAccCode=c.CurrAccCode
+                WHERE c.IsPresent=1 GROUP BY c.CompanyCode,c.OfficeCode
+            ), Debtors AS(
+                SELECT c.CompanyCode,c.OfficeCode,COUNT(*) AS DebtorCount FROM app.Customer c
+                JOIN app.CustomerFinance f ON f.CurrAccCode=c.CurrAccCode AND f.RemainingInstallment>0
+                WHERE c.IsPresent=1 GROUP BY c.CompanyCode,c.OfficeCode
             )
-            SELECT o.OfficeCode,MAX(o.OfficeDescription),COUNT(c.CurrAccCode),
-                SUM(CASE WHEN phones.CurrAccCode IS NULL THEN 0 ELSE 1 END),
-                SUM(CASE WHEN f.RemainingInstallment>0 THEN 1 ELSE 0 END),SUM(COALESCE(f.RemainingInstallment,0)),
-                SUM(CASE WHEN c.IsLegalFollowUp=1 OR c.IsExecution=1 THEN 1 ELSE 0 END),0,CAST(NULL AS datetime),
-                MAX(CASE WHEN c.CurrAccCode IS NOT NULL AND (f.CurrAccCode IS NULL OR f.BalanceVerified=0 OR f.RemainingInstallment IS NULL) THEN 1 ELSE 0 END),
+            SELECT o.OfficeCode,MAX(o.OfficeDescription),SUM(COALESCE(c.CustomerCount,0)),SUM(COALESCE(c.WithPhoneCount,0)),
+                SUM(COALESCE(d.DebtorCount,0)),SUM(COALESCE(f.RemainingInstallment,0)),SUM(COALESCE(c.LegalCount,0)),0,CAST(NULL AS datetime),
+                CASE WHEN EXISTS(SELECT 1 FROM app.FinanceRefreshRun r WHERE r.Status=N'Succeeded' AND r.FinishedAtUtc>=DATEADD(minute,-15,SYSUTCDATETIME())) THEN 0 ELSE 1 END,
                 SUM(ABS(COALESCE(f.Advance,0)))
-            FROM Offices o LEFT JOIN app.Customer c ON c.CompanyCode=o.CompanyCode AND c.OfficeCode=o.OfficeCode AND c.IsPresent=1
-            LEFT JOIN app.CustomerFinance f ON f.CurrAccCode=c.CurrAccCode
-            LEFT JOIN(SELECT DISTINCT CompanyCode,CurrAccCode FROM app.vSmsRecipients) phones ON phones.CompanyCode=c.CompanyCode AND phones.CurrAccCode=c.CurrAccCode
+            FROM Offices o LEFT JOIN Contacts c ON c.CompanyCode=o.CompanyCode AND c.OfficeCode=o.OfficeCode
+            LEFT JOIN Debtors d ON d.CompanyCode=o.CompanyCode AND d.OfficeCode=o.OfficeCode
+            LEFT JOIN app.OfficeFinance f ON f.CompanyCode=o.CompanyCode AND f.OfficeCode=o.OfficeCode
             GROUP BY o.OfficeCode ORDER BY o.OfficeCode;
             """);
         List<OfficeSummary> offices=[];

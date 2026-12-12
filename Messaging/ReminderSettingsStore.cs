@@ -14,6 +14,11 @@ public sealed record ReminderSettings
     public bool Enabled { get; init; }
     public int ContinuousActivationVersion { get; init; }
     public bool OfficeAutomationPolicy { get; init; }
+    /// <summary>
+    /// The user chose the automatic send hours (Ayarlar or Otomatik Mesajlar). Older office-policy files without it keep
+    /// the fixed 09:00–21:00 window.
+    /// </summary>
+    public bool CustomSendWindow { get; init; }
     public bool OnlyOverdueBalances { get; init; }
     public int AutomaticTemplateVersion { get; init; }
     public string[] CentralOfficeCodes { get; init; } = [];

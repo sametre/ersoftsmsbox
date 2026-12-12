@@ -76,6 +76,7 @@ public partial class Form1
     private readonly DateEdit deliveryFrom = new();
     private readonly DateEdit deliveryTo = new();
     private readonly ComboBoxEdit deliveryStatus = new();
+    private readonly ComboBoxEdit deliveryService = new(){Name="deliveryService"};
     private readonly TextEdit deliverySearch = new();
     private readonly SimpleButton deliveryList = new();
     private readonly SimpleButton deliveryRetry = new();
@@ -145,6 +146,10 @@ public partial class Form1
             new DeliveryStatusFilter(GetText("DeliveryTilePending"), [SmsLogStatus.Pending])
         });
         deliveryStatus.SelectedIndex = 0;
+        deliveryService.Properties.TextEditStyle=TextEditStyles.DisableTextEditor;
+        deliveryService.Properties.Items.AddRange(new[]{"Netgsm SMS","Tüm servisler","Eski SMS servisleri","WhatsApp"});
+        deliveryService.SelectedIndex=apiSettingsProvider is NetGsmProvider?0:1;
+        deliveryService.SelectedIndexChanged+=(_,_)=>BindDeliveryRows();
         deliverySearch.Properties.MaxLength = 100;
         deliverySearch.Properties.NullValuePrompt = GetText("DeliverySearchPrompt");
         ConfigureUnifiedReportFilters();
@@ -180,13 +185,21 @@ public partial class Form1
         deliveryFrom.TextChanged += (_, _) => DeliveryDatesChanged();
         deliveryTo.TextChanged += (_, _) => DeliveryDatesChanged();
 
+        SimpleButton portal=new(){Name="deliveryNetGsmPortal",Text="Netgsm portalını aç",AutoSize=true};
+        portal.Click+=(_,_)=>
+        {
+            try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://portal.netgsm.com.tr/webportal/smsislemleri/raporlar/"){UseShellExecute=true});}
+            catch(Exception error) when(error is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {deliveryResult.Text="Netgsm portalı tarayıcıda açılamadı.";}
+        };
         FlowLayoutPanel filters = CreateToolbar(Labeled("DatabaseOffice",deliveryOffice,200),Labeled("ReportPeriod",deliveryDatePreset,160),Labeled("SentFrom", deliveryFrom, 145), Labeled("SentTo", deliveryTo, 145),
-            Labeled("DeliveryStatus", deliveryStatus, 210), Labeled("DatabaseSearch", deliverySearch, 200),
-            deliveryList, deliveryExport,deliveryReset,deliveryActionsButton);
+            Labeled("DeliveryProvider",deliveryService,175),Labeled("DeliveryStatus", deliveryStatus, 210), Labeled("DatabaseSearch", deliverySearch, 200),
+            deliveryList, deliveryExport,deliveryReset,deliveryActionsButton,portal);
         deliveryOffice.Name="deliveryOffice";deliveryDatePreset.Name="deliveryDatePreset";
         deliveryFrom.Name = "deliveryFrom";
         deliveryTo.Name = "deliveryTo";
         deliveryStatus.Name = "deliveryStatus";
+        deliveryService.Name="deliveryService";
         deliverySearch.Name = "deliverySearch";
 
         TableLayoutPanel tiles = new()
@@ -255,7 +268,7 @@ public partial class Form1
         AddColumn(deliveryRunsView, nameof(ReminderRun.NotSent), "DeliveryTileNotSent", "n0");
         AddColumn(deliveryRunsView, nameof(ReminderRun.Detail), "DeliveryDetail").Width = 420;
         StyleReportGrid(deliveryView);StyleReportGrid(deliveryRunsView);
-        ArrangeReportColumns(deliveryView,[("Time",180),("StatusText",175),("DeliveryText",245),("DeliveredAt",180),("FullName",220),("CustomerCode",140),("Phone",155),("OfficeDescription",210),
+        ArrangeReportColumns(deliveryView,[("Time",180),("Provider",185),("StatusText",175),("DeliveryText",245),("DeliveredAt",180),("FullName",220),("CustomerCode",140),("Phone",155),("OfficeDescription",210),
             ("SourceText",180),("PaymentAmount",165),("PaymentCurrency",110),("OverdueAmount",170),("OverdueCurrency",110),("Message",440),("Detail",400),("PlanName",220),("PaymentDocument",200),("ProviderMessageId",190),("Parts",110)]);
         ArrangeReportColumns(deliveryRunsView,[("Started",155),("PlanName",190),("Status",165),("Sent",95),("Pending",150),("Failed",95),("Unknown",100),("NotSent",100),("Scanned",110),("Eligible",110),("Excluded",110)]);
         foreach(var column in new[]{("Sent","Gönderildi"),("Failed","Başarısız"),("Unknown","Belirsiz"),("NotSent","Gönderilmedi"),("Scanned","Kontrol"),("Eligible","Planlanan"),("Excluded","Kapsam dışı")})
@@ -416,7 +429,7 @@ public partial class Form1
         SmsLogStatus[] statuses = (deliveryStatus.SelectedItem as DeliveryStatusFilter)?.Statuses
             ?? [SmsLogStatus.Sent, SmsLogStatus.Failed, SmsLogStatus.Unknown, SmsLogStatus.NotSent,SmsLogStatus.Pending];
         SearchQuery search = SearchQuery.Parse(deliverySearch.Text);
-        List<DeliveryReportRow> visible = deliveryRows.Where(row => statuses.Contains(row.Status)
+        List<DeliveryReportRow> visible = deliveryRows.Where(row => MatchesDeliveryService(row.Result)&&statuses.Contains(row.Status)
             && (SelectedOfficeCode(deliveryOffice).Length==0||row.Result.OfficeCode==SelectedOfficeCode(deliveryOffice))
             && search.Matches($"{row.FullName} {row.CustomerCode} {row.Message} {row.OfficeDescription} {row.PaymentDocument} {row.SourceText} {row.PlanName} {row.Detail}", row.Result.Phone)).ToList();
         deliveryPager.Bind(visible);
@@ -424,6 +437,9 @@ public partial class Form1
         deliveryView.ClearSelection();
         deliveryOfficesPager.Bind(BuildOfficeMessageReport(visible));
         var scopedRuns=SelectedOfficeCode(deliveryOffice).Length==0?deliveryRuns:RunsForOffice(SelectedOfficeCode(deliveryOffice));
+        if(deliveryService.SelectedIndex!=1)
+            scopedRuns=scopedRuns.Where(run=>deliveryReportHistory.Any(entry=>MatchesDeliveryService(entry)
+                &&((run.AttemptIds??[]).Contains(entry.Id)||!run.AttemptsTracked&&entry.Time>=run.Started&&entry.Time<=run.Finished&&entry.PlanId==run.PlanId))).ToList();
         var runs=scopedRuns.Where(run=>search.Matches(run.PlanName+" "+run.Status+" "+run.Detail,""))
             .Where(run=>statuses.Length==5||statuses.Contains(SmsLogStatus.Pending)&&run.Pending>0||statuses.Contains(SmsLogStatus.Sent)&&run.Sent>0||statuses.Contains(SmsLogStatus.Failed)&&run.Failed>0
                 ||statuses.Contains(SmsLogStatus.Unknown)&&run.Unknown>0||statuses.Contains(SmsLogStatus.NotSent)&&run.NotSent>0).ToList();
@@ -440,7 +456,7 @@ public partial class Form1
         else
         {
             UpdateDeliveryTiles(visible);
-            deliveryResult.Text=$"{deliveryRange} · {visible.Count:n0} / {deliveryRows.Count:n0} SMS · Tarih: son sonuçlanan deneme · Tekrar gönderilebilir: {visible.Count(r=>r.CanRetry):n0}";
+            deliveryResult.Text=$"{deliveryRange} · {deliveryService.Text} · {visible.Count:n0} / {deliveryRows.Count:n0} SMS · Tarih: son sonuçlanan deneme · Tekrar gönderilebilir: {visible.Count(r=>r.CanRetry):n0}";
         }
         ShowDeliveryDetail();
         if(deliveryTabs.SelectedTabPageIndex==3)BindPaymentTrackingRows();
@@ -456,6 +472,14 @@ public partial class Form1
         deliveryUnknownTile.Text = Tile("Bekleyen / belirsiz", rows.Count(row => row.Status is SmsLogStatus.Unknown or SmsLogStatus.Pending));
         deliveryNotSentTile.Text = Tile(GetText("DeliveryTileNotSent"), rows.Count(row => row.Status == SmsLogStatus.NotSent));
     }
+
+    private bool MatchesDeliveryService(SmsLogEntry entry)=>deliveryService.SelectedIndex switch
+    {
+        0=>entry.IsNetGsmSms,
+        2=>!entry.IsNetGsmSms&&entry.Source!="WhatsApp",
+        3=>entry.Source=="WhatsApp",
+        _=>true
+    };
 
     private void DeliveryRowCellStyle(object sender, RowCellStyleEventArgs e)
     {

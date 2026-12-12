@@ -42,7 +42,8 @@ public partial class Form1
         }
         return new(){Id=PaymentFeatureId,Name="Ödeme sonrası teşekkür",DatabaseScope=AutomationDatabaseScope(database),
             Mode=AutomaticSmsMode.PaymentThanks,ReceiptDatabase=source,ReceiptSince=settings.PaymentThanksSince,
-            Template=text,AllDay=true,Balance=SmsBalanceFilter.Any,CategoryKey="AllCustomers",RepeatDays=1,OnlyOverdueBalances=settings.OnlyOverdueBalances};
+            Template=text,AllDay=!(settings.OfficeAutomationPolicy||settings.CustomSendWindow),StartTime=settings.StartTime,EndTime=settings.EndTime,
+            Balance=SmsBalanceFilter.Any,CategoryKey="AllCustomers",RepeatDays=1,OnlyOverdueBalances=settings.OnlyOverdueBalances};
     }
 
     private async Task<bool> RunPaymentFeatureQueueAsync(DatabaseSettings database,AutomaticSmsPlan plan,CancellationToken token)

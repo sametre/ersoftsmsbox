@@ -300,6 +300,7 @@ public partial class Form1
         await ErSoftDatabaseSetup.UpgradeAsync(settings,cancellationToken);
         ErSoftSourceSettings screen = await repository.ReadScreenSettingsAsync(settings, cancellationToken);
         DateTime serverTime = await repository.ReadServerTimeAsync(settings, cancellationToken);
+        await repository.RefreshFinanceAsync(settings,cancellationToken,force:true);
         IReadOnlyList<OfficeSummary> offices = await repository.ReadOfficesAsync(settings, cancellationToken);
         await MigrateLegacyPlansAsync(settings,cancellationToken);
         if (IsDisposed) return "";

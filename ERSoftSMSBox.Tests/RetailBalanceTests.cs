@@ -8,6 +8,31 @@ namespace ERSoftSMSBox.Tests;
 public class RetailBalanceTests
 {
     [Test]
+    public async Task ArabayatagiUsesTheInstallmentsPolicyOfficeAndKeepsThe82MillionTotal()
+    {
+        await using SqlDatabaseFixture db=new();await db.Start();
+        await db.Execute($"""
+            DELETE [{db.Source}].dbo.RetailInstallments;
+            INSERT [{db.Source}].dbo.cdOffice VALUES(1,N'ARB',0,GETDATE()),(1,N'ODN',0,GETDATE());
+            INSERT [{db.Source}].dbo.cdOfficeDesc VALUES(N'ARB',N'TR',N'Arabayatağı'),(N'ODN',N'TR',N'Diğer Ofis');
+            ALTER TABLE [{db.Source}].dbo.RetailInstallments ADD PolicyCompanyCode numeric(4,0) NULL,PolicyOfficeCode nvarchar(5) NULL;
+            """);
+        await db.Execute($"""
+            INSERT [{db.Source}].dbo.RetailInstallments(CurrAccTypeCode,CurrAccCode,CompanyCode,OfficeCode,DocumentDate,RemainingAmount,PolicyCompanyCode,PolicyOfficeCode)
+            VALUES(4,N'C1',2,N'01',GETDATE(),60000000,1,N'ARB'),(4,N'C1',3,N'01',GETDATE(),22000000,1,N'ODN');
+            """);
+        ErSoftRepository repository=new(new SmsLogStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))));
+        await repository.SynchronizeAsync(db.Settings,default,true);
+        await ErSoftDatabaseSetup.UpgradeAsync(db.Settings,default,true);
+        var offices=await repository.ReadOfficesAsync(db.Settings,default);
+        Assert.That(offices.Sum(row=>row.TotalDebt),Is.EqualTo(82000000m));
+        Assert.That(offices.Single(row=>row.OfficeCode=="ARB").TotalDebt,Is.EqualTo(60000000m));
+        Assert.That(offices.Single(row=>row.OfficeCode=="ARB").OfficeDescription,Is.EqualTo("Arabayatağı"));
+        Assert.That(offices.Single(row=>row.OfficeCode=="ODN").TotalDebt,Is.EqualTo(22000000m));
+        Assert.That(offices.Single(row=>row.OfficeCode=="01").TotalDebt,Is.Zero,"card office must not receive another office's installments");
+    }
+
+    [Test]
     public async Task RemainingInstallmentsAre82MillionEvenWhenNetBalanceIs48Million()
     {
         await using SqlDatabaseFixture db = new(); await db.Start();
@@ -34,7 +59,7 @@ public class RetailBalanceTests
         Assert.That(SmsDraftService.Render(customer with{UseOverdueAmount=false},"{Borc}"),Is.EqualTo("82.000.000,00"));
         Assert.That((await repository.ReadOfficesAsync(db.Settings,default)).Sum(office=>office.TotalDebt),Is.EqualTo(82000000m));
         Assert.That(await repository.ReadCurrentBalanceAsync(db.Settings,"C1",default),Is.EqualTo(48000000m));
-        Assert.That(await db.Scalar("SELECT SchemaVersion FROM app.SchemaInfo WHERE Id=1"),Is.EqualTo(32));
+        Assert.That(await db.Scalar("SELECT SchemaVersion FROM app.SchemaInfo WHERE Id=1"),Is.EqualTo(33));
         await ErSoftDatabaseSetup.UpgradeAsync(db.Settings,default);
         Assert.That(await db.Scalar("SELECT RemainingInstallment FROM app.CustomerFinance WHERE CurrAccCode=N'C1'"),Is.EqualTo(82000000m));
     }

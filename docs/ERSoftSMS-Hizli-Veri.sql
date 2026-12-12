@@ -21,6 +21,10 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'app.Customer
 CREATE INDEX IX_CustomerFinance_Due ON app.CustomerFinance(OldestDueDate,CurrAccCode) INCLUDE(OverdueAmount,OverdueCurrency,InstallmentCount);
 IF COL_LENGTH(N'app.CustomerFinance',N'RemainingInstallment') IS NULL ALTER TABLE app.CustomerFinance ADD RemainingInstallment decimal(28,4) NULL;
 IF COL_LENGTH(N'app.CustomerFinance',N'Advance') IS NULL ALTER TABLE app.CustomerFinance ADD Advance decimal(28,4) NULL;
+IF OBJECT_ID(N'app.OfficeFinance',N'U') IS NULL
+CREATE TABLE app.OfficeFinance(CompanyCode numeric(4,0) NOT NULL,OfficeCode nvarchar(50) NOT NULL,
+    RemainingInstallment decimal(28,4) NOT NULL,Advance decimal(28,4) NULL,RefreshedAtUtc datetime2(3) NOT NULL,
+    CONSTRAINT PK_OfficeFinance PRIMARY KEY(CompanyCode,OfficeCode));
 IF OBJECT_ID(N'app.FinanceRefreshRun',N'U') IS NULL
 CREATE TABLE app.FinanceRefreshRun(
     RunID bigint IDENTITY PRIMARY KEY,StartedAtUtc datetime2(3) NOT NULL,FinishedAtUtc datetime2(3) NULL,
@@ -69,6 +73,33 @@ WITH Ranked AS(
 )
 SELECT CompanyCode,CurrAccTypeCode,CurrAccCode,OfficeCode,FullName,BirthDate,IsSendAdvertSMS,
     CommunicationID,NormalizedPhone,CanSendAdvert,SourceUpdatedAt,SynchronizedAt FROM Ranked WHERE DuplicateRank=1;
+GO
+IF OBJECT_ID(N'dbo.vRetailInstallmentSource',N'V') IS NULL EXEC(N'CREATE VIEW dbo.vRetailInstallmentSource AS SELECT 1 AS Placeholder');
+GO
+DECLARE @retailOffice sysname=CASE WHEN COL_LENGTH(N'[__SOURCE__].dbo.RetailInstallments',N'PolicyOfficeCode') IS NOT NULL THEN N'PolicyOfficeCode' ELSE N'OfficeCode' END;
+DECLARE @retailCompany sysname=CASE WHEN COL_LENGTH(N'[__SOURCE__].dbo.RetailInstallments',N'PolicyCompanyCode') IS NOT NULL THEN N'PolicyCompanyCode' ELSE N'CompanyCode' END;
+IF COL_LENGTH(N'[__SOURCE__].dbo.RetailInstallments',@retailOffice) IS NULL OR COL_LENGTH(N'[__SOURCE__].dbo.RetailInstallments',@retailCompany) IS NULL
+    THROW 51110,N'RetailInstallments kaynak ofis/sirket alanlari dogrulanamadi. Ofis toplamlari musteri kartindan tahmin edilmez.',1;
+DECLARE @retailSourceSql nvarchar(max)=N'ALTER VIEW dbo.vRetailInstallmentSource AS SELECT CurrAccTypeCode,CurrAccCode,'+QUOTENAME(@retailCompany)+N' AS CompanyCode,'+QUOTENAME(@retailOffice)+N' AS OfficeCode,DocumentDate,RemainingAmount FROM [__SOURCE__].dbo.RetailInstallments;';
+EXEC sys.sp_executesql @retailSourceSql;
+GO
+IF OBJECT_ID(N'dbo.vRetailOfficeBalance',N'V') IS NULL EXEC(N'CREATE VIEW dbo.vRetailOfficeBalance AS SELECT 1 AS Placeholder');
+GO
+ALTER VIEW dbo.vRetailOfficeBalance AS
+WITH Balance AS(
+    SELECT r.CompanyCode,r.OfficeCode,r.CurrAccCode,SUM(CONVERT(decimal(28,4),r.RemainingAmount)) AS RemainingInstallment,CONVERT(decimal(28,4),0) AS Advance
+    FROM dbo.vRetailInstallmentSource r
+    WHERE r.CurrAccTypeCode=4 AND r.DocumentDate<=CONVERT(date,GETDATE()) AND r.RemainingAmount>0
+    GROUP BY r.CompanyCode,r.OfficeCode,r.CurrAccCode
+    UNION ALL
+    SELECT c.CompanyCode,c.OfficeCode,c.CurrAccCode,CONVERT(decimal(28,4),0),SUM(CONVERT(decimal(28,4),c.Loc_Balance))
+    FROM [__SOURCE__].dbo.CurrAccCredits c WHERE c.CurrAccTypeCode=4 AND c.DocumentDate<=CONVERT(date,GETDATE())
+    GROUP BY c.CompanyCode,c.OfficeCode,c.CurrAccCode
+)
+SELECT COALESCE(b.CompanyCode,0) AS CompanyCode,COALESCE(b.OfficeCode,N'') COLLATE DATABASE_DEFAULT AS OfficeCode,
+    SUM(b.RemainingInstallment) AS RemainingInstallment,SUM(b.Advance) AS Advance
+FROM Balance b WHERE EXISTS(SELECT 1 FROM [__SOURCE__].dbo.cdCurrAcc c WHERE c.CurrAccTypeCode=4 AND c.CurrAccCode=b.CurrAccCode)
+GROUP BY COALESCE(b.CompanyCode,0),COALESCE(b.OfficeCode,N'');
 GO
 IF OBJECT_ID(N'dbo.vRetailCustomerBalance',N'V') IS NULL EXEC(N'CREATE VIEW dbo.vRetailCustomerBalance AS SELECT 1 AS Placeholder');
 GO
@@ -181,6 +212,7 @@ BEGIN
         LEFT JOIN OverdueSummary i ON i.CurrAccCode COLLATE DATABASE_DEFAULT=c.CurrAccCode
         LEFT JOIN PaymentDates p ON p.CurrAccCode=c.CurrAccCode WHERE c.IsPresent=1;
         CREATE UNIQUE CLUSTERED INDEX IX_StageFinance ON #Finance(CurrAccCode);
+        SELECT CompanyCode,OfficeCode,RemainingInstallment,Advance INTO #OfficeFinance FROM dbo.vRetailOfficeBalance;
         BEGIN TRANSACTION;
         UPDATE t SET Debt=s.Debt,BalanceVerified=s.BalanceVerified,LastPaymentDate=s.LastPaymentDate,
             OldestDueDate=s.OldestDueDate,OverdueAmount=s.OverdueAmount,OverdueCurrency=s.OverdueCurrency,
@@ -191,6 +223,12 @@ BEGIN
             s.OverdueAmount,s.OverdueCurrency,s.InstallmentCount,@now,s.RemainingInstallment,s.Advance FROM #Finance s
             WHERE NOT EXISTS(SELECT 1 FROM app.CustomerFinance t WHERE t.CurrAccCode=s.CurrAccCode);
         DELETE t FROM app.CustomerFinance t WHERE NOT EXISTS(SELECT 1 FROM #Finance s WHERE s.CurrAccCode=t.CurrAccCode);
+        UPDATE t SET RemainingInstallment=s.RemainingInstallment,Advance=s.Advance,RefreshedAtUtc=@now
+        FROM app.OfficeFinance t JOIN #OfficeFinance s ON s.CompanyCode=t.CompanyCode AND s.OfficeCode=t.OfficeCode;
+        INSERT app.OfficeFinance(CompanyCode,OfficeCode,RemainingInstallment,Advance,RefreshedAtUtc)
+        SELECT s.CompanyCode,s.OfficeCode,s.RemainingInstallment,s.Advance,@now FROM #OfficeFinance s
+        WHERE NOT EXISTS(SELECT 1 FROM app.OfficeFinance t WHERE t.CompanyCode=s.CompanyCode AND t.OfficeCode=s.OfficeCode);
+        DELETE t FROM app.OfficeFinance t WHERE NOT EXISTS(SELECT 1 FROM #OfficeFinance s WHERE s.CompanyCode=t.CompanyCode AND s.OfficeCode=t.OfficeCode);
         UPDATE app.FinanceRefreshRun SET Status=N'Succeeded',FinishedAtUtc=SYSUTCDATETIME(),CustomerCount=(SELECT COUNT(*) FROM #Finance) WHERE RunID=@run;
         COMMIT TRANSACTION;
         EXEC sys.sp_releaseapplock @Resource=N'ERSoftSMS.FinanceRefresh',@LockOwner=N'Session';

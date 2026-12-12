@@ -20,9 +20,43 @@ internal static class OfficeAutomationPolicy
         => !string.IsNullOrWhiteSpace(code) && !IsCentral(code, description)
             && !excluded.Contains(code.Trim(), StringComparer.OrdinalIgnoreCase);
 
-    internal static AutomaticSmsPlan Apply(AutomaticSmsPlan plan, IReadOnlyCollection<string> centralCodes,bool onlyOverdueBalances=false)
+    internal static readonly TimeOnly DefaultStart = new(9, 0);
+    internal static readonly TimeOnly DefaultEnd = new(21, 0);
+
+    /// <summary>Uses saved hours, including files created before the custom-window flag existed.</summary>
+    internal static (TimeOnly Start, TimeOnly End) Window(ReminderSettings settings)
+        => settings.StartTime < settings.EndTime ? (settings.StartTime, settings.EndTime) : (DefaultStart, DefaultEnd);
+
+    internal static string WindowText(ReminderSettings settings)
+    {
+        (TimeOnly start, TimeOnly end) = Window(settings);
+        return $"{start:HH:mm}–{end:HH:mm}";
+    }
+
+    internal static bool InWindow(ReminderSettings settings, DateTime now)
+    {
+        (TimeOnly start, TimeOnly end) = Window(settings);
+        TimeOnly time = TimeOnly.FromDateTime(now);
+        return time >= start && time < end;
+    }
+
+    internal static AutomaticSmsPlan Apply(AutomaticSmsPlan plan, IReadOnlyCollection<string> centralCodes,bool onlyOverdueBalances=false,
+        TimeOnly? start=null,TimeOnly? end=null)
         => plan with { ExcludeCentralOffice = true, ExcludedOfficeCodes = plan.ExcludedOfficeCodes.Concat(centralCodes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-            StartTime = new(9, 0), EndTime = new(21, 0), AllDay = false,OnlyOverdueBalances=plan.CategoryKey!="Campaign"&&(plan.OnlyOverdueBalances||onlyOverdueBalances) };
+            StartTime = start ?? DefaultStart, EndTime = end ?? DefaultEnd, AllDay = false,OnlyOverdueBalances=plan.CategoryKey!="Campaign"&&(plan.OnlyOverdueBalances||onlyOverdueBalances) };
+
+    internal static AutomaticSmsPlan Apply(AutomaticSmsPlan plan, ReminderSettings settings)
+    {
+        (TimeOnly start, TimeOnly end) = Window(settings);
+        return Apply(plan, settings.CentralOfficeCodes, settings.OnlyOverdueBalances, start, end);
+    }
+
+    internal static AutomaticSmsPlan ApplyWindow(AutomaticSmsPlan plan,ReminderSettings settings)
+    {
+        (TimeOnly start,TimeOnly end)=Window(settings);
+        return plan with{StartTime=start,EndTime=end,AllDay=false,
+            OnlyOverdueBalances=plan.CategoryKey!="Campaign"&&(plan.OnlyOverdueBalances||settings.OnlyOverdueBalances)};
+    }
 
     internal static bool HasOverdueBalance(SmsRecipient customer)
         =>customer.BalanceVerified&&customer.Debt>0&&customer.OverdueAmount>0;

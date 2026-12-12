@@ -127,24 +127,25 @@ public partial class Form1
                     SetReminderStatus("Gönderim bekliyor: Otomatik Mesajlar penceresinden merkez ofisi seçin. Merkez ofis belirlenmeden SMS gönderilmez.");
                     return;
                 }
-                settings = settings with { StartTime = new(9, 0), EndTime = new(21, 0), CentralOfficeCodes = centralCodes };
-                window = "09:00–21:00 (Türkiye) · Merkez hariç tüm ofisler";
+                (TimeOnly windowStart, TimeOnly windowEnd) = OfficeAutomationPolicy.Window(settings);
+                settings = settings with { StartTime = windowStart, EndTime = windowEnd, CustomSendWindow = true, CentralOfficeCodes = centralCodes };
+                window = $"{windowStart:HH:mm}–{windowEnd:HH:mm} (Türkiye) · Merkez hariç tüm ofisler";
             }
             IReadOnlyList<AutomaticSmsPlan> bulkPlans = await ReadAutomaticPlansForRunAsync(cancellation.Token);
             string databaseScope = AutomationDatabaseScope(database);
-            AutomaticSmsPlan[] ready = bulkPlans.Select(plan => settings.OfficeAutomationPolicy ? OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes,settings.OnlyOverdueBalances) : plan with{OnlyOverdueBalances=plan.OnlyOverdueBalances||settings.OnlyOverdueBalances})
+            AutomaticSmsPlan[] ready = bulkPlans.Select(plan => settings.OfficeAutomationPolicy ? OfficeAutomationPolicy.Apply(plan, settings)
+                    :settings.CustomSendWindow?OfficeAutomationPolicy.ApplyWindow(plan,settings):plan with{OnlyOverdueBalances=plan.OnlyOverdueBalances||settings.OnlyOverdueBalances})
                 .Where(plan => settings.Enabled && settings.PeriodicPlansEnabled && (plan.Mode!=AutomaticSmsMode.PaymentThanks||!ErSoftDatabaseSetup.IsTarget(database.Database)) && plan.DatabaseScope == databaseScope
                 && AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
             if(settings.PaymentThanksEnabled && await GetPaymentFeaturePlanAsync(database,settings,cancellation.Token) is {} feature)
                 ready=ready.Prepend(feature).ToArray();
             if (settings.OfficeAutomationPolicy)
                 ready = ready.Concat(OfficeAutomationPolicy.BuiltInPlans(settings, databaseScope))
-                    .Select(plan => OfficeAutomationPolicy.Apply(plan, settings.CentralOfficeCodes,settings.OnlyOverdueBalances))
+                    .Select(plan => OfficeAutomationPolicy.Apply(plan, settings))
                     .Where(plan => AutomaticSmsPlanner.InWindow(plan, AutomaticClock())).ToArray();
-            if (settings.OfficeAutomationPolicy && (TimeOnly.FromDateTime(AutomaticClock()) < new TimeOnly(9, 0)
-                || TimeOnly.FromDateTime(AutomaticClock()) >= new TimeOnly(21, 0)))
+            if ((settings.OfficeAutomationPolicy||settings.CustomSendWindow) && !OfficeAutomationPolicy.InWindow(settings, AutomaticClock()))
             {
-                SetReminderStatus("Servis çalışıyor · SMS gönderimi 09:00–21:00 (Türkiye) · Merkez hariç tüm ofisler · Sonraki gönderim penceresi bekleniyor.");
+                SetReminderStatus($"Servis çalışıyor · SMS gönderimi {OfficeAutomationPolicy.WindowText(settings)} (Türkiye) · Merkez hariç tüm ofisler · Sonraki gönderim penceresi bekleniyor.");
                 return;
             }
             AutomaticSmsPlan? paymentFeature=ready.FirstOrDefault(plan=>plan.Id==PaymentFeatureId);

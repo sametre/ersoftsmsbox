@@ -16,6 +16,25 @@ namespace ERSoftSMSBox.Tests;
 public class ReportFilteringTests
 {
     [Test]
+    public void ActiveNetgsmReportExcludesOldProviderRecordsAndShowsTheActualProvider()
+    {
+        string directory=Path.Combine(Path.GetTempPath(),"ERSoftProviderReport",Guid.NewGuid().ToString("N"));
+        var logs=new SmsLogStore(Path.Combine(directory,"logs"));
+        var old=Log(ReminderPlanner.Now);
+        var netgsm=old with{Id=Guid.NewGuid(),Provider="Netgsm — Ev Dünyası",ProviderMessageId="123456",DeliveryState=SmsDeliveryState.Delivered};
+        Complete(logs.AppendAsync([old,netgsm]));
+        using Form1 form=new(new NetGsmProvider(directory),new HttpClient(),logs);
+        form.UseTemplateStores(new(Path.Combine(directory,"templates.json")),new(Path.Combine(directory,"custom.json")));
+        form.Show();form.Ribbon.Items["DeliveryReports"].PerformClick();Complete(form.DeliveryReportCompletion);
+        var view=(GridView)Find<GridControl>(form,"deliveryGrid").MainView;
+        Assert.That(view.DataRowCount,Is.EqualTo(1));Assert.That(((DeliveryReportRow)view.GetRow(0)).Result.IsNetGsmSms,Is.True);
+        Assert.That(view.Columns["Provider"].Visible,Is.True);
+        Find<ComboBoxEdit>(form,"deliveryService").SelectedIndex=1;UiTestPump.DoEvents();Assert.That(view.DataRowCount,Is.EqualTo(2));
+        Find<ComboBoxEdit>(form,"deliveryService").SelectedIndex=2;UiTestPump.DoEvents();Assert.That(view.DataRowCount,Is.EqualTo(1));
+        Assert.That(((DeliveryReportRow)view.GetRow(0)).Result.IsNetGsmSms,Is.False);
+    }
+
+    [Test]
     public void NetgsmPendingMessageAndAutomaticRunBecomeSentOnlyAfterDeliveryConfirmation()
     {
         string directory=Path.Combine(Path.GetTempPath(),"ERSoftDeliveryUi",Guid.NewGuid().ToString("N"));

@@ -704,6 +704,8 @@ public partial class Form1
         DatabaseSettings? settings = connectedDatabase;
         await RunOfficeOperationAsync("Offices", async token =>
         {
+            await repository.SynchronizeAsync(settings!,token,true);
+            await repository.RefreshFinanceAsync(settings!,token,force:true);
             IReadOnlyList<OfficeSummary> offices = await repository.ReadOfficesAsync(settings!, token);
             if (IsDisposed || connectedDatabase != settings) return;
             officeSummaries = offices;

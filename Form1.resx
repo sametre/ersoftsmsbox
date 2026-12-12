@@ -319,10 +319,10 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="OfficeFindPrompt" xml:space="preserve"><value>Listede ara…</value></data>
   <data name="OfficeRefresh" xml:space="preserve"><value>Yenile</value></data>
   <data name="OfficeShowCustomers" xml:space="preserve"><value>Ofisin Müşterileri</value></data>
-  <data name="OfficeCount" xml:space="preserve"><value>{0} ofis, toplam {1:n0} müşteri.</value></data>
-  <data name="OfficeCustomerCount" xml:space="preserve"><value>Müşteri</value></data>
+  <data name="OfficeCount" xml:space="preserve"><value>{0} ofis, toplam {1:n0} müşteri. Tutarlar işlemin yapıldığı ofise; müşteri sayıları müşterinin kayıtlı ofisine aittir.</value></data>
+  <data name="OfficeCustomerCount" xml:space="preserve"><value>Bağlı müşteri</value></data>
   <data name="OfficeWithPhoneCount" xml:space="preserve"><value>Telefonu olan</value></data>
-  <data name="OfficeDebtorCount" xml:space="preserve"><value>Borçlu</value></data>
+  <data name="OfficeDebtorCount" xml:space="preserve"><value>Bağlı borçlu</value></data>
   <data name="OfficeTotalDebt" xml:space="preserve"><value>Toplam kalan taksit</value></data>
   <data name="OfficeLegalCount" xml:space="preserve"><value>Avukatlık</value></data>
   <data name="OfficeSentCount" xml:space="preserve"><value>Gönderilen SMS</value></data>

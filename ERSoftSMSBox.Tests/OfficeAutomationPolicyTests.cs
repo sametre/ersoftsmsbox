@@ -37,7 +37,7 @@ public class OfficeAutomationPolicyTests
     public void CampaignRunsOnlyOnTuesdayAndPaymentChangesDoNotRepeatIt()
     {
         AutomaticSmsPlan plan = OfficeAutomationPolicy.Apply(OfficeAutomationPolicy.BuiltInPlans(Settings, "db").Single(p => p.Id == OfficeAutomationPolicy.CampaignId), ["HQ"]);
-        SmsRecipient customer = Customer() with { LastPaymentDate = Tuesday };
+        SmsRecipient customer = Customer() with { LastPaymentDate = Tuesday, Debt = 0, OverdueAmount = 0, OverdueInstallmentCount = 0, CaseInfoVerified = true };
         var first = AutomaticSmsPlanner.BuildPlan([customer], plan, [], Tuesday, "db");
         Assert.That(first.Messages, Has.Count.EqualTo(1));
         SmsLogEntry previous = new(Guid.NewGuid(), Tuesday.AddMinutes(-1), "b", "test", "A", "Ali", "01", "Mağaza", "905321234567", "Eski kampanya",

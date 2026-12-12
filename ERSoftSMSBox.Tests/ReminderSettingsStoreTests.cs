@@ -46,16 +46,16 @@ public class ReminderSettingsStoreTests
     }
 
     [Test]
-    public async Task ContinuousUpgradeAppliesOfficeWindowOnceAndDoesNotUndoLaterManualPause()
+    public async Task ContinuousUpgradePreservesPreviouslySavedPreferences()
     {
         var store=new ReminderSettingsStore(filePath);DateTime since=new(2026,12,9,10,0,0);
         await store.SaveAsync(new(){Enabled=false,PaymentThanksEnabled=false,StartWithWindows=false,PaymentThanksSince=since,
             PaymentSourceScope="source",StartTime=new(9,30),EndTime=new(17,45)});
         var enabled=await store.EnableContinuousOnUpgradeAsync();
-        Assert.That(enabled.Enabled&&enabled.PaymentThanksEnabled&&enabled.DueRemindersEnabled&&enabled.PeriodicPlansEnabled&&enabled.StartWithWindows,Is.True);
+        Assert.That(enabled.Enabled || enabled.PaymentThanksEnabled || enabled.StartWithWindows, Is.False);
         Assert.That(enabled.PaymentThanksSince,Is.EqualTo(since));Assert.That(enabled.PaymentSourceScope,Is.EqualTo("source"));
-        Assert.That(enabled.StartTime,Is.EqualTo(new TimeOnly(9,0)));Assert.That(enabled.EndTime,Is.EqualTo(new TimeOnly(21,0)));
-        Assert.That(enabled.OfficeAutomationPolicy && enabled.BirthdayEnabled && enabled.TuesdayCampaignEnabled, Is.True);
+        Assert.That(enabled.StartTime,Is.EqualTo(new TimeOnly(9,30)));Assert.That(enabled.EndTime,Is.EqualTo(new TimeOnly(17,45)));
+        Assert.That(enabled.OfficeAutomationPolicy, Is.False);
         await store.UpdateAsync(current=>current with{Enabled=false,PaymentThanksEnabled=false});
         var restarted=await store.EnableContinuousOnUpgradeAsync();Assert.That(restarted.Enabled||restarted.PaymentThanksEnabled,Is.False);
     }

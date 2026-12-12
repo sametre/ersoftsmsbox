@@ -39,7 +39,7 @@ public partial class Form1
     {
         if (!AutomaticSmsPlanner.IsAutomatic(message.Source)) return true;
         ReminderSettings settings = await reminderStore.LoadAsync(token);
-        if((settings.OnlyOverdueBalances||ConnectDatabaseOnStartup)&&!await HasCurrentAutomaticBalanceAsync(message,token))return false;
+        if(message.CategoryKey!="Campaign"&&settings.OnlyOverdueBalances&&!await HasCurrentAutomaticBalanceAsync(message,token))return false;
         if (!settings.OfficeAutomationPolicy) return true;
         TimeOnly now = TimeOnly.FromDateTime(AutomaticClock());
         if (now < new TimeOnly(9, 0) || now >= new TimeOnly(21, 0)) return false;

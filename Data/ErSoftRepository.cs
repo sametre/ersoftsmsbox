@@ -145,6 +145,9 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
                     AND (@MinDays IS NULL OR DaysOverdue>=@MinDays) AND (@MaxDays IS NULL OR DaysOverdue<=@MaxDays)
                     AND (@BirthdayDays IS NULL OR DaysToBirthday<=@BirthdayDays)
                     AND (@CaseFilter=0 OR CaseInfoVerified=1 AND (@CaseFilter=1 AND LegalFollowUp=1 OR @CaseFilter=2 AND ExecutionFollowUp=1))
+                    AND (@ExcludeLegal=0 OR LegalFollowUp=0 AND ExecutionFollowUp=0 AND CollectionStatusCode NOT IN(2,4))
+                    AND (@CampaignOnly=0 OR BalanceInvalid=0 AND Debt=0 AND OverdueAmount=0 AND OverdueInstallmentCount=0
+                        AND LastPaymentDate IS NOT NULL AND CaseInfoVerified=1 AND LegalFollowUp=0 AND ExecutionFollowUp=0 AND CollectionStatusCode=0)
             )
             {{selection}} OPTION(RECOMPILE);
             """;
@@ -182,10 +185,10 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
             WHERE (@Office=N'' OR p.OfficeCode=@Office) AND {ErSoftSql.SearchCondition("CONCAT(p.CurrAccCode,N' ',p.FullName,N' ',x.TypeDescription)","p.NormalizedPhone")}
             ORDER BY p.OfficeCode,p.FullName,p.CurrAccCode,p.NormalizedPhone;
             """);
-        command.Parameters.AddWithValue("@Office",office);command.Parameters.AddWithValue("@Take",ErSoftSql.PageSize+1);ErSoftSql.AddSearchParameters(command,search);
+        command.Parameters.AddWithValue("@Office",office);command.Parameters.AddWithValue("@Take",int.MaxValue);ErSoftSql.AddSearchParameters(command,search);
         List<PhoneEntry> rows=[];await using var reader=await command.ExecuteReaderAsync(token).ConfigureAwait(false);
         while(await reader.ReadAsync(token).ConfigureAwait(false))rows.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5)));
-        return new(rows.Take(ErSoftSql.PageSize).ToArray(),rows.Count>ErSoftSql.PageSize);
+        return new(rows,false);
     }
     internal async Task<IReadOnlyList<SmsAttemptThread>> ReadReportThreadsAsync(CancellationToken token)
     {

@@ -24,6 +24,8 @@ internal static class ErSoftSql
         command.Parameters.Add("@MaxDays", SqlDbType.Int).Value = (object?)filter.Category.MaxDays ?? DBNull.Value;
         command.Parameters.Add("@BirthdayDays", SqlDbType.Int).Value = (object?)filter.Category.BirthdayWindowDays ?? DBNull.Value;
         command.Parameters.Add("@CaseFilter",SqlDbType.Int).Value=filter.Category.Key=="LegalOverdue" ? 1 : filter.Category.Key=="ExecutionOverdue" ? 2 : 0;
+        command.Parameters.Add("@CampaignOnly",SqlDbType.Bit).Value=filter.Category.Kind==MessageCategoryKind.Campaign;
+        command.Parameters.Add("@ExcludeLegal",SqlDbType.Bit).Value=filter.ExcludeLegal;
     }
 
     internal static SmsRecipient ReadCustomer(SqlDataReader reader, bool birthday)

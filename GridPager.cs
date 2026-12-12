@@ -115,7 +115,8 @@ internal sealed class GridPager
 
     /// <summary>The open page, from 1.</summary>
     internal int Number { get; private set; } = 1;
-    internal int Size => PageSizeEdit.SelectedItem as int? ?? 100;
+    internal bool ShowAll { get; set; }
+    internal int Size => ShowAll ? int.MaxValue : PageSizeEdit.SelectedItem as int? ?? 100;
 
     /// <summary>The rows the filters let through, on all pages.</summary>
     internal long TotalCount { get; private set; }
@@ -251,6 +252,7 @@ internal sealed class GridPager
 
     internal void UpdateControls()
     {
+        foreach (Control control in Toolbar.Controls) control.Visible = !ShowAll || control == Info;
         bool ready = loaded && !busy;
         First.Enabled = Previous.Enabled = ready && Number > 1;
         Next.Enabled = Last.Enabled = ready && Number < TotalPages;
@@ -266,6 +268,6 @@ internal sealed class GridPager
         long first = TotalCount == 0 ? 0 : (long)(Number - 1) * Size + 1;
         long last = Math.Min(TotalCount, (long)Number * Size);
         Info.Text = !loaded ? "Liste henüz yüklenmedi."
-            : $"Sayfa {Number:n0} / {TotalPages:n0} · {first:n0}–{last:n0} / {TotalCount:n0} {Unit}" + (ExtraInfo?.Invoke() ?? "");
+            : (ShowAll ? $"{TotalCount:n0} {Unit} · Tüm kayıtlar" : $"Sayfa {Number:n0} / {TotalPages:n0} · {first:n0}–{last:n0} / {TotalCount:n0} {Unit}") + (ExtraInfo?.Invoke() ?? "");
     }
 }

@@ -8,7 +8,7 @@ internal sealed record CustomerPageRequest(int Number = 1, int Size = 100)
     internal long Skip => ((long)Number - 1) * Size;
     internal void Validate()
     {
-        if (Number < 1 || !Sizes.Contains(Size)) throw new ArgumentException("Sayfa numarasını ve sayfa boyutunu kontrol edin.");
+        if (Number < 1 || !(Sizes.Contains(Size) || Size == int.MaxValue && Number == 1)) throw new ArgumentException("Sayfa numarasını ve sayfa boyutunu kontrol edin.");
     }
 }
 

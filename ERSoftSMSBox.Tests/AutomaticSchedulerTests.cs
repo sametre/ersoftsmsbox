@@ -280,10 +280,18 @@ public class AutomaticSchedulerTests
     {
         Complete(Settings.SaveAsync(new() { Enabled = true, DueRemindersEnabled = false, PeriodicPlansEnabled = false,
             PaymentThanksEnabled = false, OfficeAutomationPolicy = true, CentralOfficeCodes = ["HQ"] }));
-        using Form1 form = Form(() => [Customer("A", 0, "01", "05321234567") with { DaysToBirthday = 0 }]);
+        NetGsmProvider provider = new(directory);
+        Complete(provider.SaveAsync(new(true, NetGsmSettings.ApiUrl, "test-key", "EvDunyasi"), default));
+        using CampaignToolsTests.Handler netgsmHandler = new();
+        using Form1 form = new(provider, new HttpClient(netgsmHandler), Log);
+        form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory, "templates.json")), new CustomTemplateStore(Path.Combine(directory, "custom.json")));
+        form.UseAutomaticDatabase(Database);
+        form.AutomaticCustomerReader = (_, _, _) => Task.FromResult(new Page<SmsRecipient>([Customer("A", 0, "01", "05321234567") with
+            { DaysToBirthday = 0, CaseInfoVerified = true, OverdueInstallmentCount = 0, LastPaymentDate = Now.AddDays(-1) }], false));
+        form.Show();
         form.AutomaticClock = () => new DateTime(2026, 12, 8, 10, 0, 0);
         Check(form); Check(form);
-        Assert.That(handler.Requests, Has.Count.EqualTo(2));
+        Assert.That(netgsmHandler.Messages, Has.Count.EqualTo(2));
         var entries = Log.ReadAsync(null, null).GetAwaiter().GetResult().Entries;
         Assert.That(entries.Select(entry => entry.PlanId), Is.EquivalentTo(new Guid?[] { OfficeAutomationPolicy.BirthdayId, OfficeAutomationPolicy.CampaignId }));
     }

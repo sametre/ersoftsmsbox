@@ -84,7 +84,7 @@ public sealed class SmsSendService
         SmsLogReadResult history = await log.ReadAsync(receiptBatch ? null : now - DuplicateWindow, now, cancellationToken).ConfigureAwait(false);
         if (receiptBatch && history.UnreadableCount > 0)
             throw new InvalidDataException(IntegrationText.Get("ReminderHistoryUnreadable"));
-        SmsLogEntry[] recent = history.Entries.Where(entry => entry.Time >= now - DuplicateWindow).ToArray();
+        SmsLogEntry[] recent = history.Entries.Where(entry => entry.Time >= now - DuplicateWindow && entry.Source != "WhatsApp").ToArray();
         HashSet<(string Phone, string Text)> sent = recent
             .Where(entry => entry.Status == SmsLogStatus.Sent && entry.Time >= now - DuplicateWindow)
             .Select(entry => (entry.Phone, entry.Message)).ToHashSet();
@@ -175,7 +175,8 @@ public sealed class SmsSendService
             if (cancellationToken.IsCancellationRequested || !withinWindow || !recordValid)
             {
                 status = SmsLogStatus.NotSent;
-                detail = !recordValid ? message.OverdueAmount is not null ? "Geciken taksit tutarı değişmiş veya kapanmış; mesaj yeniden hesaplanmadan gönderilmedi."
+                detail = !recordValid ? message.CategoryKey=="Campaign" ? "Kampanya uygunluğu veya alıcı bilgileri değişti; mesaj gönderilmedi."
+                    : message.OverdueAmount is not null ? "Geciken taksit tutarı değişmiş veya kapanmış; mesaj yeniden hesaplanmadan gönderilmedi."
                     : message.PaymentEventId.Length==0&&AutomaticSmsPlanner.IsAutomatic(message.Source)?"Alıcı, bakiye veya gecikmiş taksit koşulu değişti; otomatik mesaj gönderilmedi."
                     : "Ödeme fişi değişmiş, tamamlanmamış veya iadeye bağlanmış; gönderim yapılmadı."
                     : !withinWindow ? guardReason?.Invoke() ?? IntegrationText.Get("ReminderOutsideWindow") : IntegrationText.Get("SmsStoppedBeforeSend");
@@ -207,7 +208,7 @@ public sealed class SmsSendService
                     }
                     else
                     {
-                        detail = await provider.SendAsync(httpClient, settings, message.Phone, message.Text, cancellationToken).ConfigureAwait(false);
+                        detail = await provider.SendAsync(httpClient, settings, message.Phone, message.Text, cancellationToken, message.CategoryKey=="Campaign").ConfigureAwait(false);
                         status = SmsLogStatus.Sent;
                         providerMessageId=provider.ReadMessageId(detail);
                     }

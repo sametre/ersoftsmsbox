@@ -98,6 +98,10 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
         MinimizeBox = false;
         category.Items.AddRange(MessageCategory.All.Where(item => item.Kind != MessageCategoryKind.MissingPhone).ToArray());
         balance.Items.AddRange(new object[] { "Yalnızca bakiyesi 0 ₺ olanlar", "Yalnızca borcu olanlar (> 0 ₺)", "Tüm bakiyeler" });
+        category.SelectedIndexChanged += (_, _) =>
+        {
+            if (category.SelectedItem is MessageCategory { Kind: MessageCategoryKind.Campaign }) balance.SelectedIndex = (int)SmsBalanceFilter.Zero;
+        };
         mode.Items.AddRange(new object[] { "Periyodik toplu SMS", "Yeni ödeme sonrası teşekkür" });
         mode.SelectedIndexChanged += (_, _) => { if (!populating) UpdateModeControls(); };
         receiptTemplate.Click += (_, _) =>
@@ -226,12 +230,17 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
     {
         bool receipt = mode.SelectedIndex == (int)AutomaticSmsMode.PaymentThanks;
         PlanTemplateOption option = templateLink.SelectedItem as PlanTemplateOption ?? PlanTemplateOption.FreeText;
+        if (option.Key == PlanTemplates.CategoryPrefix + "Campaign") category.SelectedItem = MessageCategory.Find("Campaign");
+        if (category.SelectedItem is MessageCategory { Kind: MessageCategoryKind.Campaign }) balance.SelectedIndex = (int)SmsBalanceFilter.Zero;
         bool linked = option.Key is not null;
         if (linked) message.Text = option.Text;
         messageEditor.SetReadOnly(linked);
         if (option.RepeatDays > 0) repeat.Value = option.RepeatDays;
         repeat.Enabled = !receipt && !(linked && (option.RepeatDays > 0 || option.SendDate is not null));
         templateInfo.Text = option.Describe();
+        if (currentIndex >= 0 && plans[currentIndex] is { ScheduledAt: { } scheduled } saved)
+            templateInfo.Text += $" Seçili müşteri: {saved.Recipients.Length:n0} · Planlanan: {scheduled:dd.MM.yyyy HH:mm}"
+                + (saved.SendOnce ? " · Tek sefer." : "");
     }
 
     private void RebuildList(int index)
@@ -336,7 +345,7 @@ internal sealed class AutomaticSmsPlanDialog : XtraForm
             Template = initialTemplate, OfficeCodes = initialOffice.Length == 0 ? [] : [initialOffice], CategoryKey = initialCategory,
             TemplateKey = initialMode == AutomaticSmsMode.PaymentThanks ? null : initialTemplateKey,
             Mode = initialMode, ReceiptDatabase = paymentDatabase,
-            Balance = SmsBalanceFilter.Any,
+            Balance = initialCategory == "Campaign" ? SmsBalanceFilter.Zero : SmsBalanceFilter.Any,
             AllOffices = initialOffice.Length == 0,
             RepeatDays = settings.RepeatDays, StartTime = settings.StartTime, EndTime = settings.EndTime });
         RebuildList(plans.Count - 1);

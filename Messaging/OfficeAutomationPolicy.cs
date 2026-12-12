@@ -22,7 +22,7 @@ internal static class OfficeAutomationPolicy
 
     internal static AutomaticSmsPlan Apply(AutomaticSmsPlan plan, IReadOnlyCollection<string> centralCodes,bool onlyOverdueBalances=false)
         => plan with { ExcludeCentralOffice = true, ExcludedOfficeCodes = plan.ExcludedOfficeCodes.Concat(centralCodes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-            StartTime = new(9, 0), EndTime = new(21, 0), AllDay = false,OnlyOverdueBalances=plan.OnlyOverdueBalances||onlyOverdueBalances };
+            StartTime = new(9, 0), EndTime = new(21, 0), AllDay = false,OnlyOverdueBalances=plan.CategoryKey!="Campaign"&&(plan.OnlyOverdueBalances||onlyOverdueBalances) };
 
     internal static bool HasOverdueBalance(SmsRecipient customer)
         =>customer.BalanceVerified&&customer.Debt>0&&customer.OverdueAmount>0;
@@ -36,6 +36,7 @@ internal static class OfficeAutomationPolicy
                 Template = MessageTemplateStore.DefaultFor(MessageCategory.Find("BirthdayToday")), RepeatDays = 1, CalendarDayRepeat = true });
         if (settings.Enabled && settings.TuesdayCampaignEnabled)
             plans.Add(new() { Id = CampaignId, Name = "Salı kampanyası", DatabaseScope = scope, Template = settings.TuesdayCampaignTemplate,
+                CategoryKey="Campaign", Balance=SmsBalanceFilter.Zero,
                 SendDay = DayOfWeek.Tuesday, RepeatDays = 1, CalendarDayRepeat = true });
         return plans.ToArray();
     }

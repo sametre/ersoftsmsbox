@@ -38,14 +38,14 @@ internal sealed class DeliveryReportRow(SmsLogEntry entry, SmsLogEntry? retry)
     public string Phone => FormatPhone(Result.Phone);
     public string OfficeDescription => Result.OfficeDescription;
     public string Message => Result.Message;
-    public int Parts => SmsTextInfo.Analyze(Result.Message).Parts;
+    public int Parts => Result.Source == "WhatsApp" ? 0 : SmsTextInfo.Analyze(Result.Message).Parts;
     private bool LegacyDue => Result.OverdueAmount is null && MessageCategory.All.Any(category=>category.Key==Result.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
     public string Detail => (Retry is null ? Result.Detail : Result.Detail + " · İlk deneme: " + Entry.StatusText + " — " + Entry.Detail)
         + (LegacyDue && Status is SmsLogStatus.Failed or SmsLogStatus.NotSent ? " · Güncel geciken taksit tutarıyla mesajı yeniden hazırlayın." : "");
     public string Provider => Result.Provider;
     public int Attempt => Result.Attempt;
     public string RetryText => Retry is null ? "" : $"{Retry.StatusText} ({Retry.Time:dd.MM.yyyy HH:mm})";
-    public string SourceText => IntegrationText.Get(Result.Source switch { "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", "AutomaticPayment" => "DeliveryAutomaticPayment", "AutomaticReceipt" => "DeliveryReceiptThanks", "Test" => "DeliveryTest", _ => "DeliveryManual" });
+    public string SourceText => IntegrationText.Get(Result.Source switch { "WhatsApp" => "DeliveryWhatsApp", "AutomaticDue" => "DeliveryAutomatic", "AutomaticBulk" => "DeliveryAutomaticBulk", "AutomaticPayment" => "DeliveryAutomaticPayment", "AutomaticReceipt" => "DeliveryReceiptThanks", "Test" => "DeliveryTest", _ => "DeliveryManual" });
     public decimal? PaymentAmount => Result.PaymentAmount;
     public string PaymentCurrency => Result.PaymentCurrency;
     public string PaymentDocument => Result.PaymentDocument;
@@ -271,10 +271,10 @@ public partial class Form1
         tabs.SelectedPageChanged+=(_,_)=>{BindDeliveryRows();ShowDeliveryDetail();};
         DevExpress.XtraTab.XtraTabPage messages = new() { Text = GetText("DeliveryMessagesTab") };
         DevExpress.XtraTab.XtraTabPage runs = new() { Text = GetText("DeliveryRunsTab") };
-        deliveryPager = new GridPager(deliveryGrid, "delivery") { Unit = "SMS" };
+        deliveryPager = new GridPager(deliveryGrid, "delivery") { ShowAll=true, Unit= "SMS" };
         // Retry, mark and export work on the checked rows, or on every page the filters let through.
         deliveryPager.ExtraInfo = () => deliveryView.SelectedRowsCount > 0 ? $" · bu sayfada {deliveryView.SelectedRowsCount:n0} seçili" : "";
-        deliveryRunsPager = new GridPager(deliveryRunsGrid, "deliveryRuns") { Unit = "çalışma" };
+        deliveryRunsPager = new GridPager(deliveryRunsGrid, "deliveryRuns") { ShowAll=true, Unit= "çalışma" };
         Panel reportBody=new(){Dock=DockStyle.Fill};reportBody.Controls.Add(tabs);reportBody.Controls.Add(ReportDetail(deliveryDetail,"Seçili kaydın mesajı ve sonucu"));tabs.BringToFront();
         messages.Controls.Add(deliveryPager.Host);runs.Controls.Add(deliveryRunsPager.Host);
         DevExpress.XtraTab.XtraTabPage offices=new(){Text="Ofis özeti"};offices.Controls.Add(CreateOfficeReportTab());

@@ -6,6 +6,7 @@ namespace ERSoftSMSBox.Messaging;
 
 public enum SmsBalanceFilter { Zero, Positive, Any }
 public enum AutomaticSmsMode { Periodic, PaymentThanks }
+public sealed record SmsCustomerKey(string OfficeCode, string CustomerCode);
 
 public sealed record AutomaticSmsPlan
 {
@@ -21,6 +22,9 @@ public sealed record AutomaticSmsPlan
     public DayOfWeek? SendDay { get; init; }
     public bool CalendarDayRepeat { get; init; }
     public bool OnlyOverdueBalances { get; init; }
+    public SmsCustomerKey[] Recipients { get; init; } = [];
+    public DateTime? ScheduledAt { get; init; }
+    public bool SendOnce { get; init; }
     public string CategoryKey { get; init; } = "AllCustomers";
     public SmsBalanceFilter Balance { get; init; } = SmsBalanceFilter.Any;
     public int BalancePolicyVersion { get; init; }
@@ -45,7 +49,9 @@ public sealed record AutomaticSmsPlan
     public void Validate()
     {
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || Name.Length > 100 || string.IsNullOrWhiteSpace(DatabaseScope)
-            || OfficeCodes is null || ExcludedOfficeCodes is null || !AllOffices && OfficeCodes.Length == 0
+            || OfficeCodes is null || ExcludedOfficeCodes is null || Recipients is null || !AllOffices && OfficeCodes.Length == 0
+            || Recipients.Any(key => key is null || string.IsNullOrWhiteSpace(key.CustomerCode) || key.CustomerCode.Length > 50 || key.OfficeCode.Length > 50)
+            || SendOnce && ScheduledAt is null
             || SendDay.HasValue && !Enum.IsDefined(SendDay.Value)
             || OfficeCodes.Any(code => string.IsNullOrWhiteSpace(code) || code.Length > 50)
             || !Enum.IsDefined(Balance) || RepeatDays is < 1 or > 365 || !RunsAllDay && StartTime >= EndTime
@@ -53,6 +59,9 @@ public sealed record AutomaticSmsPlan
             || TemplateKey is not null && !PlanTemplates.CanLink(TemplateKey))
             throw new ArgumentException(IntegrationText.Get("AutomaticPlanInvalid"));
         MessageCategoryKind kind = MessageCategory.Find(CategoryKey).Kind;
+        if (kind == MessageCategoryKind.Campaign && Balance != SmsBalanceFilter.Zero
+            || TemplateKey == PlanTemplates.CategoryPrefix + "Campaign" && CategoryKey != "Campaign")
+            throw new ArgumentException("Kampanya planında Kampanya kategorisini ve yalnızca bakiye 0 koşulunu seçin.");
         if (kind == MessageCategoryKind.MissingPhone)
             throw new ArgumentException(IntegrationText.Get("AutomaticPlanInvalid"));
         if (kind == MessageCategoryKind.DueRange && Balance == SmsBalanceFilter.Zero)
@@ -78,9 +87,7 @@ internal sealed class AutomaticSmsPlanStore(string? filePath = null)
         await using FileStream stream = File.OpenRead(filePath);
         List<AutomaticSmsPlan> plans = await JsonSerializer.DeserializeAsync<List<AutomaticSmsPlan>>(stream, cancellationToken: token).ConfigureAwait(false)
             ?? throw new InvalidDataException(IntegrationText.Get("AutomaticPlanInvalid"));
-        // Older plans defaulted to zero balances. The new default includes paid and debtor customers alike.
-        plans = plans.Select(plan => plan is not null && plan.BalancePolicyVersion < CurrentBalancePolicyVersion
-            ? plan with { Balance = SmsBalanceFilter.Any, BalancePolicyVersion = CurrentBalancePolicyVersion } : plan!).ToList();
+        // Loading a new application version must preserve the saved balance filter.
         Validate(plans);
         return plans;
     }

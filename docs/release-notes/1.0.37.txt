@@ -1,0 +1,11 @@
+Şablonlara Kampanya kategorisi eklendi. Kampanya alıcıları yalnızca doğrulanmış bakiyesi 0, gecikmiş taksiti bulunmayan, ödeme kaydı olan ve normal takip durumu doğrulanmış müşterilerdir. Avukat ve icra takibindekiler kampanyaya alınmaz.
+Müşteri tablolarına kampanya uygunluğu ve takip durumu sütunları eklendi.
+Müşteriler, Toplu SMS ve Tek SMS ekranlarına Araçlar düğmesi ve aynı işlemleri içeren sağ tık menüsü eklendi: tek müşteriye/seçilenlere kampanya, gecikmiş taksit veya icra hatırlatması, uygun müşterileri seçme, filtreler ve gönderimi durdurma.
+Seçilen müşterilere kampanya veya icra hatırlatması tarih ve saatle bir kez planlanabilir. Planlar müşteri kimliklerini korur, başka müşterilere genişlemez ve gönderimden önce güncel bakiye/taksit/takip durumu yeniden doğrulanır. Bilgisayar ve program gönderim tarihinde açık olmalıdır.
+Müşteri, telefon ve rapor tablolarında sayfalama kaldırıldı; tüm kayıtlar gösterilir. Büyük seçimler tek onayla kontrollü gruplar halinde gönderilir.
+Kampanya SMS'leri Netgsm İYS marka izin filtresiyle gönderilir. Başlığın İYS marka bilgisi ve ticari gönderim erişimi Netgsm'de tamamlanmış olmalıdır. Servis reddi açıkça gösterilir; otomatik olarak tekrar gönderilmez.
+Toplu SMS ekranında Tümünü Seç ve Seçimi Kaldır düğmeleri filtre çubuğuna taşındı. Avukat/icra takibindeki müşteriler bu listenin dışında tutulur; kampanya alıcıları ayrıca filtrelenebilir.
+Ana müşteri tablosunun varsayılan görünümünde de avukat/icra kayıtları gösterilmez. Takip işlemleri için özel avukat ve icra kategorileri kullanılabilir.
+Sağ tık kampanya gönderiminde kayıtlı kampanya veya özel mesaj şablonu seçilebilir; gönderimden önce kişiye özel önizleme ve alıcı sayısı doğrulanır.
+WhatsApp Business düğmesi eklendi. Netgsm WhatsApp hesabı için ayrı, şifreli bağlantı ayarları; onaylı pazarlama şablonları ve değişken eşleştirme; seçilenlere gönderim ve ayrı WhatsApp kayıtları hazırlandı. Canlı kullanım için WhatsApp hesap yetkisi ve onaylı şablonları tanımlanmalıdır. SMS servisi Netgsm olarak korunur.
+Güncelleme ve açılışta mevcut şablonlar, silinmiş şablon işaretleri, eski bakiye filtreleri ve genel ayarlar varsayılanlarla değiştirilmez. Kaydet işlemi otomatik gönderimi kendiliğinden açmaz; bilinmeyen ayarlar korunur. Yeni kurulum varsayılanları yalnızca kayıt dosyası bulunmuyorsa oluşturulur.

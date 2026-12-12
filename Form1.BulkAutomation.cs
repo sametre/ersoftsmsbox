@@ -148,7 +148,7 @@ public partial class Form1
                 Page<SmsRecipient> customers = await ReadAutomaticCustomersAsync(database,
                     new CustomerFilter(office, "", category, false, category.Kind==MessageCategoryKind.DueRange && plan.ReceiptDatabase.Length>0
                         ? plan.ReceiptDatabase : screenSettings?.NebimDatabase ?? ""), token);
-                SmsLogReadResult history = await smsLogStore.ReadAsync(started.AddDays(-plan.RepeatDays), null, token);
+                SmsLogReadResult history = await smsLogStore.ReadAsync(plan.SendOnce ? null : started.AddDays(-plan.RepeatDays), null, token);
                 if (history.UnreadableCount > 0) throw new InvalidDataException(GetText("ReminderHistoryUnreadable"));
                 ReminderPlan prepared = AutomaticSmsPlanner.BuildPlan(customers.Items, plan, NormalizeLegacyAutomationHistory(history.Entries,database), AutomaticClock(), AutomationDatabaseScope(database));
                 if (!RecordAutomaticCheck(plan.Id.ToString(), prepared, started)) continue;

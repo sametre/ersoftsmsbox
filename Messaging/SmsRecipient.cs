@@ -13,6 +13,9 @@ public sealed record SmsRecipient(string CustomerCode, string FullName, string O
     bool UseOverdueAmount = false,bool BalanceVerified=true,bool ExecutionFollowUp=false,bool CaseInfoVerified=false,DateTime? FinanceUpdatedAt=null,int CollectionStatusCode=0)
 {
     public decimal? DisplayDebt=>BalanceVerified ? Debt : null;
+    public bool CampaignEligible => CampaignEligibility.Allows(this);
+    public string CampaignStatus => CampaignEligible ? "Kampanyaya uygun" : !BalanceVerified || !CaseInfoVerified || OverdueAmount is null
+        ? "Bilgiler doğrulanmalı" : "Kampanya kapsamı dışında";
     public string CaseStatus=>!CaseInfoVerified ? "Durum doğrulanmadı" : CollectionStatusCode switch{1=>"Şüpheli alacak",2=>"Avukat takibinde",3=>"Tahsil edilemiyor",4=>"İcra takibinde",_=>"Normal"};
     /// <summary>
     /// Preserves the legacy IS NOT NULL check, including an empty but non-null SSMMesaj value.

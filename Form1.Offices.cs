@@ -235,7 +235,7 @@ public partial class Form1
         AddColumn(officeView, nameof(OfficeSummary.LastSentDate), "OfficeLastSentDate", "dd.MM.yyyy");
         officeView.DoubleClick += ShowCustomersForSelectedOffice;
         officeView.FocusedRowChanged += (_, _) => UpdateOfficeControls();
-        officePager = new GridPager(officeGrid, "office") { Unit = "ofis" };
+        officePager = new GridPager(officeGrid, "office") { ShowAll=true, Unit= "ofis" };
 
         return CreateTabLayout("Offices", CreateToolbar(officeRefresh, officeShowCustomers), officePager.Host);
     }
@@ -257,7 +257,7 @@ public partial class Form1
         customerCategory.SelectedIndexChanged += CustomerCategoryChanged;
         customerRequirePhone.Text = GetText("CustomerRequirePhone");
         customerRequirePhone.Properties.AutoWidth = true;
-        customerRequirePhone.Checked = true;
+        customerRequirePhone.Checked = false;
         customerRequirePhone.Margin = new Padding(3, 7, 12, 3);
         ConfigureToolbarButton(customerList, "customerList", "DatabaseRead", "Contacts");
         ConfigureToolbarButton(customerPrepare, "customerPrepare", "DatabasePrepare", "NewSms");
@@ -275,6 +275,9 @@ public partial class Form1
         AddColumn(customerView, nameof(SmsRecipient.DisplayDebt), "DatabaseDebt", "n2", SummaryItemType.Sum);
         AddColumn(customerView, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
         AddColumn(customerView, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
+        AddColumn(customerView, nameof(SmsRecipient.CampaignStatus), "CampaignStatus");
+        customerGrid.AccessibleDescription = GetText("CampaignHelp");
+        AddColumn(customerView, nameof(SmsRecipient.CaseStatus), "CustomerCaseStatus");
         AddCustomerDateColumns(customerView);
         AddColumn(customerView, nameof(SmsRecipient.DaysOverdue), "CustomerDaysOverdue", "n0").Width = 80;
         AddColumn(customerView, nameof(SmsRecipient.DueBucket), "CustomerDueBucket").Width = 140;
@@ -289,7 +292,7 @@ public partial class Form1
         customerSearch.Name = "customerSearch";
         GridSearch customerSearchState = AttachGridSearch("Customers", customerSearch, customerView, MatchesCustomer, LoadCustomersAsync,
             () => { customerPreview.Text = ""; UpdateCustomerSample(); UpdateOfficeControls(); });
-        customerPager = new GridPager(customerGrid, "customer") { Unit = "müşteri" };
+        customerPager = new GridPager(customerGrid, "customer") { ShowAll=true, Unit= "müşteri" };
         customerPager.PageRequested = number =>
         {
             if (officeBusy || connectedDatabase is null) return Task.CompletedTask;
@@ -339,7 +342,7 @@ public partial class Form1
 
         return CreateTabLayout("Customers",
             CreateToolbar(search, Labeled("DatabaseOffice", customerOffice, 200), Labeled("CustomerCategory", customerCategory, 200),
-                customerRequirePhone, customerList),
+                customerRequirePhone, customerList, CreateCustomerTools("Customers", customerGrid, customerView, customerCategory)),
             split);
     }
 
@@ -402,7 +405,7 @@ public partial class Form1
         Control search = Labeled("DatabaseSearch", phoneSearch, 280);
         phoneSearch.Name = "phoneSearch";
         GridSearch phoneSearchState = AttachGridSearch("PhoneBook", phoneSearch, phoneView, MatchesPhone, LoadPhonesAsync, UpdateOfficeControls);
-        phonePager = new GridPager(phoneGrid, "phone") { Unit = "telefon" };
+        phonePager = new GridPager(phoneGrid, "phone") { ShowAll=true, Unit= "telefon" };
         phoneSearchState.Pager = phonePager;
         phoneOffice.SelectedIndexChanged += (_, _) => ResetOfficeList("PhoneBook", phoneGrid);
 
@@ -474,7 +477,7 @@ public partial class Form1
         GridSearch sentSearchState = AttachGridSearch("SentSms", sentSearch, sentDetailView,
             (row, query) => row is SentMessage message && query.Matches(
                 $"{message.CustomerCode} {message.FullName} {message.OfficeDescription} {message.Message} {message.PlanName} {message.SourceText}", message.Phone), LoadSentMessagesAsync);
-        sentPager = new GridPager(sentDetailGrid, "sentDetail") { Unit = "gönderim" };
+        sentPager = new GridPager(sentDetailGrid, "sentDetail") { ShowAll=true, Unit= "gönderim" };
         sentSearchState.Pager = sentPager;
 
         sentSearch.EditValueChanged+=(_,_)=>UpdateSentReportSummary();
@@ -725,8 +728,9 @@ public partial class Form1
             return;
         }
         string key = templates.ContainsKey(category.Key) ? category.Key : "AllCustomers";
-        customerReminderSave.Visible = category.Kind == MessageCategoryKind.DueRange;
-        if (!customerTemplateEdited || string.IsNullOrWhiteSpace(customerTemplate.Text))
+        customerReminderSave.Visible = category.Kind is MessageCategoryKind.DueRange or MessageCategoryKind.Campaign;
+        customerReminderSave.Text = category.Kind == MessageCategoryKind.Campaign ? "Seçilenlere otomatik planla…" : GetText("TemplateSave");
+        if (!customerTemplateEdited || string.IsNullOrWhiteSpace(customerTemplate.Text) || category.Kind == MessageCategoryKind.Campaign)
         {
             templatePopulating = true;
             try
@@ -758,9 +762,10 @@ public partial class Form1
             // A different search, office or category always starts from its first page.
             if (search.Loaded is null || !query.SameAs(search.Loaded)) customerPageNumber = 1;
             MessageCategory category = customerCategory.SelectedItem as MessageCategory ?? MessageCategory.All[0];
+            bool excludeLegal = category.Key is not ("LegalOverdue" or "ExecutionOverdue");
             CustomerFilter filter = new(SelectedOfficeCode(customerOffice), query.Text, category, customerRequirePhone.Checked,
-                screenSettings?.NebimDatabase ?? "");
-            CustomerPageRequest request = new(customerPageNumber, customerPager.Size);
+                screenSettings?.NebimDatabase ?? "", ExcludeLegal: excludeLegal);
+            CustomerPageRequest request = new(1, int.MaxValue);
             request.Validate();
             filter.Validate();
             customerPreview.Text = "";
@@ -770,6 +775,12 @@ public partial class Form1
             if (page.Number > page.TotalPages)
                 page = await Read(request with { Number = 1 }); // Rows may have been removed since the previous page.
             if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
+            if (excludeLegal)
+            {
+                SmsRecipient[] allowed = page.Items.Where(BulkCustomerPolicy.Allows).ToArray();
+                page = page with { Items = allowed, TotalCount = allowed.LongLength };
+                search.Selection?.RemoveWhere(row => row is SmsRecipient customer && !BulkCustomerPolicy.Allows(customer));
+            }
             // A checked customer seen again replaces the old copy (newer balance or phone), never adds a second one.
             if (search.Selection is { Count: > 0 } selection)
             {
@@ -789,10 +800,9 @@ public partial class Form1
             SpreadsheetGridStyle.FitColumns(customerView);
             tabLoaded["Customers"] = true;
             MarkSearchLoaded(search, query, page.TotalPages == 1,
-                $"{page.TotalCount:n0} müşteri ({category.Name}) · Sayfa {page.Number:n0}/{page.TotalPages:n0} · "
-                + $"{page.FirstRow:n0}–{page.LastRow:n0} · "+(page.Items.Any(c=>!c.BalanceVerified)
+                $"{page.TotalCount:n0} müşteri ({category.Name}) · Tüm kayıtlar · "+(page.Items.Any(c=>!c.BalanceVerified)
                     ? "Finansal özetler arka planda yenileniyor."
-                    : $"Bu sayfadaki bakiye: {page.Items.Sum(customer=>customer.Debt):n2} TL."));
+                    : $"Toplam bakiye: {page.Items.Sum(customer=>customer.Debt):n2} TL."));
         });
     }
 

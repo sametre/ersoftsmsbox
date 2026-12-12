@@ -70,14 +70,14 @@ public class PaymentNotificationTests
     }
 
     [Test]
-    public async Task LegacyZeroBalancePlansMigrateToAllBalancesButNewExplicitFiltersArePreserved()
+    public async Task SavedZeroAndPositiveBalanceFiltersArePreserved()
     {
         string directory = Path.Combine(Path.GetTempPath(), "ERSoftPaymentTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         string file = Path.Combine(directory, "plans.json");
         await File.WriteAllTextAsync(file, JsonSerializer.Serialize(new[] { Plan with { Balance = SmsBalanceFilter.Zero } }));
         AutomaticSmsPlanStore store = new(file);
-        Assert.That((await store.LoadAsync()).Single().Balance, Is.EqualTo(SmsBalanceFilter.Any));
+        Assert.That((await store.LoadAsync()).Single().Balance, Is.EqualTo(SmsBalanceFilter.Zero));
         await store.SaveAsync([Plan with { Balance = SmsBalanceFilter.Positive }]);
         Assert.That((await store.LoadAsync()).Single().Balance, Is.EqualTo(SmsBalanceFilter.Positive));
     }

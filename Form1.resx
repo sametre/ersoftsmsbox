@@ -338,6 +338,13 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="CustomerBirthDate" xml:space="preserve"><value>Doğum tarihi</value></data>
   <data name="CustomerDaysToBirthday" xml:space="preserve"><value>Doğum gününe</value></data>
   <data name="CategoryAllCustomers" xml:space="preserve"><value>Tüm müşteriler</value></data>
+  <data name="CategoryCampaign" xml:space="preserve"><value>Kampanya · borcu ve gecikmesi olmayanlar</value></data>
+  <data name="CampaignStatus" xml:space="preserve"><value>Kampanya uygunluğu</value></data>
+  <data name="WhatsApp" xml:space="preserve"><value>WhatsApp Business</value></data>
+  <data name="WhatsAppHint" xml:space="preserve"><value>Seçilen müşterilere WhatsApp Business API üzerinden mesaj ve onaylı kampanya şablonu gönderin.</value></data>
+  <data name="DeliveryWhatsApp" xml:space="preserve"><value>WhatsApp</value></data>
+  <data name="CampaignHelp" xml:space="preserve"><value>Kampanya: bakiye 0, gecikmiş taksit yok, ödeme kaydı var ve normal takip durumu doğrulanmış. Gönderimden önce koşullar tekrar kontrol edilir. Kampanyalar Netgsm İYS izin kontrolüyle gönderilir.</value></data>
+  <data name="CustomerCaseStatus" xml:space="preserve"><value>Takip durumu</value></data>
   <data name="CategoryOverdue" xml:space="preserve"><value>Vadesi geçmiş borç (tümü)</value></data>
   <data name="CategoryDue5" xml:space="preserve"><value>Vadeli 1–5 gün</value></data>
   <data name="CategoryDue10" xml:space="preserve"><value>Vadeli 6–10 gün</value></data>
@@ -390,7 +397,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="TemplateDefaultGeneral" xml:space="preserve"><value>Sayın {AdSoyad}, {Ofis} mağazamızdaki kayıtlı bakiyeniz {Borc} TL'dir. Bilgi almak için mağazamızla iletişime geçebilirsiniz.</value></data>
   <data name="SmsTemplateInvalid" xml:space="preserve"><value>Şablon boş olamaz ve 1000 karakteri geçemez. Kişisel alanları alan ekleme listesinden seçin; doğum günü için {AdSoyad}, {Ofis}, {DogumGunu} ve {DogumTarihi} kullanılabilir.</value></data>
   <data name="SmsDraftTooLong" xml:space="preserve"><value>Kişiselleştirilmiş mesaj 1000 karakter sınırını aşıyor. Şablonu kısaltın.</value></data>
-  <data name="SmsSelectionRequired" xml:space="preserve"><value>Taslak için 1 ile 500 arasında alıcı seçin.</value></data>
+  <data name="SmsSelectionRequired" xml:space="preserve"><value>En az bir alıcı seçin.</value></data>
   <data name="StartupLoading" xml:space="preserve"><value>SMS yönetim merkeziniz açılıyor…</value></data>
   <data name="TrayOpen" xml:space="preserve"><value>Programı &amp;Aç</value></data>
   <data name="TrayOpenDescription" xml:space="preserve"><value>Ana pencereyi yeniden gösterir.</value></data>

@@ -17,8 +17,9 @@ public sealed class EyfelSoftProvider : SmsProvider
     public override string ApiUrl => EyfelSoftSettings.ApiUrl;
 
     public override Task<string> SendAsync(HttpClient httpClient, SmsProviderDraft draft, string phone,
-        string message, CancellationToken cancellationToken)
-        => new EyfelSoftClient(httpClient).SendAsync(new EyfelSoftSettings(draft.IsActive), phone, message, cancellationToken);
+        string message, CancellationToken cancellationToken, bool campaign = false)
+        => campaign ? throw new InvalidOperationException("Kampanya gönderimi için Netgsm servisini kullanın.")
+            : new EyfelSoftClient(httpClient).SendAsync(new EyfelSoftSettings(draft.IsActive), phone, message, cancellationToken);
 
     public override string ReadMessageId(string response) => EyfelSoftClient.ReadMessageId(response);
 

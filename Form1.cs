@@ -73,6 +73,7 @@ public partial class Form1 : RibbonForm
         RibbonPageGroup smsGroup = AddPage(ribbon, "SmsPage", "SendGroup");
         BarButtonItem newSmsButton = AddButton(ribbon, smsGroup, "NewSms", ModuleButtonClick);
         AddButton(ribbon, smsGroup, "BulkSms", ModuleButtonClick);
+        AddButton(ribbon, smsGroup, "WhatsApp", async (_, _) => await ShowWhatsAppAsync());
         AddButton(ribbon, smsGroup, "AutomaticMessages", ModuleButtonClick);
         AddButton(ribbon, smsGroup, "Templates", OfficesButtonClick);
         AddButton(ribbon, smsGroup, "TemplateTests", ModuleButtonClick);

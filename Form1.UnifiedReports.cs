@@ -53,7 +53,7 @@ public partial class Form1
             var column=deliveryOfficesView.Columns.AddVisible(item.Item1,item.Item2);column.Width=item.Item3;column.MinWidth=item.Item3;
             if(item.Item1 is not ("Office" or "OfficeCode")){column.DisplayFormat.FormatType=DevExpress.Utils.FormatType.Numeric;column.DisplayFormat.FormatString=item.Item1=="SuccessRate"?"p1":"n0";}
         }
-        deliveryOfficesPager=new(deliveryOfficesGrid,"deliveryOffices"){Unit="ofis"};
+        deliveryOfficesPager=new(deliveryOfficesGrid,"deliveryOffices"){ ShowAll=true, Unit="ofis"};
         deliveryOfficesView.DoubleClick+=(_,_)=>
         {
             if(deliveryOfficesView.GetFocusedRow() is not OfficeMessageReport row)return;

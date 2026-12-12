@@ -38,6 +38,8 @@ public partial class Form1
         internal SimpleButton Clear { get; } = new();
         internal SimpleButton SelectAll { get; } = new();
         internal SimpleButton DeselectAll { get; } = new();
+        internal CheckEdit CampaignOnly { get; } = new();
+        internal bool CampaignFilterUpdating { get; set; }
         internal SmsMessageEditor Editor { get; set; } = null!;
         internal bool TemplatePopulating { get; set; }
         /// <summary>The template whose text was last put into the message (see <see cref="PlanTemplates"/>).</summary>
@@ -48,14 +50,7 @@ public partial class Form1
         internal string? UnchangedTemplateKey => Message.Text == AppliedTemplateText ? AppliedTemplateKey : null;
         internal int PageNumber { get; set; } = 1;
         internal CustomerPage? LoadedPage { get; set; }
-        internal SimpleButton FirstPage { get; } = new();
-        internal SimpleButton PreviousPage { get; } = new();
-        internal SimpleButton NextPage { get; } = new();
-        internal SimpleButton LastPage { get; } = new();
-        internal SpinEdit PageNumberEdit { get; } = new();
-        internal ComboBoxEdit PageSize { get; } = new();
         internal LabelControl PageInfo { get; } = new();
-        internal bool PagingPopulating { get; set; }
     }
 
     /// <summary>A template the composer picker offers: a category template, one of the user's own, or a preset.</summary>
@@ -101,12 +96,26 @@ public partial class Form1
             // Select all checks the rows shown (the search result); clear unchecks every row, also hidden ones.
             composer.SelectAll.Click += (_, _) => { composer.View.SelectAll(); InvalidateComposerPreview(composer); };
             composer.DeselectAll.Click += (_, _) => { ClearGridSelection(gridSearches[composer.Key]); InvalidateComposerPreview(composer); };
-            filters = CreateToolbar(search, office, category, composer.List);
+            composer.CampaignOnly.Name = prefix + "CampaignOnly";
+            composer.CampaignOnly.Text = "Kampanya SMS gönderilecekler";
+            composer.CampaignOnly.Properties.AutoWidth = true;
+            composer.CampaignOnly.CheckedChanged += (_, _) =>
+            {
+                if (!composer.CampaignFilterUpdating) composer.Category.SelectedItem = MessageCategory.Find(composer.CampaignOnly.Checked ? "Campaign" : "AllCustomers");
+            };
+            composer.Category.SelectedIndexChanged += (_, _) =>
+            {
+                composer.CampaignFilterUpdating = true;
+                try { composer.CampaignOnly.Checked = composer.Category.SelectedItem is MessageCategory { Kind: MessageCategoryKind.Campaign }; }
+                finally { composer.CampaignFilterUpdating = false; }
+            };
+            filters = CreateToolbar(search, office, category, composer.CampaignOnly, composer.List, composer.SelectAll, composer.DeselectAll);
         }
         else
         {
             filters = CreateToolbar(search, office, composer.List);
         }
+        filters.Name = prefix + "Filters";
 
         // Grid: takes every pixel the editor panel does not need.
         ConfigureGrid(composer.Grid, composer.View, prefix + "Grid", checkBoxSelect: composer.Multiple, allowGroup: false);
@@ -119,12 +128,18 @@ public partial class Form1
         AddColumn(composer.View, nameof(SmsRecipient.DisplayDebt), "DatabaseDebt", "n2");
         AddColumn(composer.View, nameof(SmsRecipient.OverdueAmount), "OverdueInstallmentAmount", "n2");
         AddColumn(composer.View, nameof(SmsRecipient.OverdueCurrency), "FinanceCurrency");
+        AddColumn(composer.View, nameof(SmsRecipient.CampaignStatus), "CampaignStatus");
+        AddColumn(composer.View, nameof(SmsRecipient.CaseStatus), "CustomerCaseStatus");
         AddColumn(composer.View, nameof(SmsRecipient.DaysOverdue), "CustomerDaysOverdue", "n0");
         AddColumn(composer.View, nameof(SmsRecipient.Stage), "CustomerStage");
         AddCustomerDateColumns(composer.View);
         composer.View.FocusedRowChanged += (_, _) => InvalidateComposerPreview(composer);
         AttachGridSearch(composer.Key, composer.Search, composer.View, MatchesCustomer,
             () => LoadComposerCustomersAsync(composer), () => InvalidateComposerPreview(composer));
+        filters.Controls.Add(CreateCustomerTools(composer.Key, composer.Grid, composer.View, composer.Category));
+        SimpleButton whatsApp = new() { Name = prefix + "WhatsApp", Text = "WhatsApp Business…", AutoSize = true, MinimumSize = new Size(120, 30) };
+        whatsApp.Click += async (_, _) => await ShowWhatsAppAsync(composer.Key);
+        filters.Controls.Add(whatsApp);
         if (composer.Multiple)
         {
             gridSearches[composer.Key].ServerPaging = true;
@@ -134,8 +149,8 @@ public partial class Form1
                 tabLoaded[composer.Key] = false;
                 UpdateBulkPager();
             };
-            composer.SelectAll.Text = GetText("BulkSelectPage");
-            composer.SelectAll.ToolTip = GetText("BulkSelectPageTip");
+            composer.SelectAll.Text = GetText("BulkSelectAll");
+            composer.SelectAll.ToolTip = "Filtreye uyan tüm müşterileri seçer.";
         }
 
         // Service line: which SMS provider and which EVDUNYASI database this screen uses.
@@ -243,9 +258,7 @@ public partial class Form1
         composer.Counter.AutoSizeMode = LabelAutoSizeMode.Default;
         composer.Counter.Margin = new Padding(12, 11, 3, 3);
         composer.Counter.Appearance.FontStyleDelta = FontStyle.Bold;
-        FlowLayoutPanel actions = composer.Multiple
-            ? CreateToolbar(composer.Send, composer.Prepare, composer.Clear, composer.Stop, composer.SelectAll, composer.DeselectAll, composer.Counter)
-            : CreateToolbar(composer.Send, composer.Prepare, composer.Clear, composer.Stop, composer.Counter);
+        FlowLayoutPanel actions = CreateToolbar(composer.Send, composer.Prepare, composer.Clear, composer.Stop, composer.Counter);
         actions.Name = prefix + "Actions";
         if (composer.Multiple)
         {
@@ -324,6 +337,11 @@ public partial class Form1
 
     private SmsRecipient[] GetComposerRecipients(SmsComposer composer)
     {
+        if (IsCampaignComposer(composer))
+            return HasManualRecipient(composer) ? [] : (composer.Multiple
+                ? SelectedRows<SmsRecipient>(gridSearches[composer.Key])
+                : composer.View.GetFocusedRow() is SmsRecipient focused ? [focused] : [])
+                .Where(CampaignEligibility.Allows).Select(customer => customer with { UseOverdueAmount = false }).ToArray();
         if (HasManualRecipient(composer))
         {
             return [new SmsRecipient("", composer.ManualName.Text.Trim(), "", "", composer.ManualPhone.Text.Trim(), 0, null)];
@@ -334,11 +352,11 @@ public partial class Form1
         }
 
         bool due = composer.Category.SelectedItem is MessageCategory { Kind: MessageCategoryKind.DueRange };
-        return [.. SelectedRows<SmsRecipient>(gridSearches[composer.Key]).Select(row=>row with { UseOverdueAmount = due })];
+        return [.. SelectedRows<SmsRecipient>(gridSearches[composer.Key]).Where(BulkCustomerPolicy.Allows).Select(row=>row with { UseOverdueAmount = due })];
     }
 
     private bool CanPrepareComposer(SmsComposer composer, SmsRecipient[] recipients)
-        => !officeBusy && !smsSending && !updateRestartPending && recipients.Length is > 0 and <= SmsSendService.MaxBatchSize
+        => !officeBusy && !smsSending && !updateRestartPending && recipients.Length > 0
             && !string.IsNullOrWhiteSpace(composer.Message.Text)
             && recipients.Any(recipient => SmsDraftService.NormalizePhone(recipient.Phone) is not null);
 
@@ -402,11 +420,11 @@ public partial class Form1
         await RunSearchLoadAsync(search, async (query, token) =>
         {
             if (settings is null) return;
-            MessageCategory category = composer.Multiple && composer.Category.SelectedItem is MessageCategory selected
+            MessageCategory category = composer.Category.SelectedItem is MessageCategory selected
                 ? selected : MessageCategory.All[0];
-            CustomerFilter filter = new(SelectedOfficeCode(composer.Office), query.Text, category, true,
+            CustomerFilter filter = new(SelectedOfficeCode(composer.Office), query.Text, category, false,
                 screenSettings?.NebimDatabase ?? "");
-            Page<SmsRecipient> page = await repository.ReadCustomersAsync(settings, filter, token);
+            Page<SmsRecipient> page = await repository.ReadCustomersAsync(settings, filter, token, readAll: true);
             if (IsDisposed || connectedDatabase != settings || token.IsCancellationRequested) return;
             composer.Grid.DataSource = page.Items.ToList();
             SpreadsheetGridStyle.FitColumns(composer.View);

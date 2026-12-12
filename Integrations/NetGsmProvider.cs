@@ -34,8 +34,8 @@ public sealed class NetGsmProvider : SmsProvider
             cancellationToken).ConfigureAwait(false);
 
     public override Task<string> SendAsync(HttpClient httpClient, SmsProviderDraft draft, string phone,
-        string message, CancellationToken cancellationToken)
-        => new NetGsmClient(httpClient, tokens).SendAsync(draft, phone, message, cancellationToken);
+        string message, CancellationToken cancellationToken, bool campaign = false)
+        => new NetGsmClient(httpClient, tokens).SendAsync(draft, phone, message, cancellationToken, campaign);
 
     public override string ReadMessageId(string response) => NetGsmClient.ReadMessageId(response);
 

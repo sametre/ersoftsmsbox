@@ -37,7 +37,7 @@ public sealed class NetGsmClient
     }
 
     public async Task<string> SendAsync(SmsProviderDraft settings, string phone, string message,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool campaign = false)
     {
         Validate(settings, requireSender: true);
         string normalized = SmsDraftService.NormalizePhone(phone)
@@ -56,7 +56,8 @@ public sealed class NetGsmClient
                     SmsEncoding.Turkish => "TURKISH",
                     _ => "DEFAULT"
                 },
-                appName = "ERSoftSMSBox"
+                appName = "ERSoftSMSBox",
+                iysFilter = campaign ? "BRAND" : "NONE"
             })
         }, true, cancellationToken).ConfigureAwait(false);
         JsonElement root = document.RootElement;
@@ -99,7 +100,18 @@ public sealed class NetGsmClient
                 if (!response.IsSuccessStatusCode)
                 {
                     if ((int)response.StatusCode is >= 400 and < 500)
+                    {
+                        string? code = null;
+                        try
+                        {
+                            using JsonDocument error = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));
+                            if (error.RootElement.ValueKind == JsonValueKind.Object && error.RootElement.TryGetProperty("code", out var value)
+                                && value.ValueKind == JsonValueKind.String) code = value.GetString();
+                        }
+                        catch (JsonException) { }
+                        if (code == "REJECTED_IYS") throw new InvalidDataException("Netgsm kampanyayı kabul etmedi: gönderici başlığının İYS marka bilgilerini ve ticari gönderim erişimini Netgsm panelinden tamamlayın.");
                         throw new InvalidDataException($"Netgsm HTTP {(int)response.StatusCode}: API erişimi, başlık, alıcı ve mesaj bilgilerini kontrol edin. Gönderim kabul edilmedi.");
+                    }
                     if (sending) throw Unconfirmed();
                     throw new HttpRequestException($"Netgsm HTTP {(int)response.StatusCode} hatası.", null, response.StatusCode);
                 }

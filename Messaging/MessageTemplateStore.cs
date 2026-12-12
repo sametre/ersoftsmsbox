@@ -39,6 +39,7 @@ public sealed class MessageTemplateStore
     {
         ArgumentNullException.ThrowIfNull(category);
         if(category.Key=="PaymentThanks")return PaymentThanksPlanner.DefaultTemplate;
+        if(category.Kind==MessageCategoryKind.Campaign)return "Sayın {AdSoyad}, size özel kampanyalarımızı öğrenmek için {Ofis} mağazamıza bekleriz. Detaylı bilgi için mağazamızla iletişime geçebilirsiniz.";
         if(category.Key=="LegalOverdue")return "Sayın {AdSoyad}, {Ofis} kaydınızda avukat takibindeki geciken taksit tutarı {GecikenTaksitTutari} {TaksitParaBirimi} olarak görünmektedir. Bilgi ve ödeme için mağazamızla iletişime geçebilirsiniz.";
         if(category.Key=="ExecutionOverdue")return "Sayın {AdSoyad}, {Ofis} kaydınızda icra takibindeki geciken taksit tutarı {GecikenTaksitTutari} {TaksitParaBirimi} olarak görünmektedir. Güncel ödeme bilgisi için mağazamızla iletişime geçebilirsiniz.";
 
@@ -65,15 +66,13 @@ public sealed class MessageTemplateStore
 
     internal async Task EnsureAutomaticDefaultsAsync(CancellationToken token=default)
     {
-        var repaired=new Dictionary<string,string>(await LoadAsync(token).ConfigureAwait(false));
-        foreach(var category in MessageCategory.WithTemplates.Where(category=>category.Kind is MessageCategoryKind.DueRange or MessageCategoryKind.Birthday||category.Key=="PaymentThanks"))
-            if(string.IsNullOrWhiteSpace(repaired.GetValueOrDefault(category.Key)))repaired[category.Key]=DefaultFor(category);
-        await SaveAsync(repaired,token).ConfigureAwait(false);
+        if (File.Exists(filePath)) return;
+        await SaveAsync(new Dictionary<string,string>(await LoadAsync(token).ConfigureAwait(false)),token).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Loads saved templates merged over the defaults for every category that carries a template.
-    /// A value this version cannot use is skipped without affecting the others.
+    /// Saved text is retained unchanged; save and send actions validate it explicitly.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, string>> LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -85,16 +84,9 @@ public sealed class MessageTemplateStore
         foreach (JsonProperty property in saved.EnumerateObject())
         {
             if (IsKnownKey(property.Name) && property.Value.ValueKind == JsonValueKind.String
-                && property.Value.GetString() is { } template
-                && (template.Length == 0 || !string.IsNullOrWhiteSpace(template) && template.Length <= 1000))
+                && property.Value.GetString() is { } template)
             {
-                if(template.Length>0&&MessageCategory.WithTemplates.FirstOrDefault(category=>category.Key==property.Name) is {} category)
-                {
-                    try{ValidateForCategory(category,template);}
-                    catch(ArgumentException){continue;}
-                    templates[property.Name]=template==LegacyDueDefault&&category.Kind==MessageCategoryKind.DueRange?DefaultFor(category):template;
-                }
-                else templates[property.Name]=template;
+                templates[property.Name]=template;
             }
         }
 

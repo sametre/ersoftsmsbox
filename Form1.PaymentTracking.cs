@@ -53,7 +53,7 @@ public partial class Form1
         FlowLayoutPanel toolbar=new(){Dock=DockStyle.Top,AutoSize=true,WrapContents=true};
         foreach(SimpleButton button in new[]{paymentTrackingRefresh,report,settings}){button.AutoSize=true;button.MinimumSize=new Size(70,28);}
         toolbar.Controls.AddRange([paymentTrackingFrom,paymentTrackingTo,paymentTrackingSearch,paymentTrackingRefresh,report,settings]);
-        paymentTrackingPager=new(paymentTrackingGrid,"paymentTracking"){Unit="ödeme"};
+        paymentTrackingPager=new(paymentTrackingGrid,"paymentTracking"){ ShowAll=true, Unit="ödeme"};
         paymentTrackingPanel.Controls.Add(paymentTrackingPager.Host);paymentTrackingPanel.Controls.Add(paymentTrackingDetail);
         paymentTrackingPanel.Controls.Add(paymentTrackingStatus);paymentTrackingPanel.Controls.Add(toolbar);
         var timer=new System.Windows.Forms.Timer(components!){Interval=30_000};

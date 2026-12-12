@@ -103,7 +103,7 @@ public static class SmsDraftService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(recipients);
-        if (recipients.Count is < 1 or > 500)
+        if (recipients.Count < 1)
         {
             throw new ArgumentException(IntegrationText.Get("SmsSelectionRequired"), nameof(recipients));
         }

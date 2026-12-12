@@ -382,7 +382,7 @@ public class Form1EditorTests
     }
 
     [Test]
-    public void SavingDueTemplateAloneActivatesAutomaticSendingWithDefaultWindow()
+    public void SavingDueTemplateAloneDoesNotChangeAutomationPreferences()
     {
         using Form1 form = Open("Templates");
         ListBoxControl list = Find<ListBoxControl>(form, "templateList");
@@ -390,9 +390,9 @@ public class Form1EditorTests
         Find<MemoEdit>(form, "templateEditor").Text = "Hatırlatma {AdSoyad}";
         Find<SimpleButton>(form, "templateSave").PerformClick();
         string settingsFile = Path.Combine(directory, "reminder-settings.json");
-        PumpUntil(() => File.Exists(settingsFile) && Find<SimpleButton>(form, "templateSave").Enabled);
+        PumpUntil(() => Find<SimpleButton>(form, "templateSave").Enabled);
         ReminderSettings settings = new ReminderSettingsStore(settingsFile).LoadAsync().GetAwaiter().GetResult();
-        Assert.That(settings.Enabled, Is.True);
+        Assert.That(settings.Enabled, Is.False);
         Assert.That(settings.StartTime, Is.EqualTo(new TimeOnly(10, 0)));
         Assert.That(settings.EndTime, Is.EqualTo(new TimeOnly(18, 0)));
     }

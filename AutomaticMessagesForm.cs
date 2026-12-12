@@ -41,7 +41,7 @@ internal sealed class AutomaticMessagesForm : XtraForm
         void Label(string text) => Add(new Label { Text = text, AutoSize = true, MaximumSize = new Size(740, 0) });
         Label("Servis sürekli kontrol eder. Tüm otomatik SMS'ler yalnızca 09:00–21:00 arasında (Türkiye saati) gönderilir. Merkez ofis hariç mevcut ve yeni tüm ofisler kapsamdadır.");
         Add(enabled); Add(due); Add(legal); Add(execution); Add(payment); Add(birthday); Add(campaign);
-        Label("Yalnızca doğrulanmış bakiyesi pozitif ve gecikmiş taksiti bulunan müşterilere otomatik SMS gönderilir. Bakiye sıfır olduğunda doğum günü ve ödeme teşekkürü de gönderilmez.");
+        Label("Kampanya: yalnızca bakiyesi 0, gecikmiş taksiti olmayan, ödeme kaydı bulunan ve normal takip durumu doğrulanan müşteriler. Diğer otomatik bildirimlerde kayıtlı gecikmiş bakiye koşulu korunur.");
         Label("Gönderim yapılmayacak merkez ofisleri işaretleyin. Adında MERKEZ geçen ofisler otomatik olarak hariç tutulur.");
         Add(central);
         Label("Salı kampanya mesajı · Kullanılabilir alanlar: {AdSoyad}, {Ofis}");
@@ -99,7 +99,7 @@ internal sealed class AutomaticMessagesForm : XtraForm
                 CentralOfficeCodes = codes, Enabled = enabled.Checked, DueRemindersEnabled = due.Checked,
                 IncludeLegal = legal.Checked, IncludeExecution = execution.Checked, PaymentThanksEnabled = enabled.Checked && payment.Checked,
                 BirthdayEnabled = birthday.Checked, TuesdayCampaignEnabled = campaign.Checked, TuesdayCampaignTemplate = campaignText.Text,
-                StartTime = new(9, 0), EndTime = new(21, 0), RepeatDays = 1, StartWithWindows = true });
+                StartTime = new(9, 0), EndTime = new(21, 0) });
             HasUnsavedChanges = false;
             SetStatus("Kaydedildi · 09:00–21:00 · Merkez hariç tüm ofisler · Arka plan kontrolü açık.");
             SettingsSaved?.Invoke(this, EventArgs.Empty);

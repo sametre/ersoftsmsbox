@@ -83,11 +83,37 @@ public partial class Form1
             int serviceFailed=0;
             IProgress<SmsSendProgress> observed=new SendProgressObserver(progress,step=>
             {if(step.Failed>0||step.Unknown>0)Interlocked.Exchange(ref serviceFailed,1);});
-            SmsSendSummary summary = await smsSendService.SendAsync(plan.ToSend, notSent, observed, cancellation.Token,
-                maySend:()=>!stopOnFirstServiceFailure||Volatile.Read(ref serviceFailed)==0,
-                guardReason:()=>"İlk servis hatasından sonra kalan şablon testleri durduruldu.",
-                validateBeforeSend: plan.ToSend.Any(message => message.PaymentEventId.Length > 0 || message.OverdueAmount is not null
-                    || MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange)) ? ValidateOutgoingFinanceAsync : null);
+            List<SmsLogEntry> sentEntries = [];
+            bool anyLogFailed = false;
+            int processed = 0;
+            foreach (SmsOutgoing[] chunk in plan.ToSend.Chunk(SmsSendService.MaxBatchSize))
+            {
+                if (cancellation.IsCancellationRequested)
+                {
+                    SmsLogEntry[] remaining = plan.ToSend.Skip(processed)
+                        .Select(message => smsSendService.NotSent(message, GetText("SmsStoppedBeforeSend")) with { Retryable = true }).ToArray();
+                    try { await smsLogStore.AppendAsync(remaining, CancellationToken.None); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { anyLogFailed = true; }
+                    sentEntries.AddRange(remaining);
+                    break;
+                }
+                int doneBefore = processed;
+                int sentBefore = sentEntries.Count(entry => entry.Status == SmsLogStatus.Sent);
+                int failedBefore = sentEntries.Count(entry => entry.Status == SmsLogStatus.Failed);
+                int unknownBefore = sentEntries.Count(entry => entry.Status == SmsLogStatus.Unknown);
+                IProgress<SmsSendProgress> aggregate = new SendProgressAdapter(step => observed.Report(new(
+                    doneBefore + step.Done, plan.ToSend.Count, sentBefore + step.Sent, failedBefore + step.Failed, unknownBefore + step.Unknown)));
+                SmsSendSummary partial = await smsSendService.SendAsync(chunk, processed == 0 ? notSent : [], aggregate, cancellation.Token,
+                    maySend:()=>!stopOnFirstServiceFailure||Volatile.Read(ref serviceFailed)==0,
+                    guardReason:()=>"İlk servis hatasından sonra kalan şablon testleri durduruldu.",
+                    validateBeforeSend: plan.ToSend.Any(message => message.PaymentEventId.Length > 0 || message.OverdueAmount is not null
+                        || message.CategoryKey=="Campaign"
+                        || MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange)) ? ValidateOutgoingFinanceAsync : null);
+                sentEntries.AddRange(partial.Entries);
+                anyLogFailed |= partial.LogFailed;
+                processed += chunk.Length;
+            }
+            SmsSendSummary summary = new(sentEntries, anyLogFailed);
             finished = true;
             deliveryLoaded = false;
             InvalidateDashboard();
@@ -128,6 +154,11 @@ public partial class Form1
     private sealed class SendProgressObserver(IProgress<SmsSendProgress> target,Action<SmsSendProgress> observer):IProgress<SmsSendProgress>
     {
         public void Report(SmsSendProgress value){observer(value);target.Report(value);}
+    }
+
+    private sealed class SendProgressAdapter(Action<SmsSendProgress> report) : IProgress<SmsSendProgress>
+    {
+        public void Report(SmsSendProgress value) => report(value);
     }
 
     private string BuildSendConfirmation(SmsSendPlan plan, int excluded, SmsProviderDraft settings)
@@ -180,7 +211,8 @@ public partial class Form1
             return;
         }
         List<SmsLogEntry> excluded = batch.Skipped.Select(skipped => SkippedEntry(skipped, composer.Message.Text)).ToList();
-        SmsSendSummary? summary = await RunSmsSendAsync(batch.Messages.Select(ToOutgoing).ToList(), excluded,
+        SmsSendSummary? summary = await RunSmsSendAsync(batch.Messages.Select(draft => ToOutgoing(draft) with {
+            CategoryKey = IsCampaignComposer(composer) ? "Campaign" : (composer.Category.SelectedItem as MessageCategory)?.Key ?? "" }).ToList(), excluded,
             GetText(composer.Key), text => tabStatus[composer.Key].Text = text);
         if (summary is not null && !IsDisposed)
         {

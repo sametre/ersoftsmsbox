@@ -69,9 +69,11 @@ internal sealed partial class ErSoftRepository
     }
     internal async Task<bool> CurrentCaseMatchesAsync(DatabaseSettings settings,string customer,string category,CancellationToken token)
     {
-        if(category is not ("LegalOverdue" or "ExecutionOverdue"))return true;
+        if(category is not ("LegalOverdue" or "ExecutionOverdue" or "Campaign"))return true;
         await using var connection=await OpenAsync(settings,token);
-        using SqlCommand command=Command(connection,"SELECT CASE WHEN CaseInfoVerified=1 AND "+(category=="LegalOverdue"?"IsLegalFollowUp":"IsExecution")+"=1 THEN 1 ELSE 0 END FROM dbo.vCurrentCollectionState WHERE CurrAccCode=@Customer");
+        string condition = category == "Campaign" ? "IsLegalFollowUp=0 AND IsExecution=0 AND CollectionStatusCode=0"
+            : (category=="LegalOverdue"?"IsLegalFollowUp":"IsExecution")+"=1";
+        using SqlCommand command=Command(connection,"SELECT CASE WHEN CaseInfoVerified=1 AND "+condition+" THEN 1 ELSE 0 END FROM dbo.vCurrentCollectionState WHERE CurrAccCode=@Customer");
         command.Parameters.Add("@Customer",SqlDbType.NVarChar,30).Value=customer;
         return await command.ExecuteScalarAsync(token) is int allowed&&allowed==1;
     }

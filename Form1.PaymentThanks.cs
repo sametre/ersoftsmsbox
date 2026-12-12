@@ -49,6 +49,18 @@ public partial class Form1
     {
         if (message.PaymentEventId.Length>0) return await ValidateReceiptMessageAsync(message,token);
         if (!await ValidateAutomaticOfficeAsync(message, token)) return false;
+        if (message.CategoryKey == "Campaign")
+        {
+            if (connectedDatabase is not { } campaignDatabase) return false;
+            Page<SmsRecipient> fresh = await ReadAutomaticCustomersAsync(campaignDatabase,
+                new CustomerFilter(message.OfficeCode, message.CustomerCode, MessageCategory.Find("Campaign"), true, screenSettings?.NebimDatabase ?? ""), token);
+            bool matches = fresh.Items.Any(customer => customer.CustomerCode == message.CustomerCode && customer.OfficeCode == message.OfficeCode
+                && SmsDraftService.NormalizePhone(customer.Phone) == message.Phone && CampaignEligibility.Allows(customer));
+            if (!matches || !ErSoftDatabaseSetup.IsTarget(campaignDatabase.Database)) return matches;
+            return await repository.ReadCurrentBalanceAsync(campaignDatabase, message.CustomerCode, token) == 0
+                && (await repository.ReadCurrentOverdueAsync(campaignDatabase, message.CustomerCode, token)).Amount == 0
+                && await repository.CurrentCaseMatchesAsync(campaignDatabase, message.CustomerCode, "Campaign", token);
+        }
         if (message.OverdueAmount is null) return !MessageCategory.All.Any(category=>category.Key==message.CategoryKey && category.Kind==MessageCategoryKind.DueRange);
         if (connectedDatabase is not { } database) return false;
         if(ErSoftDatabaseSetup.IsTarget(database.Database))

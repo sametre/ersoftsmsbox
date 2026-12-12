@@ -9,6 +9,8 @@ namespace ERSoftSMSBox.Messaging;
 /// </summary>
 public sealed record ReminderSettings
 {
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string,JsonElement>? AdditionalData { get; init; }
     public bool Enabled { get; init; }
     public int ContinuousActivationVersion { get; init; }
     public bool OfficeAutomationPolicy { get; init; }
@@ -110,7 +112,7 @@ public sealed class ReminderSettingsStore
     }
 
     internal Task<ReminderSettings> EnableContinuousOnUpgradeAsync(CancellationToken token=default)
-        =>UpdateAsync(current=>current.ContinuousActivationVersion>=33 ? current : current with{
+        => File.Exists(filePath) ? LoadAsync(token) : UpdateAsync(current=>File.Exists(filePath) ? current : current with{
             Enabled=true,DueRemindersEnabled=true,PeriodicPlansEnabled=true,PaymentThanksEnabled=true,
             StartWithWindows=true,RepeatDays=1,ContinuousActivationVersion=33,OfficeAutomationPolicy=true,
             StartTime=new(9,0),EndTime=new(21,0),IncludeLegal=true,IncludeExecution=true,
@@ -134,6 +136,7 @@ public sealed class ReminderSettingsStore
                     cancellationToken).ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
+            if (File.Exists(filePath)) File.Copy(filePath, filePath + ".bak", true);
             File.Move(temporary, filePath, true);
         }
         finally

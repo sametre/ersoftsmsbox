@@ -12,7 +12,8 @@ public enum MessageCategoryKind
     /// <summary>Customers whose birthday falls within the next N days (requires the Nebim database).</summary>
     Birthday,
     /// <summary>Customers without a mobile phone number.</summary>
-    MissingPhone
+    MissingPhone,
+    Campaign
 }
 
 /// <summary>
@@ -28,6 +29,7 @@ public sealed record MessageCategory(string Key, MessageCategoryKind Kind, int? 
     public static IReadOnlyList<MessageCategory> All { get; } =
     [
         new("AllCustomers", MessageCategoryKind.All),
+        new("Campaign", MessageCategoryKind.Campaign),
         new("Overdue", MessageCategoryKind.DueRange, 1, null),
         new("LegalOverdue",MessageCategoryKind.DueRange,1,null),
         new("ExecutionOverdue",MessageCategoryKind.DueRange,1,null),
@@ -49,7 +51,7 @@ public sealed record MessageCategory(string Key, MessageCategoryKind Kind, int? 
     /// Gets the categories that carry an SMS template.
     /// </summary>
     public static IEnumerable<MessageCategory> WithTemplates
-        => All.Where(category => category.Kind is MessageCategoryKind.DueRange or MessageCategoryKind.Birthday or MessageCategoryKind.All)
+        => All.Where(category => category.Kind is MessageCategoryKind.DueRange or MessageCategoryKind.Birthday or MessageCategoryKind.All or MessageCategoryKind.Campaign)
             .Append(new MessageCategory("PaymentThanks",MessageCategoryKind.All));
 
     /// <summary>

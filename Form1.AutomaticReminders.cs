@@ -62,6 +62,12 @@ public partial class Form1
 
     private async Task SaveCustomerReminderAsync()
     {
+        if (customerCategory.SelectedItem is MessageCategory { Kind: MessageCategoryKind.Campaign })
+        {
+            await RunCustomerToolAsync("Customers", () => SendCustomerActionAsync("Customers",
+                SelectedRows<SmsRecipient>(gridSearches["Customers"]).ToArray(), "Campaign", true));
+            return;
+        }
         if (customerCategory.SelectedItem is not MessageCategory { Kind: MessageCategoryKind.DueRange } category) return;
         customerReminderSave.Enabled = false;
         try
@@ -75,9 +81,7 @@ public partial class Form1
             customerTemplateEdited = false;
             RebuildTemplateList();
             RefreshTemplatePickers();
-            await EnableAutomaticRemindersAsync();
-            ReminderSettings settings = await reminderStore.LoadAsync();
-            tabStatus["Customers"].Text = IntegrationText.Format("ReminderActivated", settings.StartTime, settings.EndTime, settings.RepeatDays);
+            tabStatus["Customers"].Text = GetText("TemplateSaved");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
@@ -99,7 +103,6 @@ public partial class Form1
         try
         {
             ReminderSettings settings = await reminderStore.LoadAsync(cancellation.Token);
-            settings=settings with{RepeatDays=1,OnlyOverdueBalances=settings.OnlyOverdueBalances||ConnectDatabaseOnStartup};
             if (ConnectDatabaseOnStartup) ContinuousRunSupport.PreventSleep(settings.Enabled||settings.PaymentThanksEnabled);
             string window = $"{settings.StartTime:HH:mm}–{settings.EndTime:HH:mm} (Türkiye)";
             if (!settings.Enabled && !settings.PaymentThanksEnabled)

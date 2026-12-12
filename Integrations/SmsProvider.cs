@@ -76,7 +76,7 @@ public abstract class SmsProvider
         CancellationToken cancellationToken);
 
     public abstract Task<string> SendAsync(HttpClient httpClient, SmsProviderDraft draft, string phone,
-        string message, CancellationToken cancellationToken);
+        string message, CancellationToken cancellationToken, bool campaign = false);
 
     public virtual string ReadMessageId(string response) => "";
 

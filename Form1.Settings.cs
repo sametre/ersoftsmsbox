@@ -94,7 +94,7 @@ public partial class Form1
             if(settingsPaymentThanks.Checked&&settingsThanksTemplate.SelectedItem is not SettingsTemplateOption)throw new ArgumentException("Ödeme teşekkür şablonunu seçin.");
             ReminderSettings latest=await reminderStore.LoadAsync();var selected=settingsThanksTemplate.SelectedItem as SettingsTemplateOption;
             ReminderSettings changed=latest with{
-                Enabled=settingsPeriodic.Checked||settingsDailyDue.Checked,PeriodicPlansEnabled=settingsPeriodic.Checked,DueRemindersEnabled=settingsDailyDue.Checked,RepeatDays=1,
+                Enabled=settingsPeriodic.Checked||settingsDailyDue.Checked,PeriodicPlansEnabled=settingsPeriodic.Checked,DueRemindersEnabled=settingsDailyDue.Checked,
                 IncludeLegal=settingsIncludeLegal.Checked,IncludeExecution=settingsIncludeExecution.Checked,
                 PaymentThanksEnabled=settingsPaymentThanks.Checked,PaymentThanksTemplate=selected?.Text??latest.PaymentThanksTemplate,
                 PaymentThanksTemplateKey=selected?.Key??latest.PaymentThanksTemplateKey,

@@ -50,19 +50,7 @@ public partial class Form1
     {
         try
         {
-            var previous=await reminderStore.LoadAsync();
             await reminderStore.EnableContinuousOnUpgradeAsync();
-            if(previous.AutomaticTemplateVersion<35)
-            {
-                await reminderStore.UpdateAsync(current=>current with{OnlyOverdueBalances=true});
-                await templateStore.EnsureAutomaticDefaultsAsync();
-                await reminderStore.UpdateAsync(current=>current with{OnlyOverdueBalances=true,AutomaticTemplateVersion=35});
-            }
-            if(previous.ContinuousActivationVersion<33)
-            {
-                var service=await apiSettingsProvider.LoadAsync();
-                if(!service.IsActive)await apiSettingsProvider.SaveAsync(service with{IsActive=true}, default);
-            }
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException
             or System.Security.Cryptography.CryptographicException)

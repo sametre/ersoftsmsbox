@@ -193,7 +193,7 @@ public partial class Form1
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             // A file that is not valid JSON is set aside by the store before it is replaced, so saving stays allowed.
-            templateFilesUnreadable |= exception is not JsonException;
+            templateFilesUnreadable = true;
             if (IsDisposed) return;
             foreach (MessageCategory category in MessageCategory.WithTemplates)
             {
@@ -210,7 +210,7 @@ public partial class Form1
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            templateFilesUnreadable |= exception is not JsonException;
+            templateFilesUnreadable = true;
             if (IsDisposed) return;
             tabStatus["Templates"].Text = GetText("TemplateLoadError");
         }
@@ -223,7 +223,7 @@ public partial class Form1
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            templateFilesUnreadable |= exception is not JsonException;
+            templateFilesUnreadable = true;
             if (IsDisposed) return;
             tabStatus["Templates"].Text = GetText("TemplateLoadError");
         }
@@ -335,6 +335,8 @@ public partial class Form1
             _ => "TemplateScheduleHint"
         };
         templateScheduleHint.Text = hint is null ? "" : GetText(hint);
+        if (entry?.Category?.Kind == MessageCategoryKind.Campaign)
+            templateScheduleHint.Text = GetText("CampaignHelp") + Environment.NewLine + templateScheduleHint.Text;
     }
 
     private void TemplateScheduleChanged()
@@ -475,6 +477,9 @@ public partial class Form1
             await templateStore.SaveAsync(templates);
             await customTemplateStore.SaveAsync(customTemplates);
             await templateScheduleStore.SaveAsync(templateSchedules);
+            if (templateList.SelectedItem is TemplateEntry { Category.Key: "Campaign" }
+                && templates.TryGetValue("Campaign", out string? campaignTemplate) && !string.IsNullOrWhiteSpace(campaignTemplate))
+                await reminderStore.UpdateAsync(current => current with { TuesdayCampaignTemplate = campaignTemplate });
             Dictionary<string, string> renames = new(templateRenames);
             templateRenames.Clear();
             string? planError = await FollowRenamedTemplatesAsync(renames);
@@ -484,8 +489,6 @@ public partial class Form1
             customerTemplateEdited = false;
             CustomerCategoryChanged(null, EventArgs.Empty);
             RefreshTemplatePickers(renames);
-            if (templateList.SelectedItem is TemplateEntry { Category.Kind: MessageCategoryKind.DueRange })
-                await EnableAutomaticRemindersAsync();
         }
         catch (ArgumentException exception) { tabStatus["Templates"].Text = exception.Message; }
         catch (IOException) { tabStatus["Templates"].Text = GetText("DatabaseStorageError"); }

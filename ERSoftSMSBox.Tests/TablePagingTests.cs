@@ -78,18 +78,21 @@ public class TablePagingTests
     }
 
     [Test]
-    public void EveryCustomerCanBeReachedPageByPageAndChecksStayAcrossPages()
+    public void EveryCustomerIsShownTogetherAndDistantRowsCanBeSelected()
     {
         DatabaseSettings database = new("test", "EskiKaynak");
         List<SmsRecipient> customers = Enumerable.Range(1, 2350).Select(number => new SmsRecipient($"C{number:0000}", $"Müşteri {number:0000}",
             "01", "Merkez", "0532" + number.ToString("0000000"), 100, null)).ToList();
         List<CustomerPageRequest> requests = [];
+        customers.Add(customers[0] with { CustomerCode = "LAWYER", LegalFollowUp = true });
+        customers.Add(customers[0] with { CustomerCode = "EXECUTION", ExecutionFollowUp = true });
         string directory = Path.Combine(Path.GetTempPath(), "ERSoftTablePaging", Guid.NewGuid().ToString("N"));
         using Form1 form = new(new EyfelSoftProvider(directory), new HttpClient(), new SmsLogStore(Path.Combine(directory, "log")));
         form.UseTemplateStores(new MessageTemplateStore(Path.Combine(directory, "templates.json")),
             new CustomTemplateStore(Path.Combine(directory, "custom.json")));
         form.CustomerPageReader = (_, filter, request, _) =>
         {
+            Assert.That(filter.ExcludeLegal, Is.True);
             requests.Add(request);
             SmsRecipient[] matches = customers.Where(customer => SearchQuery.Parse(filter.Search).Matches(customer)).ToArray();
             return Task.FromResult(new CustomerPage(matches.Skip((int)request.Skip).Take(request.Size).ToArray(),
@@ -102,17 +105,17 @@ public class TablePagingTests
         Wait(() => grid.DataSource is not null && form.CustomerPageCompletion.IsCompleted);
         GridView view = (GridView)grid.MainView;
 
-        Assert.That(view.DataRowCount, Is.EqualTo(100));
-        Assert.That(Find<LabelControl>(form, "customerPageInfo").Text, Does.Contain("Sayfa 1 / 24").And.Contain(2350.ToString("n0") + " müşteri"));
+        Assert.That(view.DataRowCount, Is.EqualTo(2350));
+        Assert.That(Find<LabelControl>(form, "customerPageInfo").Text, Does.Contain("Tüm kayıtlar").And.Contain(2350.ToString("n0") + " müşteri"));
         view.SelectRow(0);
-        Find<SimpleButton>(form, "customerLastPage").PerformClick();
-        Wait(() => form.CustomerPageCompletion.IsCompleted && requests.Last().Number == 24);
+        Assert.That(requests.Last().Size, Is.EqualTo(int.MaxValue));
+        Assert.That(Find<SimpleButton>(form, "customerLastPage").Visible, Is.False);
         // Past the old 2.000-row limit.
         Assert.That(((SmsRecipient)view.GetRow(view.DataRowCount - 1)).CustomerCode, Is.EqualTo("C2350"));
-        view.SelectRow(0);
+        view.SelectRow(2349);
         Find<MemoEdit>(form, "customerTemplate").Text = "{CariKodu}";
         Find<SimpleButton>(form, "customerPrepare").PerformClick();
-        Assert.That(Find<MemoEdit>(form, "customerPreview").Text, Does.Contain("C0001").And.Contain("C2301"));
+        Assert.That(Find<MemoEdit>(form, "customerPreview").Text, Does.Contain("C0001").And.Contain("C2350"));
         Assert.That(Find<LabelControl>(form, "customerPageInfo").Text, Does.Contain("2 seçili"));
     }
 }

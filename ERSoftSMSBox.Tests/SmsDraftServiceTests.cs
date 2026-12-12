@@ -160,11 +160,11 @@ public class SmsDraftServiceTests
     }
 
     [Test]
-    public void WhenSelectionExceedsLimitThenPreparationIsRejected()
+    public void WhenSelectionExceedsFormerPageLimitThenPreparationIsAllowed()
     {
         SmsRecipient[] recipients = Enumerable.Repeat(recipient, 501).ToArray();
 
-        Assert.Throws<ArgumentException>(() => SmsDraftService.Prepare(recipients, "Test"));
+        Assert.DoesNotThrow(() => SmsDraftService.Prepare(recipients, "Test"));
     }
 
     [Test]

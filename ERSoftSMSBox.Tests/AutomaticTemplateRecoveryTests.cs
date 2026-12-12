@@ -13,7 +13,7 @@ namespace ERSoftSMSBox.Tests;
 public class AutomaticTemplateRecoveryTests
 {
     [Test]
-    public async Task UpgradeAddsRequiredTemplatesRepairsBirthdayParametersAndBacksUpOriginalText()
+    public async Task UpgradePreservesUserTextAndDeletedTemplatesWithoutRewritingTheFile()
     {
         string path=Path.Combine(Path.GetTempPath(),"ERSoftTemplateRepair",Guid.NewGuid().ToString("N"),"templates.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -21,11 +21,12 @@ public class AutomaticTemplateRecoveryTests
         await File.WriteAllTextAsync(path,original);
         var store=new MessageTemplateStore(path);await store.EnsureAutomaticDefaultsAsync();
         var templates=await store.LoadAsync();
-        Assert.That(templates["BirthdayToday"],Is.EqualTo(MessageTemplateStore.DefaultFor(MessageCategory.Find("BirthdayToday"))));
-        Assert.That(templates["BirthdayWeek"],Does.Not.Contain("Bilinmeyen"));Assert.That(templates["BirthdayMonth"],Is.Not.Empty);
-        Assert.That(templates["PaymentThanks"],Does.Contain("{OdemeTutari}"));Assert.That(templates["Due10"],Is.EqualTo("Özel metin {AdSoyad}"));
-        Assert.That(templates["AllCustomers"],Is.Empty);Assert.That(await File.ReadAllTextAsync(path+".bak"),Is.EqualTo(original));
-        foreach(var category in MessageCategory.WithTemplates.Where(c=>templates[c.Key].Length>0))MessageTemplateStore.ValidateForCategory(category,templates[category.Key]);
+        Assert.That(templates["BirthdayToday"], Is.EqualTo("Yanlış {OdemeTutari}"));
+        Assert.That(templates["BirthdayWeek"], Is.EqualTo("{Bilinmeyen}"));
+        Assert.That(templates["BirthdayMonth"], Is.Empty);
+        Assert.That(templates["PaymentThanks"], Is.Empty);
+        Assert.That(templates["Due10"], Is.EqualTo("Özel metin {AdSoyad}"));
+        Assert.That(await File.ReadAllTextAsync(path), Is.EqualTo(original));
     }
 
     [TestCase("{DogumGunu}","10 Aralık")]
@@ -95,6 +96,9 @@ public class AutomaticTemplateRecoveryTests
             form.UseAutomaticDatabase(db.Settings,db.Source);form.AutomaticClock=()=>DateTime.Today.AddHours(10);form.Show();return form;
         }
         using(var form=Open(logs)){Complete(form.CheckAutomaticRemindersAsync());Complete(form.CheckAutomaticRemindersAsync());}
+        Assert.That(handler.Requests, Is.Empty);
+        await new MessageTemplateStore(Path.Combine(directory,"templates.json")).SaveAsync(new Dictionary<string,string> { ["BirthdayToday"] = MessageTemplateStore.DefaultFor(MessageCategory.Find("BirthdayToday")) });
+        using(var corrected=Open(logs)) Complete(corrected.CheckAutomaticRemindersAsync());
         Assert.That(handler.Requests,Has.Count.EqualTo(1));
         using(var restarted=Open(logs))Complete(restarted.CheckAutomaticRemindersAsync());
         Assert.That(handler.Requests,Has.Count.EqualTo(1));

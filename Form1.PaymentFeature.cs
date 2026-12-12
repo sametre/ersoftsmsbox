@@ -53,7 +53,7 @@ public partial class Form1
         if(!(await apiSettingsProvider.LoadAsync(token)).IsActive){SetReminderStatus("Ödeme teşekkürü bekliyor: SMS servisi kapalı.");return false;}
         await paymentQueue.EnqueueAsync(database,scope,plan.ReceiptSince!.Value,token);
         SmsLogReadResult? history=null;
-        int sent=0,waiting=0,failed=0,uncertain=0,notSent=0,processed=0,planned=0;bool worked=false;
+        int sent=0,deliveryPending=0,waiting=0,failed=0,uncertain=0,notSent=0,processed=0,planned=0;bool worked=false;
         DateTime started=AutomaticClock();List<Guid> attempts=[];
         for(int i=0;i<20&&!token.IsCancellationRequested;i++)
         {
@@ -116,7 +116,7 @@ public partial class Form1
                 var result=summary.Entries.LastOrDefault();
                 string status=result?.Status switch{SmsLogStatus.Sent=>"Sent",SmsLogStatus.Failed=>"Failed",SmsLogStatus.NotSent=>"Waiting",_=>"Unknown"};
                 await paymentQueue.CompleteAsync(database,scope,lease,status,result?.Detail??"Gönderim sonucu teyit edilemedi.",CancellationToken.None);
-                sent+=summary.Sent;failed+=summary.Failed;uncertain+=summary.Unknown;notSent+=summary.NotSent;
+                sent+=summary.ConfirmedSent;deliveryPending+=summary.DeliveryPending;failed+=summary.Failed;uncertain+=summary.Unknown;notSent+=summary.NotSent;
                 attempts.AddRange(summary.Entries.Select(e=>e.Id));
                 history=new SmsLogReadResult(history.Entries.Concat(summary.Entries).ToArray(),history.UnreadableCount);
             }
@@ -133,9 +133,9 @@ public partial class Form1
         if(worked)await reminderRuns.SaveAsync(new(started,AutomaticClock(),AutomaticSmsPlanner.WindowText(plan),
             token.IsCancellationRequested?"Kontrol durduruldu":"Kontrol tamamlandı",planned,sent,failed,uncertain,notSent,
             $"İşlenen ödeme fişi: {processed} · Telefon/fiş doğrulaması bekleyen: {waiting} · Yeniden SMS gönderilmeden geçmiş sonuçlar korunur.",
-            Scanned:processed,Excluded:Math.Max(0,processed-planned),PlanName:plan.Name,PlanId:plan.Id){AttemptIds=attempts.ToArray(),AttemptsTracked=planned==0||attempts.Count>0});
+            Scanned:processed,Excluded:Math.Max(0,processed-planned),PlanName:plan.Name,PlanId:plan.Id){Pending=deliveryPending,AttemptIds=attempts.ToArray(),AttemptsTracked=planned==0||attempts.Count>0});
         PaymentQueueStatus state=await paymentQueue.ReadStatusAsync(database,scope,token);
-        SetReminderStatus($"Ödeme teşekkürü: {state.Sent} gönderildi · {state.Waiting} kayıt/doğrulama bekliyor · {state.Review} servis sonucu kontrol edilmeli."
+        SetReminderStatus($"Ödeme teşekkürü: {state.Sent} servis tarafından kabul edildi · {state.Waiting} kayıt/doğrulama bekliyor · {state.Review} servis sonucu kontrol edilmeli. Teslimat sonucu Netgsm raporundan izlenir."
             +(state.Detail.Length>0 ? Environment.NewLine+state.Detail : ""));
         return worked;
     }

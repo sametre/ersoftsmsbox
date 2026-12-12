@@ -47,7 +47,7 @@ public partial class Form1
     private Control CreateOfficeReportTab()
     {
         ConfigureGrid(deliveryOfficesGrid,deliveryOfficesView,"deliveryOfficesGrid",allowGroup:false);
-        foreach(var item in new[]{("OfficeCode","Ofis kodu",115),("Office","Ofis",250),("Total","Toplam SMS",125),("Sent","Servise iletildi",150),
+        foreach(var item in new[]{("OfficeCode","Ofis kodu",115),("Office","Ofis",250),("Total","Toplam SMS",125),("Sent","Gönderildi",150),("Pending","Teslimat bekliyor",155),
             ("Failed","Başarısız",125),("Unknown","Belirsiz",125),("NotSent","Gönderilmedi",145),("NotDelivered","İletilemeyen / belirsiz",180),("SuccessRate","İletim oranı",140)})
         {
             var column=deliveryOfficesView.Columns.AddVisible(item.Item1,item.Item2);column.Width=item.Item3;column.MinWidth=item.Item3;
@@ -115,7 +115,7 @@ public partial class Form1
     internal static List<OfficeMessageReport> BuildOfficeMessageReport(IEnumerable<DeliveryReportRow> rows)
         =>rows.GroupBy(r=>r.Result.OfficeCode).Select(group=>new OfficeMessageReport(group.Key,
             group.First().OfficeDescription,group.Count(),group.Count(r=>r.Status==SmsLogStatus.Sent),group.Count(r=>r.Status==SmsLogStatus.Failed),
-            group.Count(r=>r.Status==SmsLogStatus.Unknown),group.Count(r=>r.Status==SmsLogStatus.NotSent))).OrderBy(r=>r.Office).ToList();
+            group.Count(r=>r.Status==SmsLogStatus.Unknown),group.Count(r=>r.Status==SmsLogStatus.NotSent),group.Count(r=>r.Status==SmsLogStatus.Pending))).OrderBy(r=>r.Office).ToList();
 
     private void ExportUnifiedExcel()
     {
@@ -138,8 +138,8 @@ public partial class Form1
         =>ExcelReportWriter.Write(path,
             new("Mesajlar",["Tarih","Durum","İletim bilgisi","Ofis kodu","Ofis","Cari kodu","Ad soyad","Telefon","Kaynak","Ödeme tutarı","Para birimi","Geciken taksit","Taksit para birimi","Mesaj","Açıklama","Plan","Belge","Servis kayıt no"],
                 rows.Select(row=>new object?[]{row.Time,row.StatusText,row.DeliveryText,row.Result.OfficeCode,row.OfficeDescription,row.CustomerCode,row.FullName,row.Phone,row.SourceText,row.PaymentAmount,row.PaymentCurrency,row.OverdueAmount,row.OverdueCurrency,row.Message,row.Detail,row.PlanName,row.PaymentDocument,row.ProviderMessageId})),
-            new("Ofis Özeti",["Ofis kodu","Ofis","Toplam SMS","Servise iletildi","Başarısız","Belirsiz","Gönderilmedi","İletilemeyen / belirsiz"],
-                BuildOfficeMessageReport(rows).Select(row=>new object?[]{row.OfficeCode,row.Office,row.Total,row.Sent,row.Failed,row.Unknown,row.NotSent,row.NotDelivered})));
+            new("Ofis Özeti",["Ofis kodu","Ofis","Toplam SMS","Gönderildi","Başarısız","Belirsiz","Gönderilmedi","İletilemeyen / belirsiz","Teslimat bekliyor"],
+                BuildOfficeMessageReport(rows).Select(row=>new object?[]{row.OfficeCode,row.Office,row.Total,row.Sent,row.Failed,row.Unknown,row.NotSent,row.NotDelivered,row.Pending})));
 
     private List<ReminderRun> RunsForOffice(string office)
     {
@@ -151,7 +151,7 @@ public partial class Form1
                 AutomaticSmsPlanner.IsAutomatic(entry.Source)&&entry.Time>=run.Started&&entry.Time<=run.Finished&&(run.PlanId.HasValue?entry.PlanId==run.PlanId:entry.Source=="AutomaticDue")))
                 .DistinctBy(entry=>entry.Id).ToArray();
             if(matches.Length==0)continue;
-            var projection=run with{Eligible=matches.Length,Scanned=matches.Length,Excluded=0,Sent=0,Failed=0,Unknown=0,NotSent=0,
+            var projection=run with{Eligible=matches.Length,Scanned=matches.Length,Excluded=0,Sent=0,Failed=0,Unknown=0,NotSent=0,Pending=0,
                 AttemptIds=matches.Select(entry=>entry.Id).ToArray(),AttemptsTracked=true,Detail="Seçili ofisin kayıtlı SMS sonuçları. "+run.Detail};
             scoped.Add(AutomaticRunReport.Reconcile([projection],deliveryReportHistory).Single());
         }
@@ -163,8 +163,8 @@ public partial class Form1
         var rows=deliveryRunsPager.Rows<ReminderRun>();
         using SaveFileDialog dialog=new(){Filter="Excel çalışma kitabı (*.xlsx)|*.xlsx",FileName="Otomatik_Calismalar.xlsx"};
         if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-        try{ExcelReportWriter.Write(dialog.FileName,new ExcelReportSheet("Otomatik Çalışmalar",["Başlangıç","Bitiş","Plan","Durum","Gönderilen","Başarısız","Belirsiz","Gönderilmedi","Planlanan","Kontrol","Açıklama"],
-            rows.Select(row=>new object?[]{row.Started,row.Finished,row.PlanName,row.Status,row.Sent,row.Failed,row.Unknown,row.NotSent,row.Eligible,row.Scanned,row.Detail})));}
+        try{ExcelReportWriter.Write(dialog.FileName,new ExcelReportSheet("Otomatik Çalışmalar",["Başlangıç","Bitiş","Plan","Durum","Gönderilen","Başarısız","Belirsiz","Gönderilmedi","Planlanan","Kontrol","Açıklama","Teslimat bekliyor"],
+            rows.Select(row=>new object?[]{row.Started,row.Finished,row.PlanName,row.Status,row.Sent,row.Failed,row.Unknown,row.NotSent,row.Eligible,row.Scanned,row.Detail,row.Pending})));}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){deliveryResult.Text="Excel dosyası yazılamadı.";}
     }
 }

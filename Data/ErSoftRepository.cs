@@ -222,7 +222,7 @@ internal sealed partial class ErSoftRepository(SmsLogStore logs)
     private async Task<IReadOnlyList<SmsLogEntry>> SentAsync(SentMessageFilter filter,CancellationToken token)
     {
         filter.Validate();var search=SearchQuery.Parse(filter.Search);
-        var snapshot=(await ReadReportThreadsAsync(token).ConfigureAwait(false)).Select(t=>t.Result).Where(r=>r.Status==SmsLogStatus.Sent);
+        var snapshot=(await ReadReportThreadsAsync(token).ConfigureAwait(false)).Select(t=>t.Result).Where(r=>r.ReportStatus==SmsLogStatus.Sent);
         return snapshot.Where(r=>(filter.FromDate is null||r.Time.Date>=filter.FromDate.Value.Date)
             &&(filter.ToDate is null||r.Time.Date<=filter.ToDate.Value.Date)
             && (filter.OfficeCode.Length==0 || r.OfficeCode==filter.OfficeCode)

@@ -487,6 +487,9 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="SmsStatusFailed" xml:space="preserve"><value>Gönderilemedi</value></data>
   <data name="SmsStatusUnknown" xml:space="preserve"><value>Belirsiz</value></data>
   <data name="SmsStatusNotSent" xml:space="preserve"><value>Gönderilmedi</value></data>
+  <data name="SmsStatusPending" xml:space="preserve"><value>Teslimat bekleniyor</value></data>
+  <data name="DeliveryTilePending" xml:space="preserve"><value>Teslimat bekliyor</value></data>
+  <data name="DeliveryDeliveredAt" xml:space="preserve"><value>Teslim zamanı</value></data>
   <data name="SmsStoppedBeforeSend" xml:space="preserve"><value>Gönderim durdurulduğu için bu mesaj gönderilmedi; tekrar gönderilebilir.</value></data>
   <data name="SmsInterrupted" xml:space="preserve"><value>İstek yarıda kesildi; servis mesajı almış olabilir. Tekrar göndermeden önce alıcıyla kontrol edin.</value></data>
   <data name="SmsTimeoutUnknown" xml:space="preserve"><value>Servis zamanında yanıt vermedi; mesaj gitmiş olabilir. Otomatik tekrar denenmedi.</value></data>
@@ -496,8 +499,8 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="SmsSendNothing" xml:space="preserve"><value>Gönderilecek geçerli mesaj yok. Telefon numaralarını kontrol edin.</value></data>
   <data name="SmsSendDeclined" xml:space="preserve"><value>Gönderim onaylanmadı; SMS gönderilmedi.</value></data>
   <data name="SmsDuplicateSkipped" xml:space="preserve"><value>Son 24 saatte aynı mesaj bu numaraya zaten gönderildi; yinelenmeyi önlemek için atlandı.</value></data>
-  <data name="SmsSendProgress" xml:space="preserve"><value>SMS gönderiliyor: {0}/{1} · Gönderildi: {2} · Gönderilemedi: {3} · Belirsiz: {4}</value></data>
-  <data name="SmsSendDone" xml:space="preserve"><value>Gönderim tamamlandı. Gönderildi: {0} · Gönderilemedi: {1} · Belirsiz: {2} · Atlanan: {3}.</value></data>
+  <data name="SmsSendProgress" xml:space="preserve"><value>SMS gönderiliyor: {0}/{1} · Servis kabulü: {2} · Reddedilen: {3} · Belirsiz: {4}</value></data>
+  <data name="SmsSendDone" xml:space="preserve"><value>Servis işlemi tamamlandı. Kabul edilen: {0} · Reddedilen: {1} · Belirsiz: {2} · Atlanan: {3}. Teslimat sonucu raporlardan izlenir.</value></data>
   <data name="SmsLogWriteFailed" xml:space="preserve"><value>Uyarı: Gönderim günlüğüne yazılamadı; teslimat raporu eksik olabilir.</value></data>
   <data name="SmsConfirmCount" xml:space="preserve"><value>{0} alıcıya ({1} SMS parçası) {2} servisi üzerinden ({3}) SMS gönderim isteği iletilecek.</value></data>
   <data name="SmsConfirmExcluded" xml:space="preserve"><value>Geçersiz veya ortak numara nedeniyle gönderilmeyecek: {0}</value></data>
@@ -548,7 +551,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DeliveryAttempt" xml:space="preserve"><value>Deneme</value></data>
   <data name="DeliveryProvider" xml:space="preserve"><value>Servis</value></data>
   <data name="DeliveryIdle" xml:space="preserve"><value>Gönderim kayıtları yükleniyor…</value></data>
-  <data name="DeliveryNote" xml:space="preserve"><value>&quot;Gönderildi&quot;: servis olumlu yanıt verdi veya telefona ulaştığı kullanıcı tarafından onaylandı. Onayın kaynağı açıklamada görünür. Operatör teslim raporu alınmaz. Teyitsiz sonuçlar Belirsiz gösterilir ve otomatik tekrar gönderilmez.</value></data>
+  <data name="DeliveryNote" xml:space="preserve"><value>Netgsm kabul yanıtı teslimat bekleniyor olarak gösterilir. Gönderildi durumu Netgsm DELIVERED raporuyla, iletilemedi durumu servis neden koduyla güncellenir. Teslimat raporu gecikebilir; bağlantı hatası mevcut sonucu değiştirmez. Kullanıcı onayının kaynağı açıklamada görünür. Eski servis kayıtlarında olumlu servis yanıtı korunur. Belirsiz veya bekleyen SMS otomatik tekrar gönderilmez.</value></data>
   <data name="DeliveryUnreadable" xml:space="preserve"><value>{0} kayıt okunamadı (başka bir Windows kullanıcısına ait veya hasarlı).</value></data>
   <data name="DeliveryEmpty" xml:space="preserve"><value>Seçilen tarih aralığında gönderim kaydı yok.</value></data>
   <data name="DeliveryShown" xml:space="preserve"><value>{0} kayıt gösteriliyor (toplam {1}). Tekrar gönderilebilecek: {2}.</value></data>
@@ -666,7 +669,7 @@ Bu bölümün işlevleri sonraki aşamada eklenecek.</value></data>
   <data name="DashboardSentTitle" xml:space="preserve"><value>Gönderilen SMS (30 gün)</value></data>
   <data name="DashboardUnsentTitle" xml:space="preserve"><value>Gönderilmeyen / hatalı SMS (30 gün)</value></data>
   <data name="DashboardAutomaticTitle" xml:space="preserve"><value>Otomatik gönderilen SMS (30 gün)</value></data>
-  <data name="DashboardUnknownTitle" xml:space="preserve"><value>Sonucu belirsiz SMS (30 gün)</value></data>
+  <data name="DashboardUnknownTitle" xml:space="preserve"><value>Bekleyen / belirsiz SMS (30 gün)</value></data>
   <data name="DeliveryTest" xml:space="preserve"><value>Test SMS</value></data>
   <data name="ApiTestWaiting" xml:space="preserve"><value>Test SMS sıraya alındı. Devam eden istek tamamlanınca test gönderilecek; otomatik gönderim test için bekletiliyor.</value></data>
   <data name="DeliveryAutomaticPayment" xml:space="preserve"><value>Otomatik ödeme/bakiye bildirimi</value></data>

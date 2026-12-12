@@ -31,6 +31,8 @@ public sealed record SmsSendPlan(IReadOnlyList<SmsOutgoing> ToSend, IReadOnlyLis
 public sealed record SmsSendSummary(IReadOnlyList<SmsLogEntry> Entries, bool LogFailed)
 {
     public int Sent => Entries.Count(entry => entry.Status == SmsLogStatus.Sent);
+    public int ConfirmedSent => Entries.Count(entry => entry.ReportStatus == SmsLogStatus.Sent);
+    public int DeliveryPending => Entries.Count(entry => entry.ReportStatus == SmsLogStatus.Pending);
     public int Failed => Entries.Count(entry => entry.Status == SmsLogStatus.Failed);
     public int Unknown => Entries.Count(entry => entry.Status == SmsLogStatus.Unknown);
     public int NotSent => Entries.Count(entry => entry.Status == SmsLogStatus.NotSent);

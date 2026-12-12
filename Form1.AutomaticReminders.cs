@@ -199,7 +199,7 @@ public partial class Form1
                     plan.Duplicates.Select(message => automaticSender.NotSent(message, GetText("SmsDuplicateSkipped"))).ToArray(),
                     null, cancellation.Token, () => !IsDisposed && !apiTestInProgress && connectedDatabase == database && ReminderPlanner.InWindow(settings, AutomaticClock()),
                     () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"),ValidateOutgoingFinanceAsync);
-                run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
+                run = run with { Sent = run.Sent + summary.ConfirmedSent,Pending=run.Pending+summary.DeliveryPending, Failed = run.Failed + summary.Failed,
                     Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent,
                     AttemptsTracked=true,AttemptIds=[..run.AttemptIds,..summary.Entries.Select(e=>e.Id)] };
                 serviceIssue = AutomaticServiceIssue(summary, serviceIssue);
@@ -208,11 +208,11 @@ public partial class Form1
                 if(paymentFeature is not null&&!cancellation.IsCancellationRequested&&connectedDatabase==database)
                     await RunPaymentFeatureQueueAsync(database,paymentFeature,cancellation.Token);
             }
-            int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown - run.NotSent);
+            int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown - run.NotSent-run.Pending);
             run = run with { Finished = AutomaticClock(),
                 Status = GetText(remaining > 0 || cancellation.IsCancellationRequested ? "ReminderRunStopped" : "ReminderRunFinished"),
                 Detail = IntegrationText.Format("ReminderRunSummary", run.Sent, run.Failed, run.Unknown, run.NotSent, remaining)
-                    + " · " + prepared.Detail + serviceIssue };
+                    + $" · Teslimat bekleyen: {run.Pending:n0}"+" · " + prepared.Detail + serviceIssue };
             await reminderRuns.SaveAsync(run);
             SetReminderStatus($"{run.Finished:dd.MM.yyyy HH:mm:ss} · {window} · {run.Detail}");
         }

@@ -83,7 +83,12 @@ public partial class Form1
             await paymentQueue.ReconcileConfirmedAsync(database,scope,await repository.ReadConfirmedPaymentsAsync(scope,token.Token),token.Token);
             var rows=await paymentQueue.ReadRecentAsync(database,scope,range.From,range.To,"",settings.PaymentThanksEnabled,settings.PaymentThanksSince,token.Token);
             if(IsDisposed||connectedDatabase!=database||token.IsCancellationRequested||paymentTrackingOperation!=token)return;
-            paymentTrackingRows=rows.ToList();BindPaymentTrackingRows();
+            var ledger=SmsHistory.Threads(await repository.ReadReportEntriesAsync(token.Token)).Select(thread=>thread.Result)
+                .Where(entry=>entry.IsNetGsmSms&&entry.Scope==scope&&entry.PaymentEventId.Length>0)
+                .GroupBy(entry=>entry.PaymentEventId).ToDictionary(group=>group.Key,group=>group.OrderByDescending(entry=>entry.Time).First());
+            paymentTrackingRows=rows.Select(row=>ledger.TryGetValue(source.SourceDatabase.Trim().ToUpperInvariant()+":"+row.PaymentId.ToString("N"),out var entry)
+                ? row with{State=entry.ReportStatus switch{SmsLogStatus.Sent=>"Gönderildi",SmsLogStatus.Pending=>"Teslimat bekleniyor",SmsLogStatus.Failed=>"İletilemedi",SmsLogStatus.Unknown=>"Sonuç belirsiz",_=>row.State},Detail=entry.DeliveryText+" · "+entry.Detail}
+                :row).ToList();BindPaymentTrackingRows();
             paymentTrackingStatus.Text=$"{rows.Count:n0} ödeme · {range} · Otomatik teşekkür: "+(settings.PaymentThanksEnabled?"açık":"kapalı")
                 +$" · Takip başlangıcı: {settings.PaymentThanksSince:dd.MM.yyyy HH:mm:ss} · Her 30 saniyede yenilenir.";
         }
@@ -97,16 +102,16 @@ public partial class Form1
         if(paymentTrackingPager is null)return;
         string office=SelectedOfficeCode(deliveryOffice);SearchQuery search=SearchQuery.Parse(deliverySearch.Text);
         SmsLogStatus[] statuses=(deliveryStatus.SelectedItem as DeliveryStatusFilter)?.Statuses??[];
-        SmsLogStatus Status(PaymentTrackingRow row)=>row.State switch{"Servise iletildi"=>SmsLogStatus.Sent,"Başarısız"=>SmsLogStatus.Failed,"Sonuç belirsiz"=>SmsLogStatus.Unknown,_=>SmsLogStatus.NotSent};
+        SmsLogStatus Status(PaymentTrackingRow row)=>row.State switch{"Servise iletildi" or "Gönderildi"=>SmsLogStatus.Sent,"Teslimat bekleniyor"=>SmsLogStatus.Pending,"Başarısız" or "İletilemedi"=>SmsLogStatus.Failed,"Sonuç belirsiz"=>SmsLogStatus.Unknown,_=>SmsLogStatus.NotSent};
         var rows=paymentTrackingRows.Where(row=>(office.Length==0||row.OfficeCode==office)&&statuses.Contains(Status(row))
             &&search.Matches($"{row.CustomerCode} {row.Document} {row.PaymentTypes} {row.State} {row.Detail}","")).ToList();
         paymentTrackingPager.Bind(rows);
         if(deliveryTabs.SelectedTabPageIndex==3)
         {
             deliveryTotalTile.Text=$"Ödeme{Environment.NewLine}{rows.Count:n0}";
-            deliverySentTile.Text=$"Servise iletildi{Environment.NewLine}{rows.Count(row=>Status(row)==SmsLogStatus.Sent):n0}";
+            deliverySentTile.Text=$"Gönderildi{Environment.NewLine}{rows.Count(row=>Status(row)==SmsLogStatus.Sent):n0}";
             deliveryFailedTile.Text=$"Başarısız{Environment.NewLine}{rows.Count(row=>Status(row)==SmsLogStatus.Failed):n0}";
-            deliveryUnknownTile.Text=$"Belirsiz{Environment.NewLine}{rows.Count(row=>Status(row)==SmsLogStatus.Unknown):n0}";
+            deliveryUnknownTile.Text=$"Bekleyen / belirsiz{Environment.NewLine}{rows.Count(row=>Status(row) is SmsLogStatus.Unknown or SmsLogStatus.Pending):n0}";
             deliveryNotSentTile.Text=$"Gönderilmedi / bekliyor{Environment.NewLine}{rows.Count(row=>Status(row)==SmsLogStatus.NotSent):n0}";
         }
     }

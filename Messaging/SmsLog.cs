@@ -21,8 +21,12 @@ public enum SmsLogStatus
     Unknown = 2,
 
     /// <summary>No request was made: invalid or shared number, duplicate, or the batch was stopped.</summary>
-    NotSent = 3
+    NotSent = 3,
+    /// <summary>Report-only state: accepted by the service, awaiting a handset delivery report.</summary>
+    Pending = 4
 }
+
+public enum SmsDeliveryState { NotTracked,Pending,Delivered,NotDelivered }
 
 /// <summary>
 /// One row of the local SMS send log that feeds the delivery report.
@@ -33,12 +37,24 @@ public sealed record SmsLogEntry(Guid Id, DateTime Time, string BatchId, string 
     string Source = "", string CategoryKey = "", string ScheduleWindow = "", string Scope = "",
     Guid? PlanId = null, string PlanName = "", decimal? BalanceAtSend = null, DateTime? PaymentDateAtSend = null,
     string PaymentEventId = "", decimal? PaymentAmount = null, string PaymentCurrency = "", string PaymentDocument = "", string PaymentSourceDatabase = "",
-    decimal? OverdueAmount = null, string OverdueCurrency = "")
+    decimal? OverdueAmount = null, string OverdueCurrency = "",SmsDeliveryState DeliveryState=SmsDeliveryState.NotTracked,
+    DateTimeOffset? DeliveredAt=null,string DeliveryFailureCode="",DateTime? DeliveryCheckedAt=null)
 {
     /// <summary>
     /// Gets the localized status shown in reports.
     /// </summary>
-    public string StatusText => StatusName(Status);
+    public string StatusText => DeliveryState==SmsDeliveryState.NotDelivered ? "İletilemedi" : StatusName(ReportStatus);
+    public bool IsNetGsmSms => Source!="WhatsApp" && Provider.StartsWith("Netgsm",StringComparison.OrdinalIgnoreCase);
+    public SmsLogStatus ReportStatus => DeliveryState==SmsDeliveryState.Delivered ? SmsLogStatus.Sent
+        : DeliveryState==SmsDeliveryState.NotDelivered ? SmsLogStatus.Failed
+        : Status==SmsLogStatus.Sent&&IsNetGsmSms ? SmsLogStatus.Pending : Status;
+    public string DeliveryText => DeliveryState switch
+    {
+        SmsDeliveryState.Delivered=>"Müşteriye teslim edildi",
+        SmsDeliveryState.NotDelivered=>"Müşteriye iletilemedi"+(DeliveryFailureCode.Length>0?" · "+DeliveryFailureCode:""),
+        _=>ReportStatus==SmsLogStatus.Pending?"Netgsm kabul etti · Teslimat bekleniyor":Status==SmsLogStatus.Sent?IntegrationText.Get("SmsDeliveryForwarded")
+            :Status==SmsLogStatus.Unknown?IntegrationText.Get("SmsDeliveryUnconfirmed"):"—"
+    };
 
     internal static string StatusName(SmsLogStatus status) => IntegrationText.Get("SmsStatus" + status);
 
@@ -144,6 +160,7 @@ public sealed class SmsLogStore
     /// </summary>
     internal static SmsLogEntry Settled(SmsLogEntry entry)
     {
+        if(entry.IsNetGsmSms)return entry;
         if (entry.Status is not (SmsLogStatus.Unknown or SmsLogStatus.Failed)) return entry;
         string prefix = IntegrationText.Format("SmsResponseUnconfirmedDetail", IntegrationText.Get("SmsResponseUnconfirmed"), "");
         string detail = entry.Detail.StartsWith(prefix, StringComparison.Ordinal) ? entry.Detail[prefix.Length..] : entry.Detail;

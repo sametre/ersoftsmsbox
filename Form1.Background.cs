@@ -39,6 +39,7 @@ public partial class Form1
         }
         _ = CheckUpdateSilentlyAsync();
         _ = RefreshSmsProviderStatusAsync();
+        StartNetGsmDeliveryTracking();
         if (ConnectDatabaseOnStartup)
         {
             StartupDatabaseCompletion = StartSavedContinuousAutomationAsync();

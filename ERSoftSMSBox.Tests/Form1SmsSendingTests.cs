@@ -47,7 +47,7 @@ public class Form1SmsSendingTests
             Assert.That(query["mesaj"], Is.EqualTo("Merhaba Ayşe Yılmaz, ödemeniz alınmıştır."));
             Assert.That(handler.Requests[0].Host, Is.EqualTo("www.eyfelsoft.com"));
             Assert.That(confirmations.Single(), Does.Contain("1 alıcıya").And.Contain("0532 123 45 67"));
-            Assert.That(Find<Control>(form, "statusNewSms").Text, Does.Contain("Gönderildi: 1").And.Not.Contain("doğrulanmadı"));
+            Assert.That(Find<Control>(form, "statusNewSms").Text, Does.Contain("Kabul edilen: 1").And.Not.Contain("doğrulanmadı"));
         });
 
         form.Ribbon.Items["DeliveryReports"].PerformClick();

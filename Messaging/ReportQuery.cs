@@ -28,14 +28,17 @@ internal static class AutomaticRunReport
             if(outcomes.Length==0)return run with{PlanName=string.IsNullOrWhiteSpace(run.PlanName)?"Günlük taksit hatırlatması":run.PlanName,
                 Detail=run.Detail+(run.Sent+run.Failed+run.Unknown+run.NotSent>0?" · Bu geçmiş özetin SMS kayıtları bulunamadı; kaydedilmiş sayılar gösteriliyor.":"")};
             int notSent=outcomes.Count(e=>e.Status==SmsLogStatus.NotSent)+Math.Max(0,run.Eligible-outcomes.Length);
+            int sent=outcomes.Count(e=>e.ReportStatus==SmsLogStatus.Sent),failed=outcomes.Count(e=>e.ReportStatus==SmsLogStatus.Failed),
+                pending=outcomes.Count(e=>e.ReportStatus==SmsLogStatus.Pending),unknown=outcomes.Count(e=>e.ReportStatus==SmsLogStatus.Unknown);
+            string original=run.OriginalDetail.Length>0?run.OriginalDetail:run.Detail;
             string status=run.Status.Contains("durdur",StringComparison.OrdinalIgnoreCase)?run.Status
-                :outcomes.Any(e=>e.Status==SmsLogStatus.Unknown)?"Sonuç teyidi bekliyor"
-                :outcomes.Any(e=>e.Status==SmsLogStatus.Failed)?"Hatalı gönderim var"
+                :outcomes.Any(e=>e.ReportStatus==SmsLogStatus.Unknown)?"Sonuç teyidi bekliyor"
+                :outcomes.Any(e=>e.ReportStatus==SmsLogStatus.Failed)?"Hatalı gönderim var"
+                :outcomes.Any(e=>e.ReportStatus==SmsLogStatus.Pending)?"Netgsm teslimat raporu bekleniyor"
                 :notSent>0?"Gönderim eksik":"Gönderim tamamlandı";
-            return run with{Status=status,Sent=outcomes.Count(e=>e.Status==SmsLogStatus.Sent),Failed=outcomes.Count(e=>e.Status==SmsLogStatus.Failed),
-                Unknown=outcomes.Count(e=>e.Status==SmsLogStatus.Unknown),NotSent=notSent,
+            return run with{Status=status,Sent=sent,Failed=failed,Pending=pending,Unknown=unknown,NotSent=notSent,OriginalDetail=original,
                 PlanName=string.IsNullOrWhiteSpace(run.PlanName)?"Günlük taksit hatırlatması":run.PlanName,
-                Detail=$"Güncel SMS kayıtları: {outcomes.Length} sonuç · "+run.Detail};
+                Detail=$"Güncel SMS kayıtları: {sent} gönderildi · {pending} teslimat bekliyor · {failed} başarısız · {unknown} belirsiz · {notSent} gönderilmedi. İlk çalışma özeti: "+original};
         }).OrderByDescending(r=>r.Started).ToArray();
     }
 }

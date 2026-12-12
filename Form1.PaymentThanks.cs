@@ -117,14 +117,14 @@ public partial class Form1
                     sending.Duplicates.Select(message => sender.NotSent(message, GetText("SmsDuplicateSkipped"))).ToArray(), null, token,
                     () => !IsDisposed && !apiTestInProgress && connectedDatabase == database && AutomaticSmsPlanner.InWindow(plan, AutomaticClock()),
                     () => GetText(apiTestInProgress ? "AutomaticPausedForTest" : "ReminderOutsideWindow"), ValidateReceiptMessageAsync);
-                run = run with { Sent = run.Sent + summary.Sent, Failed = run.Failed + summary.Failed,
+                run = run with { Sent = run.Sent + summary.ConfirmedSent,Pending=run.Pending+summary.DeliveryPending, Failed = run.Failed + summary.Failed,
                     Unknown = run.Unknown + summary.Unknown, NotSent = run.NotSent + summary.NotSent };
                 await reminderRuns.SaveAsync(run);
                 if (summary.LogFailed) throw new IOException(GetText("SmsLogWriteFailed"));
             }
-            int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown);
+            int remaining = Math.Max(0, run.Eligible - run.Sent - run.Failed - run.Unknown-run.Pending);
             run = run with { Finished = AutomaticClock(), Status = GetText(remaining > 0 ? "ReminderRunStopped" : "ReminderRunFinished"),
-                Detail = IntegrationText.Format("ReminderRunSummary", run.Sent, run.Failed, run.Unknown, run.NotSent, remaining) + " · " + prepared.Summary.Detail };
+                Detail = IntegrationText.Format("ReminderRunSummary", run.Sent, run.Failed, run.Unknown, run.NotSent, remaining) + $" · Teslimat bekleyen: {run.Pending:n0}"+" · " + prepared.Summary.Detail };
             await reminderRuns.SaveAsync(run);
             SetReminderStatus(plan.Name + " · " + run.Detail);
         }

@@ -7,7 +7,7 @@ using ERSoftSMSBox.Messaging;
 
 namespace ERSoftSMSBox.Integrations;
 
-public sealed class NetGsmClient
+public sealed partial class NetGsmClient
 {
     private readonly HttpClient http;
     private readonly NetGsmTokenStore tokens;

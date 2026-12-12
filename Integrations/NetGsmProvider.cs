@@ -39,6 +39,8 @@ public sealed class NetGsmProvider : SmsProvider
 
     public override string ReadMessageId(string response) => NetGsmClient.ReadMessageId(response);
 
+    internal NetGsmClient CreateClient(HttpClient http) => new(http, tokens);
+
     private async Task<SmsProviderDraft> ResolveAsync(SmsProviderDraft draft, CancellationToken token)
     {
         SmsProviderDraft saved = await LoadAsync(token).ConfigureAwait(false);

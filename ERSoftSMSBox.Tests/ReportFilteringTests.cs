@@ -15,6 +15,32 @@ namespace ERSoftSMSBox.Tests;
 [TestFixture,Apartment(ApartmentState.STA),NonParallelizable]
 public class ReportFilteringTests
 {
+    [Test]
+    public void NetgsmPendingMessageAndAutomaticRunBecomeSentOnlyAfterDeliveryConfirmation()
+    {
+        string directory=Path.Combine(Path.GetTempPath(),"ERSoftDeliveryUi",Guid.NewGuid().ToString("N"));
+        SmsLogStore logs=new(Path.Combine(directory,"logs"));
+        var entry=Log(ReminderPlanner.Now) with{Provider="Netgsm — Ev Dünyası",ProviderMessageId="123456"};
+        Complete(logs.AppendAsync([entry]));
+        Complete(new ReminderRunStore(directory).SaveAsync(new(entry.Time,entry.Time,"09–21","Bitti",1,1,0,0,0,"İlk özet"){AttemptsTracked=true,AttemptIds=[entry.Id]}));
+        using Form1 form=new(new EyfelSoftProvider(directory),new HttpClient(),logs);
+        form.UseTemplateStores(new(Path.Combine(directory,"templates.json")),new(Path.Combine(directory,"custom.json")));
+        form.Show();form.Ribbon.Items["DeliveryReports"].PerformClick();Complete(form.DeliveryReportCompletion);
+        var view=(GridView)Find<GridControl>(form,"deliveryGrid").MainView;
+        Assert.That(((DeliveryReportRow)view.GetRow(0)).Status,Is.EqualTo(SmsLogStatus.Pending));
+        Find<XtraTabControl>(form,"deliveryTabs").SelectedTabPageIndex=1;UiTestPump.DoEvents();
+        var runs=(GridView)Find<GridControl>(form,"deliveryRunsGrid").MainView;
+        Assert.That(runs.GetRowCellValue(0,"Sent"),Is.EqualTo(0));
+        Assert.That(runs.GetRowCellValue(0,"Pending"),Is.EqualTo(1));
+        Complete(logs.AppendAsync([entry with{DeliveryState=SmsDeliveryState.Delivered,DeliveredAt=new DateTimeOffset(ReminderPlanner.Now,TimeSpan.FromHours(3))}]));
+        Find<SimpleButton>(form,"deliveryList").PerformClick();Complete(form.DeliveryReportCompletion);
+        Assert.That(runs.GetRowCellValue(0,"Sent"),Is.EqualTo(1));
+        Assert.That(runs.GetRowCellValue(0,"Pending"),Is.EqualTo(0));
+        Find<XtraTabControl>(form,"deliveryTabs").SelectedTabPageIndex=0;UiTestPump.DoEvents();
+        Assert.That(((DeliveryReportRow)view.GetRow(0)).StatusText,Does.Contain("gönderildi"));
+        Assert.That(((DeliveryReportRow)view.GetRow(0)).DeliveryText,Does.Contain("teslim edildi"));
+    }
+
     private static T Find<T>(Form1 form,string name) where T:Control=>(T)form.Controls.Find(name,true).Single();
     private static void Complete(Task task)
     {Stopwatch watch=Stopwatch.StartNew();while(!task.IsCompleted){if(watch.Elapsed.TotalSeconds>20)Assert.Fail("Report timed out");UiTestPump.DoEvents();Thread.Sleep(5);}task.GetAwaiter().GetResult();UiTestPump.DoEvents();}

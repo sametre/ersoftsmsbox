@@ -397,10 +397,10 @@ public partial class Form1
     internal void BuildDeliveryChart(IReadOnlyList<SmsLogEntry> entries)
     {
         entries=SmsHistory.Threads(entries).Select(thread=>thread.Result).ToArray();
-        kpiSentValue.Text = entries.Count(entry => entry.Status == SmsLogStatus.Sent).ToString("n0");
-        kpiUnsentValue.Text = entries.Count(entry => entry.Status is SmsLogStatus.NotSent or SmsLogStatus.Failed).ToString("n0");
-        kpiAutomaticValue.Text = entries.Count(entry => AutomaticSmsPlanner.IsAutomatic(entry.Source) && entry.Status == SmsLogStatus.Sent).ToString("n0");
-        kpiUnknownValue.Text = entries.Count(entry => entry.Status == SmsLogStatus.Unknown).ToString("n0");
+        kpiSentValue.Text = entries.Count(entry => entry.ReportStatus == SmsLogStatus.Sent).ToString("n0");
+        kpiUnsentValue.Text = entries.Count(entry => entry.ReportStatus is SmsLogStatus.NotSent or SmsLogStatus.Failed).ToString("n0");
+        kpiAutomaticValue.Text = entries.Count(entry => AutomaticSmsPlanner.IsAutomatic(entry.Source) && entry.ReportStatus == SmsLogStatus.Sent).ToString("n0");
+        kpiUnknownValue.Text = entries.Count(entry => entry.ReportStatus is SmsLogStatus.Unknown or SmsLogStatus.Pending).ToString("n0");
         if (dashboardDeliveryChart is null) return;
         dashboardDeliveryChart.Series.Clear();
         (SmsLogStatus Status, string Caption, Color Color)[] categories =
@@ -408,7 +408,8 @@ public partial class Form1
             (SmsLogStatus.Sent, GetText("DeliveryTileSent"), SentFore),
             (SmsLogStatus.Failed, GetText("DeliveryTileFailed"), FailedFore),
             (SmsLogStatus.NotSent, GetText("DeliveryTileNotSent"), NotSentFore),
-            (SmsLogStatus.Unknown, GetText("DeliveryTileUnknown"), UnknownFore)
+            (SmsLogStatus.Unknown, GetText("DeliveryTileUnknown"), UnknownFore),
+            (SmsLogStatus.Pending, GetText("DeliveryTilePending"), UnknownFore)
         ];
         Series series = new(GetText("DashboardMessageCount"), ViewType.Bar)
         {
@@ -419,7 +420,7 @@ public partial class Form1
         series.Label.TextPattern = "{A}: {V:n0} mesaj";
         foreach (var category in categories)
         {
-            int count = entries.Count(entry => entry.Status == category.Status);
+            int count = entries.Count(entry => entry.ReportStatus == category.Status);
             series.Points.Add(new SeriesPoint(category.Caption, count) { Color = category.Color });
         }
         dashboardDeliveryChart.Series.Add(series);
@@ -432,7 +433,7 @@ public partial class Form1
             diagram.AxisY.Title.Visibility = DevExpress.Utils.DefaultBoolean.True;
         }
         dashboardDeliverySummary.Text = string.Join("  •  ", categories.Select(category =>
-            $"{category.Caption}: {entries.Count(entry => entry.Status == category.Status):n0} mesaj"))
+            $"{category.Caption}: {entries.Count(entry => entry.ReportStatus == category.Status):n0} mesaj"))
             + Environment.NewLine + GetText("DeliveryNote");
     }
 
